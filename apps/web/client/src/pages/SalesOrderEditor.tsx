@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchPicker } from "@/components/commerce/SearchPicker";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { FormModal } from "@/components/app-modal-system";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import type { SalesOrder, SalesOrderEditPreview } from "@shared/commerce";
@@ -60,15 +61,31 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
   const money = (cents: number | null) =>
     cents === null ? "—" : new Intl.NumberFormat("pt-BR", { style: "currency", currency: order.currency }).format(cents / 100);
 
+  // Fechar, Esc, clique fora ou navegar com alterações não salvas pede confirmação, como nos demais formulários.
+  const baseline = useRef("");
+  const guard = useFormDiscardGuard({
+    open,
+    dirty: open && JSON.stringify([drafts, discount, notes]) !== baseline.current,
+    blocked: busy,
+    guardNavigation: true,
+    onDiscard: () => setOpen(false),
+  });
+
   function payloadOf() {
     const discountCents = moneyOrZero(discount.trim() || "0");
     if (discountCents === null) throw new Error("Desconto inválido (use 12,34).");
     return { id: order.id, expectedVersion: order.version, lines: draftsToLines(drafts), discountCents, notes };
   }
   const start = () => {
-    setDrafts(order.lines.map(l => ({ productId: l.productId, sku: l.sku, name: l.name, quantity: String(l.quantity), price: centsText(l.unitPriceCents) })));
-    setDiscount(centsText(order.discountCents));
-    setNotes(order.notes ?? "");
+    const initial: [Draft[], string, string] = [
+      order.lines.map(l => ({ productId: l.productId, sku: l.sku, name: l.name, quantity: String(l.quantity), price: centsText(l.unitPriceCents) })),
+      centsText(order.discountCents),
+      order.notes ?? "",
+    ];
+    baseline.current = JSON.stringify(initial);
+    setDrafts(initial[0]);
+    setDiscount(initial[1]);
+    setNotes(initial[2]);
     setSearch("");
     setReview(null);
     setError("");
@@ -110,9 +127,10 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
       <Button variant="outline" onClick={start}>
         Editar pedido
       </Button>
+      {guard.confirmation}
       <FormModal
         open={open}
-        onOpenChange={next => { if (!busy) setOpen(next); }}
+        onOpenChange={next => { if (!next) guard.requestClose(); }}
         title={p ? "Revisar alterações do pedido" : "Editar pedido"}
         closeBlocked={busy}
         footer={
@@ -127,7 +145,7 @@ export function SalesOrderEditButton({ order, onSaved }: { order: SalesOrder; on
             </>
           ) : (
             <>
-              <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>
+              <Button variant="outline" disabled={busy} onClick={guard.requestClose}>
                 Cancelar
               </Button>
               <Button disabled={busy} onClick={() => void toReview()}>

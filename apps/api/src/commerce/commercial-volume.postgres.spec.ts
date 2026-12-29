@@ -73,7 +73,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   afterAll(async () => {
     const where = { orgId: { in: [org, foreign] } };
-    for (const table of ["stockMovement", "productCostRevision", "purchaseReceiptLine", "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "shipmentLine", "shipment", "stockReservation", "salesOrderLine", "salesOrder", "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent"])
+    for (const table of ["charge", "stockMovement", "productCostRevision", "purchaseReceiptLine", "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "shipmentLine", "shipment", "stockReservation", "salesOrderLine", "salesOrder", "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent"])
       await (db as any)[table].deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where: { ...where, parentId: { not: null } } });
     await db.inventoryProduct.deleteMany({ where });
@@ -165,6 +165,64 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(partial.items.every((item) => item.unitsReceived === 3 && item.unitsOrdered === 14)).toBe(true);
     const restock = await new RestockService(db as any).suggestions(org, 30, 7);
     expect(restock.items.find((item: any) => item.sku === "PRD-099")!.costCents).toBe(400);
+  });
+
+  it("searches the portfolio and counts each status inside the search (Comercial · Lote 2)", async () => {
+    const every = [...open, ...fulfilled, ...canceled];
+    const sku = simple[13].sku;
+    const expected = every.filter((order) => order.lines.some((line: any) => line.sku === sku)).map((order) => order.id).sort();
+    for (const q of [sku.toLowerCase(), simple[13].barcode]) {
+      const found = await sales.list(org, 1, undefined, q);
+      expect(found.items.map((item) => item.id).sort()).toEqual(expected);
+      expect(found.total).toBe(found.totals.OPEN + found.totals.FULFILLED + found.totals.CANCELED);
+    }
+    const customer = await sales.list(org, 1, "OPEN", "ateliê");
+    expect(customer.total).toBe(open.filter((order) => order.customerId).length);
+    // Choosing a status never changes the counts of the others.
+    expect(customer.totals).toEqual((await sales.list(org, 1, undefined, "ateliê")).totals);
+    expect(await sales.list(org, 1, undefined, "inexistente")).toMatchObject({ items: [], total: 0, pages: 1, totals: { OPEN: 0, FULFILLED: 0, CANCELED: 0 } });
+    // The second company sells the same SKU and never sees these orders.
+    expect((await sales.list(foreign, 1, undefined, "PRD-001")).items.map((item) => item.id)).toEqual([foreignOrder.id]);
+    await expect(sales.list(org, 1, undefined, "x".repeat(121))).rejects.toThrow("Busca inválida");
+    expect((await count(() => sales.list(org, 1, undefined, "ateliê"))).queries).toBeLessThanOrEqual(5);
+  });
+
+  it("finds an order by the identifier shown on the list, on the charge note and on the counter receipt", async () => {
+    const target = open[20];
+    const code = target.id.slice(0, 8);
+    const expected = [...open, ...fulfilled, ...canceled].filter((order) => order.id.startsWith(code)).map((order) => order.id).sort();
+    for (const q of [code, code.toUpperCase(), `#${code.toUpperCase()}`, ` PDV-${code.toUpperCase()} `, target.id]) {
+      const found = await sales.list(org, 1, undefined, q);
+      expect(found.items.map((item) => item.id).sort()).toEqual(q === target.id ? [target.id] : expected);
+      expect(found.total).toBe(found.items.length);
+    }
+    // The identifier of another company finds nothing, and the search never matches the middle of an identifier.
+    expect((await sales.list(foreign, 1, undefined, `#${code}`)).total).toBe(0);
+    expect((await sales.list(org, 1, undefined, target.id.slice(9))).total).toBe(0);
+  });
+
+  it("filters by the charge shown on each order", async () => {
+    expect(await sales.list(org, 1, undefined, "", "NONE")).toMatchObject({ total: 25, totals: { OPEN: 0, FULFILLED: 25, CANCELED: 0 } });
+    const customer = await db.customer.findFirstOrThrow({ where: { orgId: org } });
+    const charge = (index: number, status: "OVERDUE" | "PAID" | "CANCELED") =>
+      db.charge.create({ data: { orgId: org, customerId: customer.id, salesOrderId: fulfilled[index].id, amountCents: 1000, currency: "BRL", status, dueDate: new Date("2026-12-10T12:00:00Z") } });
+    await charge(0, "OVERDUE");
+    await charge(1, "PAID");
+    await charge(2, "CANCELED");
+    expect((await sales.list(org, 1, undefined, "", "OVERDUE")).items.map((item) => item.id)).toEqual([fulfilled[0].id]);
+    expect((await sales.list(org, 1, undefined, "", "PAID")).items.map((item) => item.id)).toEqual([fulfilled[1].id]);
+    // A canceled charge leaves the order without a charge.
+    const none = await sales.list(org, 1, undefined, "", "NONE");
+    expect(none.total).toBe(23);
+    expect(none.items.every((item) => item.charge === null && item.status === "FULFILLED")).toBe(true);
+    expect((await sales.list(foreign, 1, undefined, "", "OVERDUE")).total).toBe(0);
+    // An order still waiting to ship can already have a charge: the filter returns it with the charge to be shown.
+    await db.charge.create({ data: { orgId: org, customerId: customer.id, salesOrderId: open[0].id, amountCents: 1000, currency: "BRL", status: "PENDING", dueDate: new Date("2027-01-10T12:00:00Z") } });
+    const pending = await sales.list(org, 1, undefined, "", "PENDING");
+    expect(pending).toMatchObject({ total: 1, totals: { OPEN: 1, FULFILLED: 0, CANCELED: 0 } });
+    expect(pending.items[0]).toMatchObject({ id: open[0].id, status: "OPEN", charge: { status: "PENDING" } });
+    expect(pending.items[0].pendingUnits).toBeGreaterThan(0);
+    await expect(sales.list(org, 1, undefined, "", "CANCELED")).rejects.toThrow("Situação da cobrança inválida");
   });
 
   it("ships an order from beyond the first page and takes it out of the queue without touching the others", async () => {

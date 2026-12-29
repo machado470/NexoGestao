@@ -3429,7 +3429,7 @@ Autorizada pelo proprietário em 28/12/2026. Referência técnica: `docs/fronten
 - validação autenticada na homologação;
 - textos de orientação da Luma: citam caminhos antigos do menu (parte já estava desatualizada antes desta entrega). A correção depende de autorização, porque a Luma ficou fora do escopo.
 
-## 19. Evolução do Comercial, Lote 1 (28/12/2026; PR #1442, rascunho)
+## 19. Evolução do Comercial, Lote 1 (28/12/2026; PR #1442, integrada)
 
 Correções funcionais e desempenho, sem redesenho. Dashboard, Timeline e Luma não foram alterados.
 
@@ -3441,4 +3441,18 @@ Correções funcionais e desempenho, sem redesenho. Dashboard, Timeline e Luma n
 - **Endereços aceitos:** `/sales-orders?order=`, `?status=`, `?view=abc&month=`; `/inventory?view=radar`; `/purchases?view=restock`; `/picking?order=` e `?q=`.
 - **CI:** as suítes comerciais com PostgreSQL, antes executadas só em máquina local, rodam em banco descartável.
 
-**Pendente:** aprovação e merge pelo proprietário; validação autenticada na homologação. O Lote 2 (modernização visual) depende de aprovação.
+**Pendente:** validação autenticada na homologação.
+
+## 20. Evolução do Comercial, Lote 2 (28/12/2026; PR #1443, rascunho)
+
+Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais telas do Comercial não mudaram.
+
+- **Cabeçalho:** título, abas (Pedidos, Monitor e Curva ABC) e "Novo pedido" na mesma faixa.
+- **Carteira em uma única superfície:** as contagens por situação são o próprio filtro, com uma régua proporcional às contagens reais. Saíram os cartões de indicador e o seletor de situação, que repetiam a mesma função.
+- **Busca e cobrança no servidor:** `GET /commerce/sales-orders` aceita `q` (identificador do pedido, cliente, produto, SKU ou código de barras) e `charge` (`NONE`, `OVERDUE`, `PENDING`, `PAID`). `totals` segue os dois, nunca a situação. O endereço `/sales-orders?q=` também funciona.
+- **Lista em linhas:** cliente e identificador do pedido (`#` e os 8 primeiros caracteres, como na nota da cobrança e no recibo do PDV), situação, o que falta fazer, total e a ação da etapa. A cobrança aparece em qualquer situação, inclusive antes do envio.
+- **Detalhe sem sair da lista:** ao lado, a partir de 1280 px; em janela, abaixo disso.
+- **Edição de pedido:** fechar com alterações não salvas pede confirmação. Era a pendência registrada no Lote 1.
+- **Limpeza:** saiu a versão antiga da tela, do detalhe e do monitor. Não há opção para alternar entre modelos.
+
+**Pendente:** aprovação visual e merge pelo proprietário; validação autenticada na homologação.

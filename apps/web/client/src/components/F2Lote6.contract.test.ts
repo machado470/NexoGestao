@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 // F2 · Lote 6 — operação comercial integrada, só com leituras e ações que já existiam.
 const read = (path: string) => readFileSync(`client/src/${path}`, "utf8");
 const commerce = read("pages/CommercePages.tsx");
+const portfolio = read("components/sales/SalesPortfolio.tsx");
 const picking = read("pages/PickingPage.tsx");
 const purchases = read("pages/PurchasesPage.tsx");
 const restock = read("pages/RestockSection.tsx");
@@ -16,8 +17,8 @@ describe("F2 · Lote 6 — pedidos e separação", () => {
   it("shows the next action of each order from the order list and registered facts", () => {
     // Comercial · Lote 1: a pendência vem na própria lista; a fila cobria só os 50 pedidos mais antigos.
     expect(commerce).not.toContain("trpc.commerce.pickingQueue.useQuery");
-    expect(commerce).toContain("order.pendingUnits");
-    expect(commerce).toContain('data-order-next="ship"');
+    expect(portfolio).toContain("order.pendingUnits");
+    expect(portfolio).toContain('data-order-next={order.status === "OPEN" && order.pendingUnits ? "ship" : undefined}');
     expect(commerce).toContain("void utils.commerce.pickingQueue.invalidate();");
     expect(journey).toContain("export function salesNextStep(");
     expect(commerce).toContain("salesNextStep(order)");

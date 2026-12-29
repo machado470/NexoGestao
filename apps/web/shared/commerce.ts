@@ -366,6 +366,9 @@ export const salesOrderSchema = salesOrderBase.extend({
   ),
 });
 const count = z.number().int().min(0);
+/** Cobrança na carteira de pedidos; NONE = enviado, fora do PDV e sem cobrança ativa. */
+export const salesOrderChargeFilter = z.enum(["NONE", "OVERDUE", "PENDING", "PAID"]);
+export type SalesOrderChargeFilter = z.infer<typeof salesOrderChargeFilter>;
 export const salesOrdersSchema = z.object({
   items: z.array(salesOrderBase.extend({
     lineCount: z.number().int().min(0),
@@ -380,7 +383,7 @@ export const salesOrdersSchema = z.object({
     pendingUnits: z.number().int().min(0).optional(),
     partiallyShipped: z.boolean().optional(),
   })),
-  /** Pedidos da empresa por situação, sem o filtro da lista (opcional: APIs antigas não enviam). */
+  /** Pedidos por situação: seguem a busca e a cobrança, nunca a situação escolhida (opcional: APIs antigas não enviam). */
   totals: z.object({ OPEN: count, FULFILLED: count, CANCELED: count }).optional(),
   total: z.number().int().min(0),
   page: z.number().int().positive(),

@@ -359,15 +359,40 @@ export class SalesOrdersService {
     return existing;
   }
 
-  async list(orgId: string, page = 1, status?: string) {
+  /**
+   * Orders of the company, newest first. Comercial · Lote 2: `q` (order identifier, customer, product name, SKU or barcode) and `charge`
+   * narrow the portfolio; `totals` follows them but never the status, so each status count is what choosing it shows.
+   */
+  async list(orgId: string, page = 1, status?: string, q = "", charge?: string) {
     if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
     if (status && !["OPEN", "FULFILLED", "CANCELED"].includes(status)) {
       throw new BadRequestException("Situação inválida");
     }
-    const where: Prisma.SalesOrderWhereInput = {
+    if (charge && !["NONE", "PENDING", "OVERDUE", "PAID"].includes(charge)) throw new BadRequestException("Situação da cobrança inválida");
+    const term = q.trim();
+    if (term.length > 120) throw new BadRequestException("Busca inválida: use até 120 caracteres.");
+    const contains = { contains: term, mode: "insensitive" as const };
+    // The identifier people see is the start of the order id: "#A1B2C3D4" on the list, "PDV-A1B2C3D4" on the receipt.
+    const identifier = /^(?:#|PDV-)?([0-9a-f]{4}[0-9a-f-]{0,32})$/i.exec(term)?.[1].toLowerCase();
+    const portfolio: Prisma.SalesOrderWhereInput = {
       orgId,
-      ...(status ? { status: status as any } : {}),
+      AND: [
+        ...(term
+          ? [{
+              OR: [
+                ...(identifier ? [{ id: { startsWith: identifier } }] : []),
+                { customer: { name: contains } },
+                { lines: { some: { orgId, OR: [{ name: contains }, { sku: contains }, { product: { barcode: contains } }] } } },
+              ],
+            }]
+          : []),
+        // "NONE" is what the list shows as "Sem cobrança": shipped, not received at the counter and with no active charge.
+        ...(charge === "NONE"
+          ? [{ status: "FULFILLED" as const, channel: { not: "POS" }, charges: { none: { orgId, status: { not: "CANCELED" as const } } } }]
+          : charge ? [{ charges: { some: { orgId, status: charge as "PENDING" | "OVERDUE" | "PAID" } } }] : []),
+      ],
     };
+    const where: Prisma.SalesOrderWhereInput = { ...portfolio, ...(status ? { status: status as any } : {}) };
     const [items, byStatus] = await Promise.all([
       this.db.salesOrder.findMany({
         where,
@@ -387,7 +412,7 @@ export class SalesOrdersService {
         },
       }),
       // Uma agregação serve à paginação e aos indicadores da tela, que antes liam a lista mais três vezes.
-      this.db.salesOrder.groupBy({ by: ["status"], where: { orgId }, _count: { _all: true } }),
+      this.db.salesOrder.groupBy({ by: ["status"], where: portfolio, _count: { _all: true } }),
     ]);
     const totals = { OPEN: 0, FULFILLED: 0, CANCELED: 0 };
     for (const row of byStatus) totals[row.status] = row._count._all;
@@ -1579,8 +1604,14 @@ export class SalesOrdersController {
     if (!id) throw new UnauthorizedException();
     return String(id);
   }
-  @Get() list(@Org() org: string, @Query("page") page?: string, @Query("status") status?: string) {
-    return this.service.list(org, page ? Number(page) : 1, status || undefined);
+  @Get() list(
+    @Org() org: string,
+    @Query("page") page?: string,
+    @Query("status") status?: string,
+    @Query("q") q?: string,
+    @Query("charge") charge?: string,
+  ) {
+    return this.service.list(org, page ? Number(page) : 1, status || undefined, typeof q === "string" ? q : "", charge || undefined);
   }
   @Get("picking-queue") pickingQueue(@Org() org: string, @Query("page") page?: string, @Query("q") q?: string) {
     return this.service.pickingQueue(org, page ? Number(page) : 1, typeof q === "string" ? q : "");
