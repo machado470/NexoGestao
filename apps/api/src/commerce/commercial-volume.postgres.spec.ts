@@ -3,7 +3,7 @@ import { randomUUID as uuid } from "crypto";
 import { SalesOrdersService } from "./sales-orders";
 import { PurchasesService } from "./purchases";
 import { RestockService } from "./restock";
-import { prismaQueryCounter } from "../../test/prisma-query-counter";
+import { prismaQueryCounter } from "./prisma-query-counter";
 
 // Comercial · Lote 1 — volume fictício pelo fluxo real (reserva, envio, cancelamento e recebimento): 150 produtos,
 // 100 pedidos (65 aguardando envio), compras recebidas em parte e uma segunda empresa com os mesmos SKUs.

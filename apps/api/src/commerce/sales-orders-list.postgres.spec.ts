@@ -2,7 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
 import { SalesOrdersService } from "./sales-orders";
 import { RestockService } from "./restock";
-import { prismaQueryCounter } from "../../test/prisma-query-counter";
+import { prismaQueryCounter } from "./prisma-query-counter";
 
 // F2 · Lote 7 — situação da cobrança na lista de pedidos e fornecedor da reposição:
 // consultas constantes por página (sem N+1), isolamento por empresa e mesma regra do detalhe.
