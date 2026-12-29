@@ -3490,10 +3490,10 @@ Modernização de Compras, pelo modelo aprovado pelo proprietário. Sem migraç�
 - **Fornecedores:** a lista traz contagens, não os produtos. Eles são lidos no detalhe, 10 por página, com busca. Inativos ficam fora de compras novas, e a API recusa vínculo novo com fornecedor inativo.
 - **Links diretos:** movimento do Estoque para a compra que o criou; reposição e detalhe do produto para o fornecedor; itens da compra e produtos vinculados para o Estoque.
 - **Consultas sob demanda:** abrir Compras lê só a lista. Cada aba, o detalhe e o formulário leem quando são abertos. A compra sugerida (`?buy=` e `?buySupplier=`) lê só os itens dela, até 100.
-- **API (ADMIN):** filtros em `GET /commerce/purchase-orders` e `/commerce/suppliers`; novas `GET /commerce/suppliers/:id/products` e `GET /commerce/stock/restock/draft`. Página que deixou de existir responde a última válida. `GET /commerce/restock` não mudou e segue atendendo a Luma.
+- **API (ADMIN):** filtros em `GET /commerce/purchase-orders`; novas `GET /commerce/suppliers/directory`, `GET /commerce/suppliers/:id/products` e `GET /commerce/stock/restock/draft`. Página que deixou de existir responde a última válida. `GET /commerce/restock` não mudou e segue atendendo a Luma.
 - **CI:** entraram no PostgreSQL descartável a suíte nova `purchase-lists` e a `purchase-payables`, que existia mas não rodava.
 
-**Publicação separada:** a API nova atende a Web anterior; durante a troca, a lista de fornecedores antiga só deixa de mostrar os produtos vinculados. A Web nova espera pela API (21.1). Retorno de versão: primeiro a Web, depois a API.
+**Publicação separada:** ver 22.2.
 
 **Pendente:** revisão e merge pelo proprietário; validação autenticada na homologação.
 
@@ -3506,3 +3506,26 @@ A decidir em entrega própria:
 - situação própria de "encerrada" (exige migração) ou outra forma de registrar motivo, autor e data;
 - efeito em reposição, indicadores e valor da compra, sem alterar entradas, custo médio e contas a pagar já registrados;
 - possibilidade de reabrir, e o que fazer se a mercadoria chegar depois.
+
+### 22.2. Publicação separada da API e da Web
+
+A primeira versão desta PR tirava `products` de `GET /commerce/suppliers`. A Web anterior lê `s.products.length` e `s.products.map`: as abas que já estavam abertas quebrariam em Fornecedores depois da publicação. O contrato anterior foi mantido, e a lista compacta ganhou rota e procedimento próprios.
+
+| Situação | Comportamento |
+|---|---|
+| API nova, Web anterior | `GET /commerce/suppliers` responde o formato anterior, com todos os produtos vinculados. `purchase-orders` só ganhou campos. |
+| Web nova, aba anterior aberta | `commerce.suppliers` e `commerce.purchaseOrders` aceitam o pedido antigo e devolvem os campos que aquela tela lê. |
+| Web nova, API anterior | A Web não abre a porta até a API ter `/commerce/stock/restock/draft` (21.1). Se a API voltar depois, Compras mostra erro de leitura com nova tentativa, nunca uma lista que ignorou os filtros. |
+| Web voltou, aba nova aberta | A aba reconhece a consulta que o servidor não tem e recarrega uma vez por minuto, no máximo. Com uma janela aberta não recarrega, para não perder o que foi digitado, e mostra erro de leitura. |
+
+**Retorno de versão:** primeiro a Web, depois a API.
+
+**Mudanças sem consumidor ou intencionais:** `GET /commerce/suppliers/:id` mudou de formato, e nenhuma Web, nem a de produção (`c721fe0`), a consulta. Vincular produto a fornecedor inativo passou a ser recusado com mensagem, também para abas antigas.
+
+**Remoção do que é temporário.** Só quando as três condições forem verdadeiras:
+
+1. a Web desta PR, ou posterior, está publicada na homologação e na produção, e não há previsão de retorno;
+2. passaram 7 dias da publicação em produção, a duração padrão da sessão (`JWT_EXPIRES_IN`; se o ambiente usar outro valor, vale ele);
+3. nesses 7 dias, os registros da API de produção não têm nenhuma linha `GET /commerce/suppliers` ou `GET /commerce/suppliers?…` (sem `/directory` nem identificador). É a prova de que nenhuma aba antiga restou.
+
+Apagar então `apps/api/src/commerce/legacy-suppliers.ts` e o registro no módulo; `commerce.suppliers` no BFF; `legacySuppliersInput` e `legacySuppliersSchema`; os testes marcados com esta seção; e a linha do inventário de permissões. A recuperação de abas (`stale-build.ts`) é permanente.
