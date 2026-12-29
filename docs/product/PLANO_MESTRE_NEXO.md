@@ -3457,7 +3457,7 @@ Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais
 
 **Pendente:** validação autenticada na homologação.
 
-## 21. Evolução do Comercial, Lote 3 (28/12/2026; rascunho, sem merge)
+## 21. Evolução do Comercial, Lote 3 (28/12/2026; PR #1445, integrada)
 
 Modernização do Estoque, pelo modelo aprovado pelo proprietário. Sem migração. Dashboard, Timeline e código da Luma não mudaram.
 
@@ -3470,11 +3470,39 @@ Modernização do Estoque, pelo modelo aprovado pelo proprietário. Sem migraç�
 - **Inativos fora da reposição:** `GET /commerce/restock` passa a considerar só produtos ativos. O formato da resposta é o mesmo para Compras e Luma; os números delas deixam de contar itens que não podem ser comprados.
 - **CI:** 11 suítes de estoque entraram no PostgreSQL descartável, incluindo a nova `stock-overview`, que cobre isolamento entre empresas, permissões, concorrência, páginas, inativos e volume.
 
-**Pendente:** revisão e merge pelo proprietário; validação autenticada na homologação. Em entrega separada: "Abaixo do mínimo" do Dashboard e de Indicadores ainda conta produtos inativos (`commercial-insights.ts`).
+**Validação autenticada (29/12/2026):** API e Web em `2875923` na homologação. Abas, contagens, filtros, busca por link, detalhe por identificador e estados vazios conferidos com login, sem gravar nada. A conta de teste não tem produtos: linhas e saldos foram cobertos pelos testes PostgreSQL. Em entrega separada: "Abaixo do mínimo" do Dashboard e de Indicadores ainda conta produtos inativos (`commercial-insights.ts`).
 
 ### 21.1. Publicação separada da API e da Web
 
 - **API nova, Web anterior:** `GET /commerce/movements` continua atendendo a Web anterior. É só a tradução da primeira página do histórico novo, sem consulta própria. O procedimento `commerce.movements` do BFF atende as telas que já estavam abertas.
 - **Web nova, API anterior:** o servidor da Web só abre a porta quando a API já tem `/commerce/stock/movements` (`apps/web/server/_core/apiVersionGate.ts`). Até lá o healthcheck não responde e o Railway mantém a Web anterior no ar. Só o 401 da própria API para essa rota comprova a versão; nenhuma outra resposta HTTP libera. Se a API não vier em 300 s, a publicação da Web falha sem trocar a versão, e em 10 minutos o processo encerra com erro. Uma queda depois da primeira resposta não libera. A Web só sobe sem a API quando ela não deu nenhuma resposta nos primeiros 30 s.
 - **Retorno de versão:** primeiro a Web, depois a API. Voltar só a API deixa o Estoque sem leitura até a Web voltar.
-- **Remoção do que é temporário:** no primeiro lote depois que a Web da PR #1445 estiver na homologação e na produção, sem previsão de retorno. Apagar `apps/api/src/commerce/legacy-stock-movements.ts` e o registro no módulo, `commerce.movements` no BFF, os dois testes de compatibilidade e a linha do inventário de permissões. A espera pela API é permanente: basta trocar a rota exigida quando a Web passar a depender de outra.
+- **Remoção do que é temporário:** no primeiro lote depois que a Web da PR #1445 estiver na homologação e na produção, sem previsão de retorno. Apagar `apps/api/src/commerce/legacy-stock-movements.ts` e o registro no módulo, `commerce.movements` no BFF, os dois testes de compatibilidade e a linha do inventário de permissões. A espera pela API é permanente: basta trocar a rota exigida quando a Web passar a depender de outra. No Lote 4 a rota exigida passou a ser `/commerce/stock/restock/draft`.
+
+## 22. Evolução do Comercial, Lote 4 (29/12/2026; rascunho, sem merge)
+
+Modernização de Compras, pelo modelo aprovado pelo proprietário. Sem migração. As regras de recebimento, custo médio, NF-e, contas a pagar e condição de pagamento não mudaram, nem a trava da tesouraria, o Dashboard, a Timeline e a Luma.
+
+- **Um modelo só:** saíram o visual anterior de Compras, que só aparecia com `VITE_PREMIUM_SKIN=false`, e `RestockSection`, a segunda tela de reposição, que baixava todos os produtos. Compras usa a reposição paginada do Estoque.
+- **Peças únicas:** o detalhe ao lado da lista (`components/commerce/BesideDetail.tsx`) atende Pedidos, Estoque e Compras. O filtro com contagens (`SituationFilter.tsx`) atende Estoque e Compras.
+- **Pedidos:** busca por fornecedor, documento, produto, SKU, NF-e e código. Filtros por situação, entrega (atrasadas, próximos 7 dias, sem previsão), período e fornecedor. As contagens valem para o recorte inteiro da busca, e "Receber" abre direto o recebimento.
+- **Detalhe pelo identificador:** `/purchases?order=` e `/purchases?supplier=`. A compra mostra valor recebido e a receber, os itens e o autor de cada recebimento e a condição de pagamento.
+- **Fornecedores:** a lista traz contagens, não os produtos. Eles são lidos no detalhe, 10 por página, com busca. Inativos ficam fora de compras novas, e a API recusa vínculo novo com fornecedor inativo.
+- **Links diretos:** movimento do Estoque para a compra que o criou; reposição e detalhe do produto para o fornecedor; itens da compra e produtos vinculados para o Estoque.
+- **Consultas sob demanda:** abrir Compras lê só a lista. Cada aba, o detalhe e o formulário leem quando são abertos. A compra sugerida (`?buy=` e `?buySupplier=`) lê só os itens dela, até 100.
+- **API (ADMIN):** filtros em `GET /commerce/purchase-orders` e `/commerce/suppliers`; novas `GET /commerce/suppliers/:id/products` e `GET /commerce/stock/restock/draft`. Página que deixou de existir responde a última válida. `GET /commerce/restock` não mudou e segue atendendo a Luma.
+- **CI:** entraram no PostgreSQL descartável a suíte nova `purchase-lists` e a `purchase-payables`, que existia mas não rodava.
+
+**Publicação separada:** a API nova atende a Web anterior; durante a troca, a lista de fornecedores antiga só deixa de mostrar os produtos vinculados. A Web nova espera pela API (21.1). Retorno de versão: primeiro a Web, depois a API.
+
+**Pendente:** revisão e merge pelo proprietário; validação autenticada na homologação.
+
+### 22.1. Oportunidade: encerrar o saldo de uma compra recebida em parte
+
+Fora do Lote 4 por decisão do proprietário. Hoje só é possível cancelar uma compra que não recebeu nada. Quando o fornecedor não vai entregar o restante, ela continua "Recebida em parte": o saldo conta como entrega a caminho, aparece como atrasado e reduz a sugestão de reposição.
+
+A decidir em entrega própria:
+
+- situação própria de "encerrada" (exige migração) ou outra forma de registrar motivo, autor e data;
+- efeito em reposição, indicadores e valor da compra, sem alterar entradas, custo médio e contas a pagar já registrados;
+- possibilidade de reabrir, e o que fazer se a mercadoria chegar depois.
