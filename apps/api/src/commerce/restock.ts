@@ -67,11 +67,15 @@ const round = (value: number) => Math.round(value * 100) / 100;
 const br = (value: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(round(value));
 const urgency: Record<RestockStatus, number> = { RUPTURE: 0, BELOW_LEAD_TIME: 1, BELOW_MINIMUM: 2, OK: 3, NO_DEMAND: 4 };
 
+export const parseDays = (value: string | undefined, fallback: number) =>
+  value === undefined ? fallback : /^\d{1,3}$/.test(value) ? Number(value) : NaN;
+
 @Injectable()
 export class RestockService {
   constructor(private readonly db: PrismaService) {}
 
-  async suggestions(orgId: string, windowDays = 30, reviewDays = 7, now = new Date()) {
+  /** `productId` calcula só um produto, com a mesma regra (detalhe do Estoque). */
+  async suggestions(orgId: string, windowDays = 30, reviewDays = 7, now = new Date(), productId?: string) {
     if (!Number.isInteger(windowDays) || windowDays < 7 || windowDays > 180) {
       throw new BadRequestException("Janela inválida: use de 7 a 180 dias.");
     }
@@ -81,7 +85,8 @@ export class RestockService {
     const since = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
     const [products, consumption, returns, openLines, leadTimes] = await Promise.all([
       this.db.inventoryProduct.findMany({
-        where: { orgId, kind: { in: ["SIMPLE", "VARIANT"] } },
+        // Produto inativo não pode ser comprado (Compras recusa): fica fora da sugestão.
+        where: { orgId, id: productId, active: true, kind: { in: ["SIMPLE", "VARIANT"] } },
         select: { id: true, sku: true, name: true, onHand: true, reservedQuantity: true, damagedQuantity: true, minQuantity: true, costCents: true },
         orderBy: [{ sku: "asc" }],
       }),
@@ -89,22 +94,22 @@ export class RestockService {
       this.db.stockMovement.groupBy({
         by: ["productId"],
         where: {
-          orgId, direction: "OUT", bucket: "SELLABLE", createdAt: { gte: since, lt: now },
+          orgId, productId, direction: "OUT", bucket: "SELLABLE", createdAt: { gte: since, lt: now },
           OR: [{ salesOrderId: { not: null } }, { serviceOrderId: { not: null } }, { kitWithdrawalId: { not: null } }],
         },
         _sum: { quantity: true },
       }),
       this.db.stockMovement.groupBy({
         by: ["productId"],
-        where: { orgId, direction: "IN", bucket: "SELLABLE", salesReturnId: { not: null }, createdAt: { gte: since, lt: now } },
+        where: { orgId, productId, direction: "IN", bucket: "SELLABLE", salesReturnId: { not: null }, createdAt: { gte: since, lt: now } },
         _sum: { quantity: true },
       }),
       this.db.purchaseOrderLine.findMany({
-        where: { orgId, purchaseOrder: { orgId, status: { in: ["OPEN", "PARTIALLY_RECEIVED"] } } },
+        where: { orgId, productId, purchaseOrder: { orgId, status: { in: ["OPEN", "PARTIALLY_RECEIVED"] } } },
         select: { productId: true, quantityOrdered: true, quantityReceived: true },
       }),
       this.db.supplierProduct.findMany({
-        where: { orgId, leadTimeDays: { not: null }, supplier: { orgId, active: true } },
+        where: { orgId, productId, leadTimeDays: { not: null }, supplier: { orgId, active: true } },
         select: { productId: true, leadTimeDays: true, supplier: { select: { id: true, name: true } } },
       }),
     ]);
@@ -166,8 +171,6 @@ export class RestockService {
 export class RestockController {
   constructor(private readonly service: RestockService) {}
   @Get("restock") suggestions(@Org() org: string, @Query("windowDays") windowDays?: string, @Query("reviewDays") reviewDays?: string) {
-    const parse = (value: string | undefined, fallback: number) =>
-      value === undefined ? fallback : /^\d{1,3}$/.test(value) ? Number(value) : NaN;
-    return this.service.suggestions(org, parse(windowDays, 30), parse(reviewDays, 7));
+    return this.service.suggestions(org, parseDays(windowDays, 30), parseDays(reviewDays, 7));
   }
 }

@@ -174,7 +174,6 @@ export const movementSchema = z.object({
   serviceOrderId: id.nullable(),
   bucket: z.enum(["SELLABLE", "DAMAGED"]).default("SELLABLE"),
   createdAt: z.string(),
-  product: z.object({ name: z.string(), sku: z.string(), rawMaterialUnit: rawMaterialUnit.nullable().optional() }).optional(),
 });
 export const fiscalInput = z.object({
   expectedCurrency: currency,
@@ -873,6 +872,77 @@ export const restockSchema = z.object({
   ),
 });
 export type Restock = z.infer<typeof restockSchema>;
+
+// Comercial · Lote 3 — leituras do Estoque. Contagens, grupos e páginas são calculados pela API sobre todos os registros.
+export const stockSituation = z.enum(["restock", "out", "reserved", "damaged"]);
+export type StockSituation = z.infer<typeof stockSituation>;
+export const stockActive = z.enum(["active", "inactive", "all"]);
+export type StockActive = z.infer<typeof stockActive>;
+const stockCatalogInput = z.object({
+  q: z.string().trim().max(120).default(""),
+  categoryId: z.string().uuid().optional(),
+  active: stockActive.default("all"),
+});
+export const stockSituationsInput = stockCatalogInput;
+export const stockProductsInput = stockCatalogInput.extend({ page: z.number().int().positive().max(1000000).default(1), situation: stockSituation.optional() });
+const total = z.number().int().min(0);
+export const stockSituationsSchema = z.object({ all: total, restock: total, out: total, reserved: total, damaged: total });
+export type StockSituations = z.infer<typeof stockSituationsSchema>;
+const restockItem = restockSchema.shape.items.element.required({ supplierId: true, costCents: true });
+export const stockProductSchema = z.object({ product: productSchema, restock: restockItem.nullable() });
+export const stockRestockView = z.enum(["rupture", "leadTime", "minimum"]);
+export type StockRestockView = z.infer<typeof stockRestockView>;
+export const stockRestockInput = z.object({
+  windowDays: z.number().int().min(7).max(180).default(30),
+  reviewDays: z.number().int().min(0).max(90).default(7),
+  view: stockRestockView.optional(),
+  q: z.string().trim().max(120).default(""),
+  /** Fornecedor ou "none" (sem fornecedor ativo com prazo cadastrado). */
+  supplier: z.union([z.string().uuid(), z.literal("none")]).optional(),
+  page: z.number().int().positive().max(1000000).default(1),
+});
+export const stockRestockSchema = restockSchema.omit({ items: true }).extend({
+  totals: z.object({ restock: total, rupture: total, leadTime: total, minimum: total }),
+  suppliers: z.array(z.object({
+    key: z.string(), name: z.string().nullable(), items: total, toBuy: total, units: total, costCents: total, withoutCost: total,
+  })),
+  total,
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+  items: z.array(restockItem),
+});
+export type StockRestock = z.infer<typeof stockRestockSchema>;
+export const stockMovementOrigin = z.enum(["SALE", "RETURN", "PURCHASE", "SERVICE_ORDER", "ADJUSTMENT", "KIT", "MANUAL"]);
+export type StockMovementOrigin = z.infer<typeof stockMovementOrigin>;
+export const stockMovementsInput = z.object({
+  page: z.number().int().positive().max(1000000).default(1),
+  pageSize: z.number().int().min(1).max(50).default(30),
+  direction: z.enum(["IN", "OUT"]).optional(),
+  origin: stockMovementOrigin.optional(),
+  productId: z.string().uuid().optional(),
+  days: z.number().int().min(1).max(3650).optional(),
+  q: z.string().trim().max(120).default(""),
+});
+export const stockMovementsSchema = z.object({
+  items: z.array(
+    z.object({
+      id,
+      productId: id,
+      direction: z.enum(["IN", "OUT"]),
+      quantity: z.number().int().positive(),
+      reason: z.string(),
+      bucket: z.enum(["SELLABLE", "DAMAGED"]),
+      createdAt: z.string(),
+      product: z.object({ name: z.string(), sku: z.string(), rawMaterialUnit: rawMaterialUnit.nullable() }),
+      author: z.string().nullable(),
+      origin: z.object({ type: stockMovementOrigin, id: z.string().nullable(), adjustment: z.string().nullable() }),
+    })
+  ),
+  total,
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export type StockMovement = z.infer<typeof stockMovementsSchema>["items"][number];
 
 // ECOM-02 — importação/exportação CSV e variações.
 export const productImportPreviewSchema = z.object({

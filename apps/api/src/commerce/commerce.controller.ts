@@ -98,9 +98,6 @@ export class CommerceController {
     return this.service.consumeReservation(org, this.actor(user), id);
   }
 
-  @Get("movements") movements(@Org() org: string) {
-    return this.service.movements(org);
-  }
   @Post("movements") move(
     @Org() org: string,
     @User() user: any,
