@@ -3,6 +3,7 @@ import { UnauthorizedException, ValidationPipe } from "@nestjs/common";
 import request from "supertest";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
+import { AuditAdminService } from "../audit/audit-admin.service";
 import { FinanceService } from "../finance/finance.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { PrismaService } from "../prisma/prisma.service";
@@ -176,6 +177,11 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(await events()).toEqual([expect.objectContaining({
       action: "SHIPMENT_TRACKING_UPDATED", actorUserId: actor, metadata: { salesOrderId: order.id, before: { carrier: "Correios", trackingCode: "ERRADO" }, after: { carrier: "Correios", trackingCode: "CERTO" } },
     })]);
+    // Na tela da Auditoria, o autor tem nome e pode ser filtrado.
+    const audit = new AuditAdminService(db as any);
+    const [event] = (await audit.listEvents({ orgId: org, entityId: id })).data;
+    expect(event).toMatchObject({ actorName: "Marina", action: "SHIPMENT_TRACKING_UPDATED" });
+    expect((await audit.listEvents({ orgId: org, entityId: id, actorPersonId: event.actorPersonId! })).data).toHaveLength(1);
     // Quem ainda via o valor antigo recebe conflito.
     await send("Outra", "OUTRO").expect(409);
     const race = await Promise.all(["A", "B", "C"].map((code) => send("Correios", code, ["Correios", "CERTO"])));

@@ -5,6 +5,8 @@ describe("labels preserve technical contracts", () => {
     ["UNKNOWN", "Não informado"],
     ["NORMAL", "Operação normal"],
     ["CUSTOMER_UPDATED", "Cliente atualizado"],
+    ["SHIPMENT_TRACKING_UPDATED", "Rastreio do envio corrigido"],
+    ["Shipment", "Envio"],
     ["UNDER_CAPACITY", "Abaixo da capacidade"],
     ["UNAVAILABLE_NOW", "Indisponível agora"],
     ["UNAVAILABLE_SOON", "Indisponível em breve"],

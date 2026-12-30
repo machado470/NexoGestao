@@ -303,9 +303,11 @@ export class ShippingService {
         throw new ConflictException("O rastreio foi alterado por outra pessoa. Confira o valor atual antes de corrigir.");
       }
       await tx.shipment.update({ where: { id_orgId: { id, orgId } }, data: after });
+      // A Auditoria mostra e filtra o autor pela pessoa da empresa, não pelo usuário.
+      const person = await tx.person.findFirst({ where: { orgId, userId: actorUserId }, select: { id: true } });
       await tx.auditEvent.create({
         data: {
-          orgId, actorUserId, action: "SHIPMENT_TRACKING_UPDATED", entityType: "Shipment", entityId: id,
+          orgId, actorUserId, personId: person?.id ?? null, actorPersonId: person?.id ?? null, action: "SHIPMENT_TRACKING_UPDATED", entityType: "Shipment", entityId: id,
           context: "Transportadora e rastreio corrigidos", metadata: { salesOrderId: current.salesOrderId, before, after },
         },
       });

@@ -3530,7 +3530,7 @@ A primeira versão desta PR tirava `products` de `GET /commerce/suppliers`. A We
 
 Apagar então `apps/api/src/commerce/legacy-suppliers.ts` e o registro no módulo; `commerce.suppliers` no BFF; `legacySuppliersInput` e `legacySuppliersSchema`; os testes marcados com esta seção; e a linha do inventário de permissões. A recuperação de abas (`stale-build.ts`) é permanente.
 
-## 23. Evolução do Comercial, Lote 5 (29/12/2026; PR #1447, rascunho, sem merge)
+## 23. Evolução do Comercial, Lote 5 (29/12/2026; PR #1447, integrada em 30/12/2026)
 
 Modernização de Separação e envio, pelo modelo aprovado pelo proprietário. Sem migração. As regras de envio, reserva, baixa de estoque, kits e cobrança não mudaram, nem o Dashboard, a Timeline e a Luma.
 
@@ -3550,7 +3550,26 @@ Modernização de Separação e envio, pelo modelo aprovado pelo proprietário. 
 - **Envio identificado pela API:** a resposta traz `shipmentId`, o envio que aquela tentativa registrou. A tela não usa mais o primeiro envio da lista do pedido.
 - **CI:** entraram no PostgreSQL descartável a suíte nova `shipping` e sete que existiam mas não rodavam: `sales-orders`, `sales-returns`, `order-edit`, `sales-monitor`, `quote-order`, `pos` e `pos-refunds`.
 
-**Pendente:** revisão e merge pelo proprietário; validação autenticada na homologação, que precisa de uma conta com produtos e pedidos.
+**Integração (30/12/2026):** merge `401aab3`, CI da `main` verde, API e Web publicadas na homologação. A produção continua em `c721fe0`.
+
+**Validação na homologação (30/12/2026), com login e dados `TESTE-L5`:**
+
+| Verificação | Resultado |
+|---|---|
+| Envio parcial, com clique duplo em "Registrar envio parcial" | Um envio só: 3 de 10. |
+| Duas abas da versão nova no mesmo pedido | A segunda foi recusada pela API. Nada saiu, e a tela releu as 7 unidades que faltavam. |
+| Código de barras em dois produtos | A tela pediu para identificar o produto e não contou nada antes da escolha. |
+| Cabo avulso e no kit, no mesmo pedido | As leituras foram distribuídas entre os dois. O kit incompleto ficou fora do envio e continuou reservado. |
+| Recarga no meio da conferência | As 6 peças conferidas voltaram. |
+| Conferir tudo | Marcou as peças e não enviou. |
+| Correção de rastreio | Gravada com autor e valor anterior, sem criar movimento de estoque. |
+| Correção de rastreio na Auditoria | **Defeito encontrado:** aparecia como "Não reconhecido" e "Ator não identificado", porque o registro guardava só o usuário e a Auditoria identifica o autor pela pessoa. Corrigido na mesma PR das abas anteriores; o registro de teste já gravado continua sem nome. |
+| Estoque | Cabo: 100 de entrada, 12 enviados, 88 no físico, 4 reservados. Plugue: 50, 2 enviados, 48. Os 4 envios e os 6 movimentos de saída somam o mesmo. |
+| Aba aberta antes do Lote 5 | **Falha confirmada:** ver 23.1. Correção em PR própria. |
+
+**Não reproduzido na homologação:** perda da resposta depois de registrar o envio e queda da internet. A resposta chegou antes de a página ser fechada. As duas situações estão cobertas pelas verificações de tela com servidor simulado, e a repetição da mesma chave e os envios simultâneos, pela suíte `shipping` no PostgreSQL.
+
+Os dados de teste continuam na homologação: três produtos `TESTE-L5`, um pedido concluído e um com 4 unidades a enviar.
 
 ### 23.1. Publicação separada da API e da Web
 
@@ -3558,9 +3577,13 @@ Modernização de Separação e envio, pelo modelo aprovado pelo proprietário. 
 |---|---|
 | API nova, Web anterior | `picking-queue`, `:id/picking` e `:id/fulfill` continuam no formato anterior. |
 | API nova, Web de produção (`c721fe0`) | Essa Web chama `picking-queue` sem página e lê uma lista simples. O Lote 1 tinha mudado a resposta para uma página, e a Separação de produção mostraria erro de leitura. Sem `page`, a API voltou a responder a lista. |
-| Web nova, aba anterior aberta | `commerce.pickingQueue`, `pickingOrder` e `fulfillSalesOrder` continuam. Sem entrada, a fila responde a lista que a aba de produção percorre; antes dessa correção, a aba quebrava. |
+| Web nova, aba anterior aberta | `commerce.pickingQueue` e `pickingOrder` continuam: a aba lê a fila e o pedido. **Enviar é recusado**, em `shipSalesOrder` e em `fulfillSalesOrder`, e a aba mostra "Esta tela é de uma versão anterior. Nada foi enviado agora. Recarregue a página e confira o pedido antes de enviar." |
 | Web nova, API anterior | A Web não abre a porta até a API ter `/commerce/shipping/queue`, que passa a ser a rota exigida no lugar da citada em 21.1 e 22.2. Se a API voltar depois, a tela mostra erro de leitura com nova tentativa. |
 | Web voltou, aba nova aberta | A aba recarrega na versão anterior. A conferência guardada continua no aparelho e é retomada quando a Web nova voltar. |
+
+**Por que a aba anterior não envia mais.** Ela não informa o que a tela mostrava. Na homologação, uma aba aberta antes da publicação ainda mostrava 10 unidades pendentes quando já eram 7, e o envio de mais 3 foi aceito sem aviso. O saldo impediu passar do total do pedido e o estoque fechou, mas as mesmas peças podiam ser registradas duas vezes. A recusa fica no BFF (`refuseOutdatedTab`), antes de chegar à API, e vale para a Web anterior ao Lote 5 e para a de produção.
+
+**Risco que resta:** entre a publicação da API e a da Web, a Web anterior ainda atende, e o envio dela depende só do saldo. Recusar na API pararia a separação nesse intervalo e em um retorno da Web. Na publicação em produção, avisar quem separa para não registrar envios até a Web nova estar no ar.
 
 **Retorno de versão:** primeiro a Web, depois a API.
 
@@ -3572,10 +3595,11 @@ A lista simples cobre os 50 pedidos mais antigos, como a produção já fazia. A
 2. passaram 7 dias da publicação em produção, a duração padrão da sessão (`JWT_EXPIRES_IN`; se o ambiente usar outro valor, vale ele);
 3. nesses 7 dias, os registros da API de produção não têm nenhuma linha `GET /commerce/sales-orders/picking-queue`, `GET /commerce/sales-orders/:id/picking` ou `POST /commerce/sales-orders/:id/fulfill`.
 
-Tornar então obrigatório o `shippedQuantity` de cada item do envio, que é opcional só porque as abas anteriores não o informam: enviadas por elas, telas desatualizadas ainda dependem só do saldo. E apagar, na API, as três rotas, `pickingQueue`, `pickingOrder` e o método que atende `fulfill` (`fulfillInTx` fica: o PDV usa); no BFF, `pickingQueue`, `pickingOrder` e `fulfillSalesOrder`; em `shared/commerce.ts`, `pickingQueueSchema`, `pickingListSchema`, `pickingQueueInput` e `pickingLookupSchema`; os testes marcados com esta seção; e as três linhas do inventário de permissões.
+Tornar então obrigatório o `shippedQuantity` de cada item do envio, que é opcional na API só para a Web anterior continuar funcionando durante a publicação e em um retorno. E apagar, na API, as três rotas, `pickingQueue`, `pickingOrder` e o método que atende `fulfill` (`fulfillInTx` fica: o PDV usa); no BFF, `pickingQueue`, `pickingOrder`, `fulfillSalesOrder` e `refuseOutdatedTab`; em `shared/commerce.ts`, `pickingQueueSchema`, `pickingListSchema`, `pickingQueueInput` e `pickingLookupSchema`; os testes marcados com esta seção; e as três linhas do inventário de permissões.
 
 ### 23.2. Oportunidades fora do lote
 
+- **Auditoria com eventos sem nome em português:** `EXECUTION_STARTED`, `QUOTE_UPDATED`, `ORGANIZATION_MEMBER_ACCESS_UPDATED`, `INVITE_ACCEPTED` e `SERVICE_CATALOG_CHANGED` aparecem como "Não reconhecido". Já era assim antes deste lote.
 - **Pedido enviado em parte cujo cliente desistiu do restante:** hoje não há como encerrar o saldo. É o equivalente, na venda, a 22.1, e as duas podem ser decididas juntas.
 - **Perfil próprio para quem separa:** a tela exige ADMIN. Um perfil de separação precisa esconder valores e cobrança.
 - **Aviso do Financeiro "vendas enviadas sem cobrança":** olha só os 30 pedidos mais recentes.
