@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { catalogPhotoEnabled, storeCatalogPhoto, withCatalogPhotoPreviews } from "../catalogPhotos";
 import { adminProcedure, router } from "../_core/trpc";
@@ -119,6 +120,13 @@ async function write(ctx: any, path: string, input: unknown) {
       body: JSON.stringify(input),
     })
   );
+}
+/**
+ * TEMPORÁRIO: uma aba aberta antes do Lote 5 não sabe dizer se outro envio saiu depois da leitura dela e poderia baixar
+ * as mesmas peças duas vezes. A tela dela mostra esta mensagem. Remoção: Plano Mestre, seção 23.1.
+ */
+function refuseOutdatedTab(): never {
+  throw new TRPCError({ code: "CONFLICT", message: "Esta tela é de uma versão anterior. Nada foi enviado agora. Recarregue a página e confira o pedido antes de enviar." });
 }
 /** ECOM-18: only validated filters are forwarded (never an orgId). */
 function stockAgingParams(input: z.infer<typeof stockAgingInput>) {
@@ -276,9 +284,7 @@ export const commerceRouter = router({
   /** TEMPORÁRIO: ver `pickingQueue`. */
   fulfillSalesOrder: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
-    .mutation(async ({ ctx, input }) =>
-      salesOrderSchema.parse(await write(ctx, `sales-orders/${input.id}/fulfill`, {}))
-    ),
+    .mutation(() => refuseOutdatedTab()),
   chargeSalesOrder: adminProcedure
     .input(salesOrderChargeInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
@@ -481,9 +487,10 @@ export const commerceRouter = router({
   ),
   shipSalesOrder: adminProcedure
     .input(shipmentInput)
-    .mutation(async ({ ctx, input: { id, ...input } }) =>
-      shippedOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
-    ),
+    .mutation(async ({ ctx, input: { id, ...input } }) => {
+      if (input.lines.some(line => line.shippedQuantity === undefined)) refuseOutdatedTab();
+      return shippedOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input));
+    }),
   updateProduct: adminProcedure
     .input(productUpdateInput.extend({ photo: photoInput }))
     .mutation(async ({ ctx, input: { id, photo, ...input } }) =>
