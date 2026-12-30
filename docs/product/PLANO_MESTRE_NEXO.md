@@ -3465,7 +3465,7 @@ Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais
 - Detalhe ao lado em 1352 px e em janela no celular. Tema claro e escuro.
 - Editar e sair sem salvar pediu confirmação; o descarte não alterou o pedido. Cancelar liberou a unidade reservada e o estoque voltou ao valor anterior.
 - Os filtros por cobrança vencida, a receber e paga não têm dados nessa conta: seguem cobertos só pelos testes PostgreSQL.
-- Ajuste visual menor, em aberto: no celular, "Qualquer cobrança" quebra em duas linhas e "Cancelados" aparece cortado.
+- Ajuste visual encontrado: em algumas larguras de celular, "Qualquer cobrança" quebrava em duas linhas e "Cancelados" aparecia cortado. A causa era a regra que deixa os botões quebrarem linha no celular, aplicada também às caixas de seleção. Corrigido na regra, com o mesmo efeito na Separação ("Toda cobrança"), e conferido em nove larguras, de 320 a 1366 px.
 
 ## 21. Evolução do Comercial, Lote 3 (28/12/2026; PR #1445, integrada)
 
@@ -3626,9 +3626,9 @@ Tornar então obrigatório o `shippedQuantity` de cada item do envio, que é opc
 - **Aviso do Financeiro "vendas enviadas sem cobrança":** olha só os 30 pedidos mais recentes.
 - **Outras suítes PostgreSQL do Comercial fora da CI:** `commercial-insights`, `abc-customer`, `abc-tree`, `category-snapshot`, `margin-integrity`, `product-content`, `service-catalog`, `service-quotes` e `technical-sheet`.
 
-## 24. Evolução do Comercial, Lote 6: auditoria de Indicadores comerciais (30/12/2026; aguarda aprovação)
+## 24. Evolução do Comercial, Lote 6: Indicadores comerciais (30/12/2026; escopo e regras aprovados, visual em aprovação)
 
-Só diagnóstico e modelo interativo. Nada foi implementado.
+Nada foi implementado. O escopo e as regras de 24.3 foram aprovados pelo proprietário em 30/12/2026. O modelo final aguarda aprovação visual.
 
 O Plano Mestre não definia o conteúdo do Lote 6. Foi escolhida a próxima aba do Comercial ainda não revista. Notas fiscais e PDV ficam para lotes próprios.
 
@@ -3653,10 +3653,30 @@ O Dashboard lê a mesma consulta (`registered`, `daily`, `today` e `stock.belowM
 - A lista abaixo mostra os pedidos que formam o número e sempre soma o valor dele. O detalhe conta em que mês cada fato entrou.
 - Estoque parado com busca, categoria, ordenação, planilha e detalhe ao lado.
 
-### 24.3. Decisões do proprietário antes da implementação
+### 24.3. Regras aprovadas (ainda não implementadas)
 
-1. **Enviadas:** valor das unidades que saíram, inclusive em envio parcial, com o desconto proporcional e sem frete.
-2. **Recebidas:** incluir o PDV e descontar os estornos.
-3. **Escopo:** Indicadores comerciais como Lote 6.
+| Indicador | O que conta | Data | Registro de origem |
+|---|---|---|---|
+| Registradas | Total dos pedidos e das vendas do PDV não cancelados, com desconto e frete. Regra atual, sem mudança. | Registro | Pedido ou venda no PDV |
+| Enviadas | Peças que saíram, inclusive em envio parcial, menos a parte do desconto que cabe a elas. Sem frete. | Cada envio | Envio |
+| Recebidas | Pagamentos de cobranças de pedidos e recebimentos do PDV, menos os estornos efetivados. | Cada pagamento e cada estorno | Pagamento, recebimento do PDV ou estorno |
+| Devolvidas | Crédito sugerido das devoluções. Regra atual, sem mudança. | Registro da devolução | Devolução |
 
-Com 1 e 2, os valores desta tela passam a ser diferentes dos atuais. O Dashboard continua como está.
+Conferido no código em 30/12/2026, para a implementação:
+
+- **Estorno efetivado:** no PDV, só `PosRefund` com situação `CONFIRMED`, na data da confirmação. Em cobrança, `PaymentRefund` sem `reversedAt`. A confirmar e cancelado não descontam.
+- **Sem duplicidade:** a API já recusa gerar cobrança para venda do PDV. Um teste deve garantir que nenhuma venda entre pelos dois caminhos. A devolução não reduz Recebidas; só o estorno reduz.
+- **Rateio do desconto:** proporcional ao valor das peças. O último envio recebe a diferença de centavos, para a soma dos envios ser igual aos itens menos o desconto.
+- **Pedidos concluídos antes de 02/12/2026** não têm registro de envio (`20261202100000_shipments` só marcou as quantidades). Entram pela data de conclusão, com o próprio pedido como origem. Sem isso, os meses anteriores ficariam zerados.
+- **Rastreabilidade:** cada número abre a lista que o forma, a soma da lista é o número, e cada linha mostra a conta e leva ao registro de origem.
+- **Servidor:** totais, dias e páginas são calculados no banco. A tela não recebe o mês inteiro.
+- **Dashboard:** `GET /commerce/insights` e o que o Dashboard lê não mudam. A tela terá leituras próprias, e um teste compara a resposta de `insights` antes e depois.
+- **CI:** a suíte `commercial-insights` entra no PostgreSQL descartável, junto com a suíte das leituras novas.
+- **Curva ABC não muda:** ela conta pedidos concluídos, sem desconto. Por isso "Mais vendidos" deixa de mostrar a letra da classe: os totais podem ser diferentes.
+
+### 24.4. Pendências mantidas
+
+1. Gravar uma compra com login (falta fornecedor na conta de teste) e conferir os filtros de cobrança vencida, a receber e paga (seção 19 e 20).
+2. Perda de resposta e queda de internet no envio, cobertas só por testes automatizados (seção 23).
+3. Remoção das compatibilidades temporárias (21.1, 22.2 e 23.1) e oportunidades de 22.1 e 23.2.
+4. Antes da produção: backup do dia e ensaio da volta em cópia do banco (`docs/operations/publicacao-comercial-producao.md`).

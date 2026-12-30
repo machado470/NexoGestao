@@ -1476,7 +1476,7 @@ export function SalesOrdersPage() {
                 onChange={e => { setSearch(e.target.value); setPage(1); }}
               />
             </div>
-            <div className="min-w-0 flex-1 basis-40 sm:max-w-56">
+            <div className="min-w-0 flex-1 basis-48 sm:max-w-56">
               <AppSelect
                 ariaLabel="Filtrar pedidos por cobrança"
                 value={charge || "ALL"}

@@ -139,7 +139,7 @@ export function ShippingQueue({ active, timezone, initialSearch, saved, selected
           <AppSelect ariaLabel="Filtrar pelo tempo de espera" value={wait} onValueChange={value => choose(() => setWait(value))}
             options={[{ value: ALL, label: "Toda espera" }, { value: "2", label: "Há 2 dias ou mais" }, { value: String(LONG_WAIT), label: "Há 7 dias ou mais" }]} />
         </div>
-        <div className="min-w-0 flex-1 basis-36 @3xl:max-w-52">
+        <div className="min-w-0 flex-1 basis-40 @3xl:max-w-52">
           <AppSelect ariaLabel="Filtrar pela cobrança" value={charge} onValueChange={value => choose(() => setCharge(value))}
             options={[{ value: ALL, label: "Toda cobrança" }, { value: "PAID", label: "Paga" }, { value: "PENDING", label: "A receber" }, { value: "OVERDUE", label: "Vencida" }, { value: "NONE", label: "Sem cobrança" }]} />
         </div>
