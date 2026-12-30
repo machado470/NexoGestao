@@ -297,7 +297,7 @@ export class PosService {
         ...drawer,
         cashRefundsCents: cashRefunds?._sum.amountCents ?? 0,
         cashSalesCents: byMethod.find((m) => m.method === "CASH")?.amountCents ?? 0,
-        changeGivenCents: payments.reduce((n, p) => n + (p._sum.changeCents ?? 0), 0),
+        changeGivenCents: payments.reduce<number>((n, p) => n + (p._sum.changeCents ?? 0), 0),
         expectedCents: session.expectedCashCents!,
         countedCents: session.countedCashCents,
         differenceCents: session.differenceCents,
