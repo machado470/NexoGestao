@@ -28,6 +28,15 @@ import {
   productUpdateInput,
   shipmentInput,
   salesOrderChargeFilter,
+  benchInput,
+  benchSchema,
+  shippingQueueInput,
+  shippingQueueSchema,
+  shipmentsInput,
+  shipmentsSchema,
+  shipmentDetailSchema,
+  shipmentTrackingInput,
+  pickingListSchema,
   pickingLookupSchema,
   pickingQueueInput,
   pickingQueueSchema,
@@ -86,6 +95,7 @@ import {
   purchaseOrdersSchema,
   purchaseReceiptInput,
   salesOrderSchema,
+  shippedOrderSchema,
   salesOrdersSchema,
   salesOrderStatus,
   abcMetric,
@@ -263,6 +273,7 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input }) =>
       salesOrderSchema.parse(await write(ctx, "sales-orders", input))
     ),
+  /** TEMPORÁRIO: ver `pickingQueue`. */
   fulfillSalesOrder: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) =>
@@ -443,8 +454,25 @@ export const commerceRouter = router({
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       productBrandSchema.omit({ productCount: true, parentId: true, path: true, depth: true }).parse(await write(ctx, `product-brands/${encodeURIComponent(id)}/edit`, input))
     ),
+  shippingQueue: adminProcedure.input(shippingQueueInput).query(async ({ ctx, input: { checking, ...input } }) =>
+    shippingQueueSchema.parse(await read(ctx, `shipping/queue?${stockParams({ ...input, checking: checking.join(",") })}`))
+  ),
+  shippingOrder: adminProcedure.input(benchInput).query(async ({ ctx, input }) =>
+    benchSchema.parse(await read(ctx, `shipping/orders/${input.id}${input.attempt ? `?attempt=${encodeURIComponent(input.attempt)}` : ""}`))
+  ),
+  shipments: adminProcedure.input(shipmentsInput).query(async ({ ctx, input }) =>
+    shipmentsSchema.parse(await read(ctx, `shipping/shipments?${stockParams(input)}`))
+  ),
+  shipment: adminProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) =>
+    shipmentDetailSchema.parse(await read(ctx, `shipping/shipments/${input.id}`))
+  ),
+  updateShipmentTracking: adminProcedure.input(shipmentTrackingInput).mutation(async ({ ctx, input: { id, ...input } }) =>
+    shipmentDetailSchema.parse(await patch(ctx, `shipping/shipments/${id}`, input))
+  ),
+  /** TEMPORÁRIO, com `pickingOrder` e `fulfillSalesOrder`: só as abas anteriores ao Lote 5 chamam. Remoção: Plano Mestre, seção 23.1. */
   pickingQueue: adminProcedure.input(pickingQueueInput).query(async ({ ctx, input }) =>
-    pickingQueueSchema.parse(
+    // Sem entrada é a aba da produção (c721fe0), que lê uma lista. O tipo publicado continua o da página.
+    !input ? (pickingListSchema.parse(await read(ctx, "sales-orders/picking-queue")) as never) : pickingQueueSchema.parse(
       await read(ctx, `sales-orders/picking-queue?page=${input.page}${input.q ? `&q=${encodeURIComponent(input.q)}` : ""}`)
     )
   ),
@@ -454,7 +482,7 @@ export const commerceRouter = router({
   shipSalesOrder: adminProcedure
     .input(shipmentInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
-      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
+      shippedOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
     ),
   updateProduct: adminProcedure
     .input(productUpdateInput.extend({ photo: photoInput }))

@@ -140,6 +140,7 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
   // Comércio: o controlador /commerce reúne vários módulos.
   { prefix: '/commerce/pos', area: 'vendas_pdv' },
   { prefix: '/commerce/sales-orders', area: 'vendas_pdv' },
+  { prefix: '/commerce/shipping', area: 'vendas_pdv' }, // Comercial · Lote 5: fila, bancada e envios
   { prefix: '/commerce/sales-monitor', area: 'vendas_pdv' },
   { prefix: '/commerce/purchase-orders', area: 'compras_fornecedores' },
   { prefix: '/commerce/purchase-payables', area: 'compras_fornecedores' }, // F2 · Lote 8: regularização das contas a pagar

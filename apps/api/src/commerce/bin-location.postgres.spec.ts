@@ -142,7 +142,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
         lines: [{ productId: p.kit.id, quantity: 2 }, { productId: p.cable.id, quantity: 1 }, { productId: p.tape.id, quantity: 3 }],
       })
       .expect(201)).body;
-    const queue = (await api("get", "sales-orders/picking-queue").expect(200)).body.items;
+    const queue = (await api("get", "sales-orders/picking-queue?page=1").expect(200)).body.items;
     const entry = queue.find((o: any) => o.id === order.id);
     expect(entry.pickingRoute.map((s: any) => [s.sku, s.binLocation, s.quantity])).toEqual([
       ["PLUGUE", "A-2", 2],
@@ -153,6 +153,6 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       ["CABO", "A-10", 2],
       ["PLUGUE", "A-2", 1],
     ].sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)));
-    expect((await api("get", "sales-orders/picking-queue", "ADMIN", foreign).expect(200)).body.items).toEqual([]);
+    expect((await api("get", "sales-orders/picking-queue?page=1", "ADMIN", foreign).expect(200)).body.items).toEqual([]);
   });
 });

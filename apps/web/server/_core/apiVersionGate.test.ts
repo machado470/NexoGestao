@@ -126,10 +126,10 @@ describe("ligação com o servidor e com a API", () => {
 
   it("exige uma rota que existe na API deste código, com o envelope que a sondagem confere", () => {
     const api = (path: string) => readFileSync(new URL(`../../../api/src/${path}`, import.meta.url), "utf8");
-    const stock = api("commerce/stock-overview.ts");
-    expect(REQUIRED_API_ROUTE).toBe("/commerce/stock/restock/draft");
-    expect(stock).toContain('@Controller("commerce/stock")');
-    expect(stock).toContain('@Get("restock/draft")');
+    const shipping = api("commerce/shipping.ts");
+    expect(REQUIRED_API_ROUTE).toBe("/commerce/shipping/queue");
+    expect(shipping).toContain('@Controller("commerce/shipping")');
+    expect(shipping).toContain('@Get("queue")');
     const filter = api("common/http/api-exception.filter.ts");
     expect(filter).toContain("success: false,");
     expect(filter).toContain("path: req?.originalUrl ?? req?.url ?? null,");

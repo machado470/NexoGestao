@@ -7,10 +7,10 @@
  * não provam nada.
  */
 /**
- * Precisa ser desconhecida pela API anterior. `/commerce/suppliers/directory` não serviria: lá ela cai em `suppliers/:id`,
- * que também recusa sem sessão, e a versão antiga passaria por nova.
+ * Precisa ser desconhecida pela API anterior: uma rota nova que nela caísse em `algo/:id` seria recusada por falta de
+ * sessão, e a versão antiga passaria por nova.
  */
-export const REQUIRED_API_ROUTE = "/commerce/stock/restock/draft";
+export const REQUIRED_API_ROUTE = "/commerce/shipping/queue";
 
 /** Maior que o healthcheck da hospedagem (300 s): a publicação fora de ordem falha sozinha, sem trocar a versão no ar. */
 const MAX_WAIT_MS = 10 * 60_000;

@@ -11,7 +11,7 @@ export function ModuleBanner({ title, description, icon, action, children, foote
             <h1 className="break-words text-[22px] font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1>
             {description ? <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">{description}</p> : null}
           </div>
-          {action ? <div className="nexo-hero-actions flex min-w-0 flex-wrap items-center gap-2">{action}</div> : null}
+          {action ? <div className="nexo-hero-actions flex min-w-0 flex-wrap items-center gap-2 max-sm:has-[[role=tablist]]:basis-full">{action}</div> : null}
         </div>
         {children ? <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">{children}</div> : null}
         {footer ? <div className="mt-3 min-w-0 border-t border-[var(--border-subtle)] pt-3">{footer}</div> : null}

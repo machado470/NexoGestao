@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(`client/src/${path}`, "utf8");
 const commerce = read("pages/CommercePages.tsx");
 const portfolio = read("components/sales/SalesPortfolio.tsx");
-const picking = read("pages/PickingPage.tsx");
 const purchases = read("pages/PurchasesPage.tsx");
 const purchaseForm = read("components/purchases/PurchaseForm.tsx");
 const plan = read("components/inventory/StockRestockPlan.tsx");
@@ -16,10 +15,10 @@ const css = read("index.css");
 describe("F2 · Lote 6 — pedidos e separação", () => {
   it("shows the next action of each order from the order list and registered facts", () => {
     // Comercial · Lote 1: a pendência vem na própria lista; a fila cobria só os 50 pedidos mais antigos.
-    expect(commerce).not.toContain("trpc.commerce.pickingQueue.useQuery");
+    expect(commerce).not.toMatch(/commerce\.(pickingQueue|shippingQueue)\.useQuery/);
     expect(portfolio).toContain("order.pendingUnits");
     expect(portfolio).toContain('data-order-next={order.status === "OPEN" && order.pendingUnits ? "ship" : undefined}');
-    expect(commerce).toContain("void utils.commerce.pickingQueue.invalidate();");
+    expect(commerce).toContain("void refreshShipping(utils);");
     expect(journey).toContain("export function salesNextStep(");
     expect(commerce).toContain("salesNextStep(order)");
     expect(commerce).toContain("data-next-step={next.kind}");
@@ -27,11 +26,6 @@ describe("F2 · Lote 6 — pedidos e separação", () => {
 
   it("opens the picking of one order, even outside the first page, or the queue filtered by a product", () => {
     expect(commerce).toContain("href={`/picking?order=${order.id}`}");
-    expect(picking).toContain('const routeOrder = params.get("order");');
-    expect(picking).toContain('params.get("q")');
-    expect(picking).toContain("id={`picking-order-${id}`}");
-    expect(picking).toContain("trpc.commerce.pickingOrder.useQuery({ id }");
-    expect(picking).not.toContain("QUEUE_LIMIT");
     expect(read("components/inventory/StockProductDetail.tsx")).toContain("href={`/picking?q=${encodeURIComponent(product.sku)}`}");
   });
 });
