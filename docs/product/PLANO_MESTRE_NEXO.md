@@ -3732,7 +3732,7 @@ Dados criados na homologação, todos identificados com `TESTE-L6`: um caixa, j�
 - Recebimento e estorno por cobrança de pedido. Criar cobrança ou registrar pagamento tenta enviar WhatsApp ao cliente, e esse envio não foi autorizado.
 - Lista e planilha do Estoque parado com produtos. Na homologação todo produto com saldo teve venda recente, e a tela mostrou o aviso de lista vazia.
 
-**Detalhe visual pendente:** na venda do PDV, a história mostra "Recebido" antes de "Registrado", porque os dois fatos têm o mesmo minuto. Os valores não mudam. Corrigir junto com o Lote 7.
+**Detalhe visual pendente:** na venda do PDV, a história mostra "Recebido" antes de "Registrado" (a lista segue o horário gravado em cada fato). Os valores não mudam. Corrigir junto com o Lote 7.
 
 ## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; auditoria e modelo, aguardando aprovação)
 
@@ -3746,7 +3746,7 @@ Conferido no código e, quando indicado, na homologação com login.
 
 1. **Resposta perdida.** Se a internet cai no meio do registro, a tela pode dizer que nada foi registrado, mesmo com a venda gravada.
 2. **Venda repetida ou travada.** Recarregar a página perde o carrinho e a chave da tentativa, e o operador pode registrar de novo. Esvaziar o carrinho mantém a chave antiga, e a próxima venda pode ser recusada até recarregar.
-3. **Estoque desatualizado na tela.** Depois de vender, a vitrine continua com o saldo anterior (homologação: 84 na tela, 78 no sistema). A API confere o saldo, então não há venda sem estoque, mas o operador vê um número errado.
+3. **Estoque desatualizado na tela.** Depois de vender, a vitrine continua com o saldo anterior até recarregar a página (visto na homologação). A API confere o saldo, então não há venda sem estoque, mas o operador vê um número errado.
 4. **Fechamento que não é cego.** A tela pede para contar antes de ver o esperado, mas o supervisor vê o esperado logo acima.
 5. **Caixa esquecido.** A API permite que o supervisor feche o caixa de outra pessoa, mas a tela não tem esse botão.
 
@@ -3757,7 +3757,7 @@ Conferido no código e, quando indicado, na homologação com login.
 8. O operador não tem lista das próprias vendas e só imprime o comprovante logo após vender.
 9. No computador, a barra "Finalizar venda" cobre as formas de pagamento.
 10. A vitrine mostra os 20 primeiros por ordem alfabética.
-11. A mesma sessão aparece três vezes na Supervisão, e Pedidos não informa que a venda teve devolução.
+11. As mesmas sessões aparecem em mais de uma lista na Supervisão, e Pedidos não informa que a venda teve devolução.
 
 **Técnico**
 
