@@ -3777,6 +3777,14 @@ html {
       white-space: normal;
       overflow-wrap: anywhere;
     }
+    /* A caixa de seleção também é um botão, mas tem altura fixa: o texto fica em uma linha e corta com reticências. */
+    .operational-mobile-page [role="combobox"] { white-space: nowrap; }
+    .operational-mobile-page [role="combobox"] > [data-slot="select-value"] {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .operational-mobile-page input,
     .operational-mobile-page select,
     .operational-mobile-page textarea,

@@ -25,7 +25,7 @@ export function SalesStatusFilter({ totals, failed, value, onChange }: { totals:
   const options = [{ key: "" as const, label: "Todos", color: "var(--text-primary)", count: all }, ...statuses.map(item => ({ ...item, count: totals?.[item.key] }))];
   return (
     <div className="min-w-0">
-      <div role="group" aria-label="Indicadores de pedidos" className="grid min-w-0 grid-cols-2 gap-1 p-2 min-[420px]:grid-cols-4">
+      <div role="group" aria-label="Indicadores de pedidos" className="grid min-w-0 grid-cols-2 gap-1 p-2 min-[560px]:grid-cols-4">
         {options.map(option => {
           const active = value === option.key;
           return (
