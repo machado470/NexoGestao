@@ -3734,9 +3734,9 @@ Dados criados na homologação, todos identificados com `TESTE-L6`: um caixa, j�
 
 **Detalhe visual pendente:** na venda do PDV, a história mostra "Recebido" antes de "Registrado" (a lista segue o horário gravado em cada fato). Os valores não mudam. Corrigir junto com o Lote 7.
 
-## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; auditoria e modelo, aguardando aprovação)
+## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; implementado, em PR de rascunho, sem integração)
 
-Nada foi implementado. O PDV foi escolhido porque movimenta dinheiro todo dia. Notas fiscais dependem do contador e do provedor, e a emissão segue indisponível.
+O PDV foi escolhido porque movimenta dinheiro todo dia. Notas fiscais dependem do contador e do provedor, e a emissão segue indisponível.
 
 ### 25.1. Diagnóstico
 
@@ -3776,12 +3776,14 @@ Conferido no código e, quando indicado, na homologação com login.
 - **Meu caixa:** entradas, retiradas e fechamento cego para todos os perfis. O esperado e a diferença aparecem depois.
 - **Caixas da equipe:** caixas abertos primeiro, diferenças, planilha e fechamento de caixa esquecido, com motivo.
 
-### 25.3. Regras a aprovar
+### 25.3. Regras aprovadas
 
-| Regra | Proposta |
+Aprovadas pelo responsável em 30/12/2026, junto com a implementação em uma única PR.
+
+| Regra | Decisão |
 |---|---|
 | Quem devolve e dá desconto | Só gerente e administrador, como hoje. |
-| Fechamento cego | Vale também para o supervisor. O esperado de um caixa aberto deixa de aparecer. |
+| Fechamento cego | Vale também para o supervisor. O esperado de um caixa aberto não aparece. |
 | Caixa de outra pessoa | O supervisor fecha com motivo obrigatório, registrado na Auditoria. |
 | Devolver e reembolsar | Uma operação única na API: ou grava tudo, ou nada. Hoje são duas chamadas. |
 | Mais vendidos na vitrine | Unidades vendidas nos últimos 30 dias, com saldo primeiro. |
@@ -3791,6 +3793,41 @@ Conferido no código e, quando indicado, na homologação com login.
 - Nota fiscal, integração com maquininha e Pix automático.
 - Vender sem internet. A proposta só evita a repetição quando a resposta se perde.
 
-### 25.5. Verificação prevista
+### 25.5. Implementação
 
-Suítes do PDV no PostgreSQL descartável, incluindo os relatórios de caixa; concorrência e resposta perdida; volume; larguras de 320 a 1920 px nos dois temas; e aba antiga contra a API nova. Sem migração prevista; confirmar no início da implementação.
+- **Venda:** a tentativa é gravada no navegador antes do envio, por pessoa e empresa. Sem resposta, a única saída é conferir com a mesma chave (`GET /commerce/pos/attempts/:key`). Se a chave já registrou outra venda, a tela mostra qual foi e só então libera uma chave nova.
+- **Devolução:** `POST /commerce/pos/sales/:id/return-refund` grava devolução, estoque, reembolsos, razão e auditoria em uma transação. O servidor calcula o valor e divide pelas formas pagas, dinheiro primeiro, e recusa se o valor mostrado na tela mudou. Pix, cartão e transferência nascem a confirmar e só saem dos recebidos na confirmação. Cancelar um estorno devolve o valor à fila, em "Falta reembolsar".
+- **Caixa:** o esperado de um caixa aberto não sai da API para nenhum perfil. Fechar o caixa de outra pessoa exige motivo e grava na Auditoria quem fechou.
+- **Listas no servidor:** vendas (`GET /commerce/pos/sales`) e caixas da equipe (`GET /commerce/pos/sessions`) com busca, filtro, totais e página. O operador recebe só as próprias vendas.
+- **Pedidos:** venda do PDV não é mais devolvida por Pedidos, porque ali o reembolso ficava de fora. O pedido leva à venda no PDV.
+- **Indicadores Comerciais:** a história da venda do PDV segue a ordem dos fatos (registrada, recebida, devolvida, reembolsada). O banco carimba pagamento e reembolso no início da transação, alguns milissegundos antes do pedido, e a lista ordenava só por esse horário.
+- **Removido:** interface de `VITE_PREMIUM_SKIN=false` no PDV, relatório de caixa separado, reembolso em dois formulários e as rotas que só eles usavam.
+- **Dashboard:** nenhum arquivo dele mudou.
+
+### 25.6. Falha encontrada durante a implementação
+
+Dois reembolsos em dinheiro feitos ao mesmo tempo, na mesma gaveta, passavam os dois: em 8 de 8 repetições o caixa ficou com R$ 10,00 negativos. A checagem lia o saldo antes de travar o caixa. Agora a gaveta é travada antes da conta, e um teste no PostgreSQL cobre o caso.
+
+### 25.7. Migração
+
+Nenhuma. As regras usam as tabelas e as travas que já existiam. Com 60 mil vendas por empresa, a consulta mais lenta foi a busca do comprovante em qualquer data, com 0,58 s; as listas do dia ficaram em até 5 ms. Índice novo não se justificou.
+
+### 25.8. Verificação
+
+- **API no PostgreSQL descartável:** PDV, reembolsos, vendas e indicadores somam 42 testes, com repetição da mesma chave, pedidos simultâneos, falha no meio da devolução, isolamento entre empresas e papéis.
+- **CI:** passam a rodar `pos-sales`, `financial-reports` (relatórios de caixa), `financial-ledger` e `financial-audit`, que antes não rodavam.
+- **Tela real com BFF, API e banco reais, só com dados fictícios:** 52 conferências de fluxo, entre elas clique duplo, duas abas com a mesma venda, resposta perdida na venda e na devolução, e internet fora do ar.
+- **Larguras:** 12, de 320 a 1920 px, nos dois temas, 216 telas, sem rolagem lateral nem texto cortado.
+- **Falta:** conferir com login na homologação, depois da integração.
+
+### 25.9. Compatibilidade temporária
+
+| Situação | Comportamento | Remoção |
+|---|---|---|
+| Web anterior, API nova | Vender, caixa e comprovante continuam. Reembolsar e o relatório de caixa antigos respondem "não encontrado" até recarregar a página; nada é gravado pela metade. A API ainda envia `sales: null` no caixa, campo que a Web anterior exige. | Tirar `sales: null` de `pos.ts` 30 dias após a publicação em produção. |
+| Web nova, API anterior | A Web não abre a porta até a API ter `/commerce/pos/sales`, que substitui a rota citada em 24.7. | Trocar a cada lote que criar rota nova. |
+
+### 25.10. Oportunidades fora do lote
+
+- Os alertas de reembolso do Financeiro listam os pendentes, mas não levam à venda no PDV.
+- Relatório consolidado de caixa por operador: a planilha por período cobre a necessidade atual.

@@ -5,22 +5,26 @@ import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
 import {
   cashMovementInput,
   cashReportInput,
-  cashReportSchema,
-  cashSessionListSchema,
   cashSessionSchema,
+  cashTeamInput,
+  cashTeamSchema,
   closeCashSessionInput,
   currentSessionSchema,
   openCashSessionInput,
-  posProductSchema,
+  posAttemptSchema,
   posCustomerSchema,
+  posProductSchema,
   posReceiptSchema,
-  posRefundableSchema,
-  posPendingRefundsSchema,
-  posRefundInput,
+  posRefundReturnedInput,
+  posRefundSettledSchema,
   posReturnInput,
-  posRefundSchema,
+  posReturnQuoteInput,
+  posReturnQuoteSchema,
+  posSaleDetailSchema,
   posSaleInput,
   posSaleSchema,
+  posSalesInput,
+  posSalesSchema,
 } from "../../shared/pos";
 import { exportFileSchema } from "../../shared/ledger";
 
@@ -32,21 +36,14 @@ const read = async (ctx: any, path: string) => unwrapNexoApiResponse(await nexoF
 const write = async (ctx: any, path: string, input: unknown) =>
   unwrapNexoApiResponse(await nexoFetch(ctx, `/commerce/pos/${path}`, { method: "POST", body: JSON.stringify(input) }));
 
-const reportQs = (input: { from: string; to: string; operatorUserId?: string; page?: number }) => {
-  const params = new URLSearchParams({ from: input.from, to: input.to });
-  if (input.operatorUserId) params.set("operatorUserId", input.operatorUserId);
-  if (input.page) params.set("page", String(input.page));
-  return params.toString();
-};
+const query = (input: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(input).flatMap(([key, value]) => (value === undefined || value === "" ? [] : [[key, String(value)]]))).toString();
 
 export const posRouter = router({
-  // §31: relatório de caixa por operador e período (supervisores) e o mesmo em CSV (auditado pela API).
-  cashReport: supervisorProcedure
-    .input(cashReportInput)
-    .query(async ({ ctx, input }) => cashReportSchema.parse(await read(ctx, `reports/cash?${reportQs(input)}`))),
+  // §31: planilha dos caixas do período (supervisores), auditada pela API.
   exportCashReport: supervisorProcedure
-    .input(cashReportInput.omit({ page: true }))
-    .query(async ({ ctx, input }) => exportFileSchema("caixa").parse(await read(ctx, `reports/cash/export?${reportQs(input)}`))),
+    .input(cashReportInput)
+    .query(async ({ ctx, input }) => exportFileSchema("caixa").parse(await read(ctx, `reports/cash/export?${query(input)}`))),
   products: operatorProcedure
     .input(z.object({ q: z.string().trim().max(120).default("") }))
     .query(async ({ ctx, input }) => z.array(posProductSchema).parse(await read(ctx, `products?${new URLSearchParams({ q: input.q })}`))),
@@ -60,6 +57,14 @@ export const posRouter = router({
   openSession: operatorProcedure.input(openCashSessionInput).mutation(async ({ ctx, input }) => currentSessionSchema.parse(await write(ctx, "session", input))),
   recordMovement: operatorProcedure.input(cashMovementInput).mutation(async ({ ctx, input }) => currentSessionSchema.parse(await write(ctx, "session/movements", input))),
   sell: operatorProcedure.input(posSaleInput).mutation(async ({ ctx, input }) => posSaleSchema.parse(await write(ctx, "sales", input))),
+  attempt: operatorProcedure
+    .input(z.object({ entryKey: z.string().min(8).max(92) }))
+    .query(async ({ ctx, input }) => posAttemptSchema.parse(await read(ctx, `attempts/${encodeURIComponent(input.entryKey)}`))),
+  // Comercial · Lote 7: o operador recebe só as próprias vendas; quem decide é a API.
+  sales: operatorProcedure.input(posSalesInput).query(async ({ ctx, input }) => posSalesSchema.parse(await read(ctx, `sales?${query(input)}`))),
+  sale: operatorProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => posSaleDetailSchema.parse(await read(ctx, `sales/${encodeURIComponent(input.id)}`))),
   closeSession: operatorProcedure
     .input(closeCashSessionInput)
     .mutation(async ({ ctx, input: { sessionId, ...input } }) => cashSessionSchema.parse(await write(ctx, `sessions/${encodeURIComponent(sessionId)}/close`, input))),
@@ -67,26 +72,25 @@ export const posRouter = router({
     .input(z.object({ sessionId: z.string().uuid() }))
     .query(async ({ ctx, input }) => cashSessionSchema.parse(await read(ctx, `sessions/${encodeURIComponent(input.sessionId)}`))),
   // ADR 0005 fase 1 — supervisores (ADMIN/MANAGER).
-  refundable: supervisorProcedure
-    .input(z.object({ orderId: z.string().uuid() }))
-    .query(async ({ ctx, input }) => posRefundableSchema.parse(await read(ctx, `sales/${encodeURIComponent(input.orderId)}/refunds`))),
-  registerReturn: supervisorProcedure
+  returnQuote: supervisorProcedure
+    .input(posReturnQuoteInput)
+    .query(async ({ ctx, input: { orderId, ...input } }) => posReturnQuoteSchema.parse(await write(ctx, `sales/${encodeURIComponent(orderId)}/return-quote`, input))),
+  returnAndRefund: supervisorProcedure
     .input(posReturnInput)
-    .mutation(async ({ ctx, input: { orderId, ...input } }) => posRefundableSchema.parse(await write(ctx, `sales/${encodeURIComponent(orderId)}/returns`, input))),
-  refund: supervisorProcedure.input(posRefundInput).mutation(async ({ ctx, input }) => posRefundableSchema.parse(await write(ctx, "refunds", input))),
-  pendingRefunds: supervisorProcedure.query(async ({ ctx }) => posPendingRefundsSchema.parse(await read(ctx, "refunds/pending"))),
+    .mutation(async ({ ctx, input: { orderId, ...input } }) => posSaleDetailSchema.parse(await write(ctx, `sales/${encodeURIComponent(orderId)}/return-refund`, input))),
+  refundReturned: supervisorProcedure
+    .input(posRefundReturnedInput)
+    .mutation(async ({ ctx, input: { orderId, ...input } }) => posSaleDetailSchema.parse(await write(ctx, `sales/${encodeURIComponent(orderId)}/refund-returned`, input))),
   confirmRefund: supervisorProcedure
     .input(z.object({ refundId: z.string().uuid(), confirmationRef: z.string().trim().max(120).optional() }))
-    .mutation(async ({ ctx, input: { refundId, ...input } }) => posRefundSchema.parse(await write(ctx, `refunds/${encodeURIComponent(refundId)}/confirm`, input))),
+    .mutation(async ({ ctx, input: { refundId, ...input } }) => posRefundSettledSchema.parse(await write(ctx, `refunds/${encodeURIComponent(refundId)}/confirm`, input))),
   cancelRefund: supervisorProcedure
     .input(z.object({ refundId: z.string().uuid(), reason: z.string().trim().min(3).max(200) }))
-    .mutation(async ({ ctx, input: { refundId, ...input } }) => posRefundSchema.parse(await write(ctx, `refunds/${encodeURIComponent(refundId)}/cancel`, input))),
+    .mutation(async ({ ctx, input: { refundId, ...input } }) => posRefundSettledSchema.parse(await write(ctx, `refunds/${encodeURIComponent(refundId)}/cancel`, input))),
   reverseMovement: supervisorProcedure
     .input(z.object({ movementId: z.string().uuid(), entryKey: z.string().min(8).max(100), reason: z.string().trim().min(3).max(200) }))
     .mutation(async ({ ctx, input: { movementId, ...input } }) =>
       z.object({ reversed: z.literal(true) }).parse(await write(ctx, `movements/${encodeURIComponent(movementId)}/reverse`, input))
     ),
-  sessions: supervisorProcedure
-    .input(z.object({ status: z.enum(["OPEN", "CLOSED"]).optional() }))
-    .query(async ({ ctx, input }) => cashSessionListSchema.parse(await read(ctx, `sessions${input.status ? `?status=${input.status}` : ""}`))),
+  sessions: supervisorProcedure.input(cashTeamInput).query(async ({ ctx, input }) => cashTeamSchema.parse(await read(ctx, `sessions?${query(input)}`))),
 });

@@ -895,11 +895,14 @@ function SalesOrderDetail({
                 ))}
               </ul>
               <p className={muted}>
-                O reembolso, quando houver, é feito no Financeiro. Nenhum valor foi movimentado automaticamente.
+                {order.channel === "POS" ? "O reembolso e a confirmação dele ficam na venda, no PDV." : "O reembolso, quando houver, é feito no Financeiro. Nenhum valor foi movimentado automaticamente."}
               </p>
             </section>
           ) : null}
-          {order.status !== "CANCELED" &&
+          {/* Venda do PDV: a devolução e o reembolso são um registro só, no PDV. */}
+          {order.channel === "POS" ? (
+            <Button asChild variant="outline" className="min-h-11"><Link href={`/pos?view=sales&sale=${order.id}`}>Ver no PDV</Link></Button>
+          ) : order.status !== "CANCELED" &&
           order.lines.some(line => line.returnedQuantity < line.shippedQuantity) ? (
             <Button
               variant="outline"

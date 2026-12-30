@@ -47,7 +47,7 @@ describe("Indicadores: rastreabilidade", () => {
     expect(originLink(order, entry({ kind: "REFUND", chargeId: "c1" })).href).toBe("/finances?chargeId=c1");
     expect(originLink(order, entry({ kind: "RETURN" })).href).toBe("/sales-orders?order=o1");
     expect(originLink(order, entry({ kind: "ORDER" })).href).toBe("/sales-orders?order=o1");
-    expect(originLink({ id: "o2", pos: true }, entry({ id: "s2" }))).toMatchObject({ href: "/sales-orders?order=o2", isOrder: true });
+    expect(originLink({ id: "o2", pos: true }, entry({ id: "s2" }))).toMatchObject({ href: "/pos?view=sales&sale=o2", isOrder: false });
   });
   it("a história diz em que mês cada fato conta, e o estorno a confirmar ainda não conta", () => {
     const history = [

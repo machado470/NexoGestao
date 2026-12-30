@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
 import { prismaQueryCounter } from "./prisma-query-counter";
-import { INDICATORS, SalesIndicatorsService, type Indicator } from "./sales-indicators";
+import { INDICATORS, SalesIndicatorsService, type Indicator, inOrder } from "./sales-indicators";
 
 // Comercial · Lote 6 — regras aprovadas na seção 24.3 do Plano Mestre, com o mês civil da empresa em São Paulo.
 const url = "postgresql://nexo@127.0.0.1:55439/postgres";
@@ -203,6 +203,21 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const paid = (await service.order(org, id.parts)).history.filter((entry) => entry.metric === "received");
     expect(paid.map(({ kind, cents }) => [kind, cents])).toEqual([["PAYMENT", 4399], ["REFUND", -400]]);
     expect(paid[0].chargeId).toBe(paid[1].chargeId);
+  });
+
+  it("tells what happened at the counter in the order it happened", async () => {
+    const story = (await service.order(org, id.counter)).history.map((entry) => entry.kind);
+    expect(story).toEqual(["POS_SALE", "SHIPMENT", "POS_PAYMENT", "POS_PAYMENT", "RETURN", "POS_REFUND"]);
+    // O banco carimba o pagamento e o estorno com o começo da transação: antes, por milissegundos, da venda e da devolução.
+    const at = (ms: number) => new Date(Date.parse("2026-12-12T12:00:00.000Z") + ms);
+    const fact = (metric: Indicator, kind: string, ms: number) => ({ metric, kind, id: kind, at: at(ms) });
+    const history = [fact("received", "POS_REFUND", 60_000), fact("received", "POS_PAYMENT", 0), fact("returned", "RETURN", 60_008), fact("shipped", "SHIPMENT", 9), fact("registered", "POS_SALE", 5)];
+    const ordered = inOrder(history, { pos: true, createdAt: at(5) }, () => at(60_008));
+    expect(ordered.map((entry) => entry.kind)).toEqual(["POS_SALE", "SHIPMENT", "POS_PAYMENT", "RETURN", "POS_REFUND"]);
+    expect(ordered.map((entry) => entry.at)).toEqual([at(5), at(9), at(0), at(60_008), at(60_000)]); // as datas gravadas não mudam
+    // Num pedido, um sinal pago antes do envio continua antes dele.
+    const deposit = [fact("shipped", "SHIPMENT", 20), fact("received", "PAYMENT", 10), fact("registered", "ORDER", 0)];
+    expect(inOrder(deposit, { pos: false, createdAt: at(0) }, () => undefined).map((entry) => entry.kind)).toEqual(["ORDER", "PAYMENT", "SHIPMENT"]);
   });
 
   it("never lets a sale enter twice: each one is received either at the counter or by its charge", async () => {

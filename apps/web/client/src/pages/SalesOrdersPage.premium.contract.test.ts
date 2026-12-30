@@ -40,7 +40,7 @@ describe("Premium sales presentation", () => {
   });
   it("identifies each order with the code already used by the charge note and the counter receipt", () => {
     expect(orderCode("a1b2c3d4-0000-4000-8000-000000000000")).toBe("#A1B2C3D4");
-    expect(readFileSync(new URL("../../../../api/src/commerce/pos.ts", import.meta.url), "utf8")).toContain("PDV-${order.id.slice(0, 8).toUpperCase()}");
+    expect(readFileSync(new URL("../../../../api/src/commerce/pos.ts", import.meta.url), "utf8")).toContain("PDV-${orderId.slice(0, 8).toUpperCase()}");
     expect(commerce).toContain("{orderCode(order.id)}");
   });
   it("asks before discarding an order edit", () => {

@@ -22,6 +22,8 @@ export const posProductSchema = z.object({
 export type PosProduct = z.infer<typeof posProductSchema>;
 
 const payment = z.object({ method: posPaymentMethod, amountCents: cents, tenderedCents: cents.nullable(), changeCents: cents });
+/** Visível com o caixa aberto: o fundo, o que entrou e o que saiu. */
+const drawer = z.object({ openingCents: cents, suppliesCents: cents, withdrawalsCents: cents, reversedSuppliesCents: cents, reversedWithdrawalsCents: cents });
 export const cashSessionSchema = z.object({
   id: z.string().uuid(),
   status: z.enum(["OPEN", "CLOSED"]),
@@ -30,25 +32,16 @@ export const cashSessionSchema = z.object({
   operatorName: z.string().nullable(),
   openedAt: z.string(),
   closedAt: z.string().nullable(),
+  /** Só quando outra pessoa fechou o caixa. */
+  closedByName: z.string().nullable(),
   salesCount: z.number().int().min(0),
   totalSoldCents: cents,
-  // Blind close: null for operators while the session is open.
-  cash: z
-    .object({
-      openingCents: cents,
-      suppliesCents: cents,
-      withdrawalsCents: cents,
-      // ADR 0005 fase 1: estornos compensatórios e reembolsos em dinheiro desta sessão.
-      reversedSuppliesCents: cents.default(0),
-      reversedWithdrawalsCents: cents.default(0),
-      cashRefundsCents: cents.default(0),
-      cashSalesCents: cents,
-      changeGivenCents: cents,
-      expectedCents: signedCents,
-      countedCents: cents.nullable(),
-      differenceCents: signedCents.nullable(),
-    })
-    .nullable(),
+  drawer,
+  // Fechamento cego: null para todos enquanto o caixa está aberto.
+  cash: drawer.extend({
+    cashRefundsCents: cents, cashSalesCents: cents, changeGivenCents: cents,
+    expectedCents: signedCents, countedCents: cents.nullable(), differenceCents: signedCents.nullable(),
+  }).nullable(),
   byMethod: z.array(z.object({ method: posPaymentMethod, count: z.number().int().min(0), amountCents: cents })).nullable(),
   openingNotes: z.string().nullable().optional(),
   closingNotes: z.string().nullable().optional(),
@@ -60,21 +53,8 @@ export const cashSessionSchema = z.object({
         amountCents: cents,
         reason: z.string(),
         createdAt: z.string(),
-        reversesMovementId: z.string().uuid().nullable().default(null),
-        reversed: z.boolean().default(false),
-      })
-    )
-    .nullable(),
-  sales: z
-    .array(
-      z.object({
-        id: z.string().uuid(),
-        createdAt: z.string(),
-        totalCents: cents,
-        discountCents: cents,
-        lineCount: z.number().int().min(0),
-        customerName: z.string().nullable(),
-        payments: z.array(payment),
+        reversesMovementId: z.string().uuid().nullable(),
+        reversed: z.boolean(),
       })
     )
     .nullable(),
@@ -82,25 +62,88 @@ export const cashSessionSchema = z.object({
 export type CashSession = z.infer<typeof cashSessionSchema>;
 export const currentSessionSchema = z.object({ session: cashSessionSchema.nullable() });
 
-export const cashSessionListSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string().uuid(),
-      status: z.enum(["OPEN", "CLOSED"]),
-      operatorUserId: z.string(),
-      operatorName: z.string().nullable(),
-      currency,
-      openedAt: z.string(),
-      closedAt: z.string().nullable(),
-      salesCount: z.number().int().min(0),
-      totalSoldCents: cents,
-      expectedCashCents: signedCents.nullable(),
-      countedCashCents: cents.nullable(),
-      differenceCents: signedCents.nullable(),
-    })
-  ),
+const operators = z.array(z.object({ id: z.string(), name: z.string().nullable() }));
+const paging = { total: z.number().int().min(0), page: z.number().int().min(1), pages: z.number().int().min(1) };
+const pageInput = z.number().int().min(1).max(100_000).default(1);
+const figure = z.object({ count: z.number().int().min(0), cents });
+
+// Comercial · Lote 7: caixas da equipe (supervisores), vendas do PDV e o detalhe de cada venda.
+export const cashTeamInput = z.object({
+  days: z.union([z.literal(7), z.literal(30), z.literal(90)]).default(7),
+  situation: z.enum(["open", "difference"]).optional(),
+  operatorUserId: z.string().uuid().optional(),
+  page: pageInput,
 });
-export type CashSessionListItem = z.infer<typeof cashSessionListSchema>["items"][number];
+export const cashTeamSchema = z.object({
+  currency,
+  totals: z.object({
+    all: z.object({ count: z.number().int().min(0), soldCents: cents }),
+    open: z.object({ count: z.number().int().min(0), stale: z.number().int().min(0) }),
+    difference: z.object({ count: z.number().int().min(0), cents: signedCents }),
+  }),
+  pendingRefunds: figure,
+  operators,
+  ...paging,
+  items: z.array(z.object({
+    id: z.string().uuid(), status: z.enum(["OPEN", "CLOSED"]), operatorUserId: z.string(), operatorName: z.string().nullable(), currency,
+    openedAt: z.string(), closedAt: z.string().nullable(), stale: z.boolean(), salesCount: z.number().int().min(0), totalSoldCents: cents,
+    expectedCashCents: signedCents.nullable(), countedCashCents: cents.nullable(), differenceCents: signedCents.nullable(),
+  })),
+});
+export type CashTeamItem = z.infer<typeof cashTeamSchema>["items"][number];
+
+export const posPeriod = z.enum(["today", "yesterday", "7", "30", "all"]);
+export type PosPeriod = z.infer<typeof posPeriod>;
+export const posSituation = z.enum(["returned", "pending"]);
+export type PosSituation = z.infer<typeof posSituation>;
+export const posSalesInput = z.object({
+  q: z.string().trim().max(120).default(""),
+  period: posPeriod.default("today"),
+  situation: posSituation.optional(),
+  operatorUserId: z.string().uuid().optional(),
+  sessionId: z.string().uuid().optional(),
+  page: pageInput,
+});
+export const posSalesSchema = z.object({
+  currency, totals: z.object({ all: figure, returned: figure, pending: figure }), operators, ...paging,
+  items: z.array(z.object({
+    id: z.string().uuid(), receiptNumber: z.string(), createdAt: z.string(), totalCents: cents, customerName: z.string().nullable(), operatorName: z.string().nullable(),
+    returned: z.boolean(), pending: z.boolean(),
+    /** null: caixa ainda aberto, visto pelo operador. */
+    methods: z.array(posPaymentMethod).nullable(),
+  })),
+});
+export type PosSaleItem = z.infer<typeof posSalesSchema>["items"][number];
+export const posRefundStatus = z.enum(["PENDING_CONFIRMATION", "CONFIRMED", "CANCELED"]);
+export const posSaleDetailSchema = z.object({
+  id: z.string().uuid(), receiptNumber: z.string(), createdAt: z.string(), currency, customerName: z.string().nullable(), operatorName: z.string().nullable(),
+  subtotalCents: cents, discountCents: cents, totalCents: cents,
+  lines: z.array(z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), quantity: z.number().int().positive(), returnedQuantity: z.number().int().min(0), unitPriceCents: cents })),
+  payments: z.array(payment),
+  returns: z.array(z.object({ id: z.string().uuid(), createdAt: z.string(), reason: z.string(), creditCents: cents, lines: z.array(z.object({ name: z.string(), quantity: z.number().int().positive(), damaged: z.boolean() })) })),
+  refunds: z.array(z.object({
+    id: z.string().uuid(), method: posPaymentMethod, amountCents: cents, status: posRefundStatus, createdAt: z.string(),
+    confirmedAt: z.string().nullable(), confirmationRef: z.string().nullable(), canceledAt: z.string().nullable(), cancelReason: z.string().nullable(),
+  })),
+  unrefundedCents: cents,
+});
+export type PosSaleDetail = z.infer<typeof posSaleDetailSchema>;
+
+// Devolução e reembolso em uma operação. O valor vem do servidor; a tela só mostra e confirma.
+const returnQuoteLines = z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000) })).max(100);
+export const posReturnQuoteInput = z.object({ orderId: z.string().uuid(), lines: returnQuoteLines });
+export const posReturnQuoteSchema = z.object({
+  totalCents: cents, currency, parts: z.array(z.object({ method: posPaymentMethod, amountCents: cents })),
+  drawers: z.array(z.object({ sessionId: z.string().uuid(), operatorName: z.string().nullable(), own: z.boolean(), enough: z.boolean() })),
+});
+export type PosReturnQuote = z.infer<typeof posReturnQuoteSchema>;
+export const posRefundReturnedInput = z.object({
+  orderId: z.string().uuid(), entryKey: z.string().min(8).max(90), reason: z.string().trim().min(3).max(200), expectedCents: cents, sessionId: z.string().uuid().optional(),
+});
+export const posReturnInput = posRefundReturnedInput.extend({
+  lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000), condition: z.enum(["SELLABLE", "DAMAGED"]) })).min(1).max(100),
+});
+export const posRefundSettledSchema = z.object({ status: posRefundStatus });
 
 export const openCashSessionInput = z.object({ entryKey, expectedCurrency: currency, openingCashCents: cents, notes: z.string().trim().max(500).optional() });
 export const cashMovementInput = z.object({
@@ -128,7 +171,14 @@ export type PosSaleInput = z.infer<typeof posSaleInput>;
 export const posSaleSchema = z.object({
   order: z.object({ id: z.string().uuid(), channel: z.literal("POS"), status: z.literal("FULFILLED"), totalCents: cents, currency }).passthrough(),
   payments: z.array(payment),
+  /** A tentativa já tinha sido registrada: nada novo foi gravado. */
+  replayed: z.boolean(),
 });
+/** O que aconteceu com uma tentativa cuja resposta se perdeu. */
+export const posAttemptSchema = z.object({
+  sale: z.object({ orderId: z.string().uuid(), receiptNumber: z.string(), totalCents: cents, currency, createdAt: z.string(), changeCents: cents }).nullable(),
+});
+export type PosAttempt = NonNullable<z.infer<typeof posAttemptSchema>["sale"]>;
 
 // §26 — cliente opcional (dados mínimos) e comprovante não fiscal.
 export const posCustomerSchema = z.object({ id: z.string().uuid(), name: z.string(), phoneHint: z.string().nullable() });
@@ -154,53 +204,6 @@ export const posReceiptSchema = z.object({
   notice: z.string(),
 });
 export type PosReceipt = z.infer<typeof posReceiptSchema>;
-
-// ADR 0005 fase 1 — reembolsos compensatórios (ADMIN/MANAGER), conciliação manual e estornos de caixa.
-export const posRefundStatus = z.enum(["PENDING_CONFIRMATION", "CONFIRMED", "CANCELED"]);
-export const posRefundSchema = z.object({
-  id: z.string().uuid(),
-  salesOrderId: z.string().uuid(),
-  salesReturnId: z.string().uuid(),
-  sessionId: z.string().uuid().nullable(),
-  method: posPaymentMethod,
-  amountCents: cents,
-  status: posRefundStatus,
-  reason: z.string(),
-  createdAt: z.string(),
-  authorizedByUserId: z.string(),
-  confirmedAt: z.string().nullable(),
-  confirmationRef: z.string().nullable(),
-  canceledAt: z.string().nullable(),
-  cancelReason: z.string().nullable(),
-});
-export type PosRefund = z.infer<typeof posRefundSchema>;
-export const posRefundableSchema = z.object({
-  orderId: z.string().uuid(),
-  receiptNumber: z.string(),
-  currency,
-  totalCents: cents,
-  byMethod: z.array(z.object({ method: posPaymentMethod, paidCents: cents, refundedCents: cents })),
-  returns: z.array(z.object({ id: z.string().uuid(), createdAt: z.string(), reason: z.string(), creditCents: cents, refundedCents: cents, remainingCents: cents })),
-  refunds: z.array(posRefundSchema),
-  lines: z.array(z.object({ id: z.string().uuid(), sku: z.string(), name: z.string(), quantity: z.number().int().positive(), returnedQuantity: z.number().int().min(0), unitPriceCents: cents })),
-});
-export type PosRefundable = z.infer<typeof posRefundableSchema>;
-export const posPendingRefundsSchema = z.object({ items: z.array(posRefundSchema.extend({ receiptNumber: z.string() })) });
-export const posRefundInput = z.object({
-  entryKey: z.string().min(8).max(100),
-  salesOrderId: z.string().uuid(),
-  salesReturnId: z.string().uuid(),
-  method: posPaymentMethod,
-  amountCents: cents.min(1),
-  sessionId: z.string().uuid().optional(),
-  reason: z.string().trim().min(3).max(200),
-});
-export const posReturnInput = z.object({
-  orderId: z.string().uuid(),
-  entryKey: z.string().min(8).max(100),
-  reason: z.string().trim().min(3).max(500),
-  lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1_000_000), condition: z.enum(["SELLABLE", "DAMAGED"]) })).min(1).max(100),
-});
 
 // ADR 0005 fase 1 — recebimentos por origem no Financeiro (composição somente leitura).
 const posReceipts = z.object({
@@ -240,59 +243,6 @@ export const receivedByOriginSchema = z.object({
 });
 export type ReceivedByOrigin = z.infer<typeof receivedByOriginSchema>;
 
-// §31 — relatório de caixa por operador e período (sessões abertas no período, fuso da empresa; até 92 dias).
+// §31 — planilha dos caixas abertos no período (fuso da empresa; até 92 dias).
 const reportDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
-export const cashReportInput = z.object({
-  from: reportDate,
-  to: reportDate,
-  operatorUserId: z.string().uuid().optional(),
-  page: z.number().int().min(1).max(10_000).default(1),
-});
-const nonNeg = z.number().int().min(0);
-const cashTotals = {
-  sessions: nonNeg,
-  openSessions: nonNeg,
-  salesCount: nonNeg,
-  totalSoldCents: cents,
-  receivedByMethod: z.object({ CASH: cents, PIX: cents, CARD: cents, TRANSFER: cents, OTHER: cents }),
-  changeGivenCents: cents,
-  suppliesCents: cents,
-  withdrawalsCents: cents,
-  reversedSuppliesCents: cents,
-  reversedWithdrawalsCents: cents,
-  reversalsCount: nonNeg,
-  cashRefundsCents: cents,
-  refundsOnSales: z.object({ confirmedCents: cents, pendingCents: cents, canceledCount: nonNeg }),
-  closedSessions: nonNeg,
-  expectedCents: signedCents,
-  countedCents: cents,
-  differenceCents: signedCents,
-  sessionsWithDifference: nonNeg,
-};
-export const cashReportSchema = z.object({
-  scope: z.object({ from: z.string(), to: z.string(), timeZone: z.string(), operatorUserId: z.string().nullable(), basis: z.string() }),
-  totalsByCurrency: z.array(z.object({ currency: z.string().length(3), ...cashTotals })),
-  operators: z.array(z.object({ operatorUserId: z.string(), operatorName: z.string().nullable(), currency: z.string().length(3), ...cashTotals })),
-  sessions: z.object({
-    page: z.number().int().min(1),
-    pages: z.number().int().min(1),
-    total: nonNeg,
-    items: z.array(
-      z.object({
-        id: z.string(),
-        operatorUserId: z.string(),
-        operatorName: z.string().nullable(),
-        status: z.enum(["OPEN", "CLOSED"]),
-        currency: z.string().length(3),
-        openedAt: z.string(),
-        closedAt: z.string().nullable(),
-        openingCents: cents,
-        expectedNowCents: signedCents.nullable(),
-        ...cashTotals,
-      })
-    ),
-  }),
-  ledgerCheck: z.object({ paymentsCents: cents, ledgerCents: cents, matches: z.boolean() }),
-  definitions: z.record(z.string(), z.string()),
-});
-export type CashReport = z.infer<typeof cashReportSchema>;
+export const cashReportInput = z.object({ from: reportDate, to: reportDate, operatorUserId: z.string().uuid().optional() });

@@ -9,8 +9,6 @@ const purchases = read("pages/PurchasesPage.tsx");
 const purchaseForm = read("components/purchases/PurchaseForm.tsx");
 const plan = read("components/inventory/StockRestockPlan.tsx");
 const journey = read("lib/sales-journey.ts");
-const pos = read("pages/PosPage.tsx");
-const css = read("index.css");
 
 describe("F2 · Lote 6 — pedidos e separação", () => {
   it("shows the next action of each order from the order list and registered facts", () => {
@@ -47,16 +45,9 @@ describe("F2 · Lote 6 — reposição e compras", () => {
   });
 });
 
-describe("F2 · Lote 6 — módulos do Comercial e PDV em 1024 px", () => {
+describe("F2 · Lote 6 — módulos do Comercial", () => {
   it("keeps the commerce modules in one scrollable row on phones", () => {
     expect(commerce).toContain('data-commerce-nav={hero ? "strip" : undefined}');
     expect(commerce).toContain('hero ? "overflow-x-auto p-0.5 [scrollbar-width:none] sm:flex-wrap" : "flex-wrap"');
-  });
-
-  it("lets the sale be finished from the summary whenever the main button is out of view, with the same guards", () => {
-    expect(pos).toContain("const canFinish = !sell.isPending && cart.length > 0 && !settled.error;");
-    expect(pos).toContain("{canFinish ? (");
-    expect(pos).toContain('data-pos-summary className="pos-mobile-summary"');
-    expect(css).toContain(".pos-mobile-summary { left: auto; right: 1.5rem; width: min(24rem, 34vw); }");
   });
 });

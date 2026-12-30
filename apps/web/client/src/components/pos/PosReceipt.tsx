@@ -5,9 +5,8 @@ import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate } from "@/lib/organization-locale";
 import { Button } from "@/components/ui/button";
 import { FormModal } from "@/components/app-modal-system";
-import type { PosPaymentMethod, PosReceipt } from "@shared/pos";
-
-export const paymentMethodLabel: Record<PosPaymentMethod, string> = { CASH: "Dinheiro", PIX: "Pix", CARD: "Cartão", TRANSFER: "Transferência", OTHER: "Outro" };
+import type { PosReceipt } from "@shared/pos";
+import { paymentMethodLabel } from "./pos-rules";
 
 /** Text rows of the receipt (pure, tested): items, totals and payments exactly as recorded. */
 export function receiptRows(r: PosReceipt, money: (cents: number) => string) {
@@ -44,11 +43,11 @@ const PRINT_CSS = `.pos-receipt-print-root { display: none; }
 }`;
 
 /** §26 — comprovante não fiscal da venda do PDV (somente leitura; imprimir não altera a venda). */
-export function PosReceiptButton({ orderId, label = "Comprovante", variant = "outline" }: { orderId: string; label?: string; variant?: "outline" | "default" }) {
+export function PosReceiptButton({ orderId, label = "Comprovante", className = "min-h-11" }: { orderId: string; label?: string; className?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant={variant} onClick={() => setOpen(true)}>{label}</Button>
+      <Button type="button" variant="outline" className={className} onClick={() => setOpen(true)}>{label}</Button>
       {open ? <PosReceiptModal orderId={orderId} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -90,7 +89,7 @@ function ReceiptArticle({ r, rows, timezone }: { r: PosReceipt; rows: ReturnType
     <article aria-label={`Comprovante ${r.receiptNumber}`} className="mx-auto w-full max-w-sm space-y-3 rounded-xl border border-dashed border-[var(--border-subtle)] p-4 font-mono text-xs">
       <header className="space-y-0.5 text-center">
         <p className="break-words text-sm font-bold">{r.organizationName}</p>
-        <p className="font-bold uppercase">Comprovante de venda — não fiscal</p>
+        <p className="font-bold uppercase">Comprovante de venda não fiscal</p>
         <p>{r.receiptNumber}</p>
         <p>{formatOrganizationDate(r.issuedAt, timezone, "data indisponível", { dateStyle: "short", timeStyle: "short" })}</p>
         {r.operatorName ? <p className="break-words">Operador: {r.operatorName}</p> : null}

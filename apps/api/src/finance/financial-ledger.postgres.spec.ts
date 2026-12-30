@@ -105,13 +105,17 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await expect(pos.sale(org, viewer, { ...sale, entryKey: 'sale-' + uuid(), payments: [{ method: 'PIX', amountCents: 1 }] })).rejects.toThrow()
     expect(await db.financialReceiptEntry.count({ where: { orgId: org } })).toBe(before)
     const line = await db.salesOrderLine.findFirstOrThrow({ where: { salesOrderId: s.sale.id } })
-    const ret = (await refunds.registerReturn(org, manager, s.sale.id, { entryKey: 'ret-' + uuid(), reason: 'Devolução fictícia', lines: [{ orderLineId: line.id, quantity: 3, condition: 'SELLABLE' }] } as any)).returns[0]
-    await refunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.sale.id, salesReturnId: ret.id, method: 'CASH', amountCents: 1000, sessionId: s.session, reason: 'Dinheiro' } as any)
-    const pix = (await refunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.sale.id, salesReturnId: ret.id, method: 'PIX', amountCents: 500, reason: 'Pix' } as any)).refunds.find((r: any) => r.method === 'PIX')!
+    // One unit at a time: the first is refunded in cash, the other two by Pix (one confirmed, one canceled).
+    const giveBack = async () => {
+      await refunds.returnAndRefund(org, manager, s.sale.id, { entryKey: 'ret-' + uuid(), reason: 'Devolução fictícia', expectedCents: 1000, sessionId: s.session, lines: [{ orderLineId: line.id, quantity: 1, condition: 'SELLABLE' }] } as any)
+      return db.posRefund.findFirst({ where: { orgId: org, method: 'PIX', status: 'PENDING_CONFIRMATION' } })
+    }
+    expect(await giveBack()).toBeNull()
+    const pix = (await giveBack())!
     expect(await entriesOf(pix.id)).toEqual([]) // pending: no movement yet
     await refunds.settle(org, manager, pix.id, 'CONFIRMED', 'E2E-1')
-    expect(await entriesOf(pix.id)).toMatchObject([{ sourceType: 'POS_REFUND', amountCents: 500, method: 'PIX' }])
-    const canceled = (await refunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.sale.id, salesReturnId: ret.id, method: 'PIX', amountCents: 100, reason: 'Pix 2' } as any)).refunds.find((r: any) => r.amountCents === 100)!
+    expect(await entriesOf(pix.id)).toMatchObject([{ sourceType: 'POS_REFUND', amountCents: 1000, method: 'PIX' }])
+    const canceled = (await giveBack())!
     await refunds.settle(org, manager, canceled.id, 'CANCELED', 'Negado')
     expect(await entriesOf(canceled.id)).toEqual([])
   })
@@ -131,7 +135,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     const clean = (await call('get', 'reconciliation').expect(200)).body
     expect(clean.status).toBe('MATCHED')
     expect(clean.totals.CHARGES).toMatchObject({ legacy: { receivedCents: 5000, refundedCents: 0 }, ledger: { receivedCents: 5000, refundedCents: 0 }, matches: true })
-    expect(clean.totals.POS).toMatchObject({ legacy: { receivedCents: 3000, refundedCents: 1500 }, matches: true })
+    expect(clean.totals.POS).toMatchObject({ legacy: { receivedCents: 3000, refundedCents: 2000 }, matches: true })
     // A historical payment recorded before the ledger existed (simulated with the trigger disabled).
     await db.$executeRawUnsafe('ALTER TABLE "Payment" DISABLE TRIGGER "Payment_ledger_record"')
     let legacyPayment: any
@@ -175,7 +179,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     expect(pick(ledgerOverview)).toEqual(pick(legacyOverview))
     expect({ ...ledgerMonth, kpiSource: 'x' }).toEqual({ ...legacyMonth, kpiSource: 'x' })
     expect(ledgerSeries.map(({ kpiSource: _k, ...m }: any) => m)).toEqual(legacySeries)
-    expect(pick(ledgerOverview)).toEqual({ paid: 5700, total: 5700 + 1500, pos: 1500 })
+    expect(pick(ledgerOverview)).toEqual({ paid: 5700, total: 5700 + 1000, pos: 1000 })
     await call('post', 'kpi-source', { target: 'LEGACY' }).expect(201)
     expect((await finance.overview(org)).kpiSource).toBe('LEGACY')
     await call('post', 'kpi-source', { target: 'LEDGER' }).expect(201)
@@ -204,7 +208,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await call('post', `entries/${pixReceipt.id}/settlements`, { ...body, feeCents: 51 }).expect(409)
     const summary = (await call('get', `summary?month=${month}`).expect(200)).body
     const posRow = summary.rows.find((r: any) => r.origin === 'POS')
-    expect(posRow).toMatchObject({ currency: 'BRL', grossSalesCents: 3000, receivedCents: 3000, refundedCents: 1500, netReceiptsCents: 1500, feesCents: 50, netAfterFeesCents: 1450, settledNetCents: 1950, pendingSettlementCount: 0, settlementFeesCents: 70, voidedFeesCents: 20, settlementsCount: 2, voidedSettlementsCount: 1 })
+    expect(posRow).toMatchObject({ currency: 'BRL', grossSalesCents: 3000, receivedCents: 3000, refundedCents: 2000, netReceiptsCents: 1000, feesCents: 50, netAfterFeesCents: 950, settledNetCents: 1950, pendingSettlementCount: 0, settlementFeesCents: 70, voidedFeesCents: 20, settlementsCount: 2, voidedSettlementsCount: 1 })
     const chargesRow = summary.rows.find((r: any) => r.origin === 'CHARGES')
     expect(chargesRow).toMatchObject({ receivedCents: 5700, refundedCents: 0, pendingSettlementCount: 2, pendingSettlementCents: 5700 })
     const pending = (await call('get', `entries?settlement=PENDING&month=${month}`).expect(200)).body
