@@ -191,6 +191,81 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(await ledger()).toBe(untouched);
   });
 
+  describe("one attempt, one shipment", () => {
+    const lineOf = (order: any, sku: string) => order.lines.find((line: any) => line.sku === sku).id;
+    /** Como a bancada envia: a chave da tentativa e o que a tela mostrava como já enviado em cada item. */
+    const send = (order: any, entryKey: string, lines: Array<[string, number, number?]>, extra: Record<string, unknown> = {}) =>
+      http("post", `sales-orders/${order.id}/shipments`).send({
+        entryKey, lines: lines.map(([sku, quantity, shippedQuantity]) => ({ orderLineId: lineOf(order, sku), quantity, ...(shippedQuantity === undefined ? {} : { shippedQuantity }) })), ...extra,
+      });
+    const bench = async (order: any, attempt: string, tenant = org) => (await http("get", `shipping/orders/${order.id}?attempt=${attempt}`, "ADMIN", tenant).expect(200)).body;
+    const count = (order: any) => db.shipment.count({ where: { salesOrderId: order.id } });
+
+    it("refuses a screen that did not see the last shipment, even with a new key", async () => {
+      const order = await sell([[p.cable, 9]]);
+      await send(order, "att-" + uuid(), [["CABO", 2, 0]]).expect(201);
+      // O problema: sem dizer o que a tela via, outra chave é outro envio. É o contrato das abas anteriores.
+      await send(order, "att-" + uuid(), [["CABO", 2]]).expect(201);
+      expect(await count(order)).toBe(2);
+      const before = await ledger();
+      const stale = await send(order, "att-" + uuid(), [["CABO", 2, 2]]).expect(409);
+      expect(stale.body.message).toContain("mudou depois que você abriu");
+      expect(await ledger()).toBe(before);
+      // Duas telas com a mesma leitura, ao mesmo tempo e com chaves diferentes: só uma envia.
+      const race = await Promise.all([1, 2, 3].map(() => send(order, "att-" + uuid(), [["CABO", 1, 4]])));
+      expect(race.map((reply) => reply.status).sort()).toEqual([201, 409, 409]);
+      expect(await count(order)).toBe(3);
+      for (const bad of [-1, 1.5, "4"]) await send(order, "att-" + uuid(), [["CABO", 1, bad as number]]).expect(400);
+      await send(order, "att-" + uuid(), [["CABO", 4, 5]]).expect(201);
+      expect(await db.inventoryProduct.findUniqueOrThrow({ where: { id: p.cable.id } })).toMatchObject({ reservedQuantity: 0 });
+    });
+
+    it("finds the attempt after a lost response and never registers it twice", async () => {
+      const order = await sell([[p.cable, 3], [p.plug, 2]], { customerId: ana.id });
+      const attempt = "att-" + uuid();
+      expect((await bench(order, attempt)).registered).toBeNull();
+      const { shipmentId } = (await send(order, attempt, [["CABO", 2, 0]], { carrier: "Correios" }).expect(201)).body;
+      const before = await ledger();
+      // A tela recarregou sem ver a resposta: a consulta do pedido diz se a tentativa foi registrada.
+      expect(await bench(order, attempt)).toMatchObject({ status: "OPEN", registered: { shipmentId, units: 2, toCharge: false } });
+      // Repetir igual, inclusive ao mesmo tempo, devolve o mesmo envio.
+      const replays = await Promise.all([1, 2, 3].map(() => send(order, attempt, [["CABO", 2, 0]], { carrier: "Correios" })));
+      expect(replays.map((reply) => [reply.status, reply.body.shipmentId])).toEqual([1, 2, 3].map(() => [201, shipmentId]));
+      // A mesma tentativa com outros dados é recusada, não vira outro envio.
+      await send(order, attempt, [["CABO", 1, 2]]).expect(409);
+      await send(order, attempt, [["CABO", 2, 0]], { carrier: "Outra" }).expect(409);
+      expect(await ledger()).toBe(before);
+      // A chave só responde pelo próprio pedido e pela própria empresa.
+      const other = await sell([[p.plug, 1]]);
+      expect((await bench(other, attempt)).registered).toBeNull();
+      expect((await bench(foreignOrder, attempt, foreign)).registered).toBeNull();
+      await http("get", `shipping/orders/${order.id}?attempt=${attempt}`, "ADMIN", foreign).expect(404);
+      await http("get", `shipping/orders/${order.id}?attempt=curta`).expect(400);
+      await http("get", `shipping/orders/${order.id}?attempt=${attempt}&orgId=${foreign}`).expect(400);
+      // O último envio também é encontrado, mesmo sem nada mais a separar.
+      const last = "att-" + uuid();
+      const done = (await send(order, last, [["CABO", 1, 2], ["PLUGUE", 2, 0]]).expect(201)).body;
+      expect(await bench(order, last)).toEqual({ id: order.id, status: "FULFILLED", order: null, registered: { shipmentId: done.shipmentId, units: 3, toCharge: true } });
+      await http("post", `sales-orders/${other.id}/cancel`).send({ reason: "teste" }).expect(201);
+    });
+
+    it("answers each operator with their own shipment, also when they ship together", async () => {
+      const order = await sell([[p.cable, 4], [p.plug, 7]]);
+      const mine = "att-" + uuid(), theirs = "att-" + uuid();
+      const [a, b] = await Promise.all([send(order, mine, [["CABO", 4, 0]]).expect(201), send(order, theirs, [["PLUGUE", 1, 0]]).expect(201)]);
+      const keyOf = async (id: string) => (await db.shipment.findUniqueOrThrow({ where: { id } })).entryKey;
+      expect([await keyOf(a.body.shipmentId), await keyOf(b.body.shipmentId)]).toEqual([mine, theirs]);
+      // Outra pessoa envia depois, e a repetição do primeiro continua apontando para o primeiro.
+      await send(order, "att-" + uuid(), [["PLUGUE", 1, 1]]).expect(201);
+      const again = (await send(order, mine, [["CABO", 4, 0]]).expect(201)).body;
+      expect(again.shipmentId).toBe(a.body.shipmentId);
+      // O problema: o primeiro da lista é o mais recente do pedido, não o deste operador.
+      expect(again.shipments[0].id).not.toBe(again.shipmentId);
+      expect((await bench(order, mine)).registered).toMatchObject({ shipmentId: a.body.shipmentId, units: 4 });
+      await send(order, "att-" + uuid(), [["PLUGUE", 5, 2]]).expect(201);
+    });
+  });
+
   it("reports barcodes used by more than one product, even outside the order, and only inside the company", async () => {
     const order = await sell([[p.tape, 1], [p.cable, 1]]);
     // A outra empresa também tem 7891: não conta. FITA e GEMEO diferem só na caixa das letras.
