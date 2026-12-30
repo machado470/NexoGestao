@@ -180,6 +180,19 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       expect(r.abc.classes).toEqual({ A: 1, B: 0, C: 0 });
     });
 
+    it("keeps the contract that the Dashboard reads, untouched by the indicators page (Comercial · Lote 6)", async () => {
+      const r = await service.insights(org, "2026-11", now);
+      expect(Object.keys(r).sort()).toEqual([
+        "abc", "canceled", "currency", "daily", "definitions", "excludedOtherCurrencyOrders", "generatedAt", "month", "purchasesReceived",
+        "received", "registered", "returned", "shipments", "shipped", "stock", "timezone", "today", "unavailable",
+      ]);
+      expect(Object.keys(r.daily[0]).sort()).toEqual(["date", "registeredCents", "registeredOrders", "shippedCents", "shippedOrders"]);
+      expect(r.daily.reduce((sum, day) => sum + (day.registeredCents ?? 0), 0)).toBe(r.registered.totalCents);
+      expect(r.daily.reduce((sum, day) => sum + (day.shippedCents ?? 0), 0)).toBe(r.shipped.totalCents);
+      expect(r.definitions.shipped).toBe("Pedidos expedidos pela data de expedição");
+      expect(r.definitions.received).toBe("Pagamentos de cobranças de pedidos de venda pela data do pagamento");
+    });
+
     it("isolates tenants and rejects invalid months", async () => {
       const r = await service.insights(foreign, "2026-11", now);
       expect(r.registered.orders).toBe(0);

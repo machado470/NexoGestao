@@ -885,6 +885,103 @@ export const commercialInsightsSchema = z.object({
 });
 export type CommercialInsights = z.infer<typeof commercialInsightsSchema>;
 
+// Comercial · Lote 6 — leituras da tela de Indicadores (`GET /commerce/insights` continua sendo a do Dashboard).
+export const salesIndicator = z.enum(["registered", "shipped", "received", "returned"]);
+export type SalesIndicator = z.infer<typeof salesIndicator>;
+const salesOrigin = z.enum(["orders", "pos"]);
+const civilMonth = z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/);
+const indicatorKind = z.enum(["ORDER", "POS_SALE", "SHIPMENT", "PAYMENT", "REFUND", "POS_PAYMENT", "POS_REFUND", "RETURN"]);
+const paymentMethod = z.enum(["PIX", "CASH", "CARD", "TRANSFER", "OTHER"]);
+const byOrigin = z.object({ orders: money, pos: money });
+export const salesIndicatorsInput = z.object({ month: civilMonth.optional(), channel: salesOrigin.optional() });
+const indicatorSummary = z.object({
+  cents: money,
+  records: z.number().int().min(0),
+  refunds: z.number().int().min(0),
+  byOrigin,
+  previousCents: money,
+  changePct: z.number().nullable(),
+  /** `null` é o dia que ainda não ocorreu ou que o mês anterior não tem. */
+  days: z.array(z.object({ date: z.string(), cents: nullableCents, previousCents: nullableCents })),
+});
+export type SalesIndicatorSummary = z.infer<typeof indicatorSummary>;
+export const salesIndicatorsSchema = z.object({
+  month: civilMonth,
+  previousMonth: civilMonth,
+  today: z.string().nullable(),
+  /** Mês em andamento: quantos primeiros dias dos dois meses entram na comparação. */
+  comparedDays: z.number().int().positive().nullable(),
+  timezone: z.string(),
+  currency,
+  indicators: z.object({ registered: indicatorSummary, shipped: indicatorSummary, received: indicatorSummary, returned: indicatorSummary }),
+  topProducts: z.array(z.object({ productId: z.string().uuid(), sku: z.string(), name: z.string(), units: z.number().int(), cents: money })),
+  otherCurrencyOrders: z.number().int().min(0),
+});
+export type SalesIndicators = z.infer<typeof salesIndicatorsSchema>;
+export const salesIndicatorRecordsInput = salesIndicatorsInput.extend({
+  metric: salesIndicator,
+  day: z.number().int().min(1).max(31).optional(),
+  page: z.number().int().positive().max(100000).default(1),
+});
+export const salesIndicatorRecordsSchema = z.object({
+  cents: money,
+  byOrigin,
+  records: z.number().int().min(0),
+  refunds: z.number().int().min(0),
+  currency,
+  items: z.array(
+    z.object({
+      kind: indicatorKind,
+      id: z.string(),
+      orderId: z.string().uuid(),
+      at: z.string(),
+      cents: money,
+      pos: z.boolean(),
+      customer: z.string().nullable(),
+      units: z.number().int().min(0),
+      orderUnits: z.number().int().min(0),
+      damagedUnits: z.number().int().min(0),
+      method: paymentMethod.nullable(),
+    })
+  ),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
+});
+export type SalesIndicatorRecord = z.infer<typeof salesIndicatorRecordsSchema>["items"][number];
+export const salesIndicatorOrderSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(["OPEN", "FULFILLED", "CANCELED"]),
+  pos: z.boolean(),
+  currency,
+  subtotalCents: money,
+  discountCents: money,
+  shippingCents: money,
+  totalCents: money,
+  customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
+  units: z.number().int().min(0),
+  pendingUnits: z.number().int().min(0),
+  lines: z.array(z.object({ id: z.string().uuid(), productId: z.string().uuid(), sku: z.string(), name: z.string(), quantity: z.number().int() })),
+  history: z.array(
+    z.object({
+      metric: salesIndicator,
+      kind: indicatorKind,
+      id: z.string(),
+      at: z.string(),
+      month: civilMonth,
+      cents: money,
+      grossCents: money,
+      method: paymentMethod.nullable(),
+      chargeId: z.string().nullable(),
+      units: z.number().int().min(0),
+      damagedUnits: z.number().int().min(0),
+      pieces: z.array(z.object({ name: z.string(), quantity: z.number().int() })),
+    })
+  ),
+  pendingRefunds: z.array(z.object({ id: z.string().uuid(), at: z.string(), cents: money, method: paymentMethod })),
+});
+export type SalesIndicatorOrder = z.infer<typeof salesIndicatorOrderSchema>;
+
 // ECOM-18 — sugestão de reposição explicável.
 export const restockSchema = z.object({
   generatedAt: z.string(),
@@ -1452,6 +1549,9 @@ export const stockAgingInput = z.object({
   status: z.enum(["active", "inactive", "all"]).default("active"),
   sort: z.enum(["days", "value"]).default("days"),
   class: z.enum(["all", "STAGNANT", "NEVER_SOLD", "NEW"]).default("all"),
+  q: z.string().trim().max(120).optional(),
+  /** Sem página, a API devolve a lista inteira: é o que pedem as abas abertas antes do Lote 6. */
+  page: z.number().int().positive().max(100000).optional(),
 });
 export const stockAgingSchema = z.object({
   generatedAt: z.string(),
@@ -1467,8 +1567,14 @@ export const stockAgingSchema = z.object({
     moving: z.number().int().min(0),
     withoutAvailable: z.number().int().min(0),
     immobilizedCents: z.number().int().min(0),
+    stagnantCents: z.number().int().min(0),
+    neverSoldCents: z.number().int().min(0),
+    stockCents: z.number().int().min(0),
     unknownCostProducts: z.number().int().min(0),
   }),
+  total: z.number().int().min(0),
+  page: z.number().int().positive(),
+  pages: z.number().int().positive(),
   rules: z.array(z.string()),
   rows: z.array(
     z.object({

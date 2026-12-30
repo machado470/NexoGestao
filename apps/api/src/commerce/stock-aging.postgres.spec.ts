@@ -174,6 +174,30 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(byDays[0]).toBe("AVARIADO"); // 300 days since registration, never sold
   });
 
+  it("searches by name or SKU and pages on the server, keeping the whole list for screens that do not ask for a page (Comercial · Lote 6)", async () => {
+    const whole = await service.report(org, { days: "90" }, now);
+    expect(whole).toMatchObject({ total: whole.rows.length, page: 1, pages: 1 });
+    // Ao custo conhecido: parados 5000 + 2000, sem venda 1000 + 3000; o estoque inclui também o que vende e o recém-cadastrado.
+    expect(whole.summary).toMatchObject({ stagnantCents: 7000, neverSoldCents: 4000, immobilizedCents: 11000, stockCents: 11000 + 3 * 500 + (5 + 8 + 9) * 500 });
+    const found = await service.report(org, { days: "90", q: " lúmi ", page: "1" }, now);
+    expect(found.rows.map((x) => x.sku)).toEqual(["LUMI-110"]);
+    expect(found.summary).toMatchObject({ stagnant: 0, neverSold: 1, stockCents: 3000 });
+    const extra = [];
+    for (let i = 10; i < 32; i += 1) extra.push((await product(`FILA-${i}`, { onHand: 1, createdAt: ago(200 + i) })).id);
+    try {
+      const pages = await Promise.all(["1", "2"].map((page) => service.report(org, { days: "90", q: "fila", page }, now)));
+      expect(pages.map((x) => [x.total, x.page, x.pages, x.rows.length])).toEqual([[22, 1, 2, 20], [22, 2, 2, 2]]);
+      expect(new Set(pages.flatMap((x) => x.rows.map((row) => row.sku))).size).toBe(22);
+      expect((await service.report(org, { days: "90", q: "fila", page: "9" }, now)).page).toBe(2);
+      expect((await service.report(org, { days: "90", q: "fila" }, now)).rows).toHaveLength(22);
+      expect((await service.csv(org, { days: "90", q: "fila", page: "2" })).csv.trim().split("\r\n")).toHaveLength(23);
+    } finally {
+      await db.productCostRevision.deleteMany({ where: { productId: { in: extra } } });
+      await db.inventoryProduct.deleteMany({ where: { id: { in: extra } } });
+    }
+    await expect(service.report(org, { page: "0" }, now)).rejects.toThrow("Página inválida");
+  });
+
   it("serves JSON and CSV only to ADMIN of the same organization, validating every filter", async () => {
     const body = (await call("stock-aging?days=90").expect(200)).body;
     expect(body.rows.find((x: any) => x.sku === "PARADO").daysWithoutSale).toBe(120);

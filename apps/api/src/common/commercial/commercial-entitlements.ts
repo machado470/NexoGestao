@@ -147,6 +147,7 @@ export const COMMERCIAL_AREA_RULES: ReadonlyArray<{ prefix: string; area: Commer
   { prefix: '/commerce/suppliers', area: 'compras_fornecedores' },
   { prefix: '/commerce/fiscal-drafts', area: 'gestao_fiscal' },
   { prefix: '/commerce/insights', area: 'inteligencia_empresarial' },
+  { prefix: '/commerce/sales-indicators', area: 'inteligencia_empresarial' }, // Comercial · Lote 6: tela de Indicadores
   { prefix: '/commerce/expenses', area: 'financeiro' },
   { prefix: '/commerce/health', area: 'core' }, // saúde da Outbox (ECOM-21) é Core
   { prefix: '/commerce', area: 'estoque_produtos' }, // produtos, marcas, categorias, kits, estoque, reservas, reposição

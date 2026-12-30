@@ -7,7 +7,6 @@ import { auditChanges, auditRecordRoute, auditValue, groupAuditByDay } from "./a
 import { cockpitAttention } from "./cockpit-attention";
 import { shiftDay } from "./local-date-time";
 import { can } from "./rbac";
-import { bestDay, comparableSales } from "./sales-comparison";
 import { SETTINGS_GROUPS, filterSettings, timezoneSuggestions } from "./settings-directory";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -60,24 +59,6 @@ describe("Auditoria: evidência", () => {
   it("calcula períodos na virada do ano", () => {
     expect(shiftDay("2026-01-03", -6)).toBe("2025-12-28");
     expect(shiftDay("ontem", -1)).toBe("");
-  });
-});
-
-describe("Indicadores: comparação", () => {
-  const day = (n: number, registeredCents: number | null) => ({ date: `2026-12-${String(n).padStart(2, "0")}`, registeredCents, shippedCents: registeredCents, registeredOrders: 1, shippedOrders: 1 });
-  it("no mês em andamento compara os mesmos dias", () => {
-    const result = comparableSales([day(1, 300), day(2, 300), day(3, null)], [day(1, 100), day(2, 200), day(3, 5000)], "registeredCents");
-    expect(result).toEqual({ running: true, days: 2, shortened: false, now: 600, before: 300, changePct: 100 });
-  });
-  it("mês anterior mais curto limita os dois lados: 30 de março usa 28 dias", () => {
-    const march = Array.from({ length: 31 }, (_, index) => day(index + 1, index < 30 ? 100 : null));
-    const february = Array.from({ length: 28 }, (_, index) => day(index + 1, 100));
-    expect(comparableSales(march, february, "registeredCents")).toEqual({ running: true, days: 28, shortened: true, now: 2800, before: 2800, changePct: 0 });
-  });
-  it("sem base anterior não inventa percentual", () => {
-    expect(comparableSales([day(1, 300)], [day(1, 0)], "registeredCents").changePct).toBeNull();
-    expect(bestDay([day(1, 0), day(2, null)])).toBeNull();
-    expect(bestDay([day(1, 5), day(2, 9), day(3, 9)])?.date).toBe("2026-12-02");
   });
 });
 

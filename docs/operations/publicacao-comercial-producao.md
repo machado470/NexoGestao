@@ -41,7 +41,7 @@ A segunda linha é o único período sem proteção completa. Ela não é exclus
 
 **A pausa nos envios começa antes de publicar a API e só termina quando a Web nova está no ar e a página foi recarregada.** Não é preciso parar vendas, PDV, compras nem consultas.
 
-Publicar a Web primeiro não funciona: ela só abre a porta depois que a API responde pela rota `/commerce/shipping/queue`. Fora de ordem, a publicação falha sozinha e a Web anterior continua no ar.
+Publicar a Web primeiro não funciona: ela só abre a porta depois que a API responde pela rota `/commerce/sales-indicators`. Fora de ordem, a publicação falha sozinha e a Web anterior continua no ar.
 
 ## Antes do dia
 
