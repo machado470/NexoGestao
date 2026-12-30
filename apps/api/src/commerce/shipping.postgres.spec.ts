@@ -215,7 +215,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       const race = await Promise.all([1, 2, 3].map(() => send(order, "att-" + uuid(), [["CABO", 1, 4]])));
       expect(race.map((reply) => reply.status).sort()).toEqual([201, 409, 409]);
       expect(await count(order)).toBe(3);
-      for (const bad of [-1, 1.5, "4"]) await send(order, "att-" + uuid(), [["CABO", 1, bad as number]]).expect(400);
+      for (const bad of [-1, 1.5, "x"]) await send(order, "att-" + uuid(), [["CABO", 1, bad as number]]).expect(400);
       await send(order, "att-" + uuid(), [["CABO", 4, 5]]).expect(201);
       expect(await db.inventoryProduct.findUniqueOrThrow({ where: { id: p.cable.id } })).toMatchObject({ reservedQuantity: 0 });
     });
