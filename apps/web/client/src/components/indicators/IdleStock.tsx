@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { Link } from "wouter";
 import { AppEmptyState, AppSelect } from "@/components/app-system";
 import { Pager } from "@/components/commerce/Pager";
@@ -68,15 +68,15 @@ export function IdleStock({ active, selectedId, onOpen, onReset }: { active: boo
       <FigureFilter label="Situação do estoque parado" failed={report.isError} value={situation} onChange={key => choose(() => setSituation(situation === key ? "" : key))} className="grid-cols-1 @xl:grid-cols-3"
         figures={agingSituations.map(item => ({ ...item, value: figures[item.key].count?.toLocaleString("pt-BR"), detail: figures[item.key].detail }))} />
       <div role="search" aria-label="Buscar e filtrar o estoque parado" className="flex min-w-0 flex-wrap items-center gap-2 border-y border-[var(--border-subtle)] p-3">
-        <div className="relative min-w-0 flex-1 basis-52 @max-[42rem]:basis-full">
+        <div className="relative min-w-0 flex-1 basis-full @xl:grow-[4] @xl:basis-32">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--text-muted)]" />
-          <Input type="search" aria-label="Buscar por nome ou SKU" placeholder="Nome ou SKU" maxLength={120} autoComplete="off" className="min-h-11 pl-9" value={search} onChange={event => choose(() => setSearch(event.target.value))} />
+          <Input type="search" aria-label="Buscar por nome ou SKU" placeholder="Nome ou SKU" maxLength={120} autoComplete="off" className="min-h-11 pl-9 pr-2" value={search} onChange={event => choose(() => setSearch(event.target.value))} />
         </div>
-        <div className="min-w-0 flex-1 basis-36"><AppSelect ariaLabel="Tempo sem venda" value={filters.days} onValueChange={set("days")} options={["30", "60", "90", "180"].map(value => ({ value, label: `Há ${value} dias` }))} /></div>
-        <div className="min-w-0 flex-1 basis-36"><AppSelect ariaLabel="Categoria" value={filters.categoryId} onValueChange={set("categoryId")}
+        <div className="min-w-0 flex-1 basis-36 @xl:basis-28"><AppSelect ariaLabel="Tempo sem venda" value={filters.days} onValueChange={set("days")} options={["30", "60", "90", "180"].map(value => ({ value, label: `Há ${value} dias` }))} /></div>
+        <div className="min-w-0 flex-1 basis-36 @xl:basis-28"><AppSelect ariaLabel="Categoria" value={filters.categoryId} onValueChange={set("categoryId")}
           options={[{ value: ALL, label: "Categorias" }, ...(categories.data ?? []).map(item => ({ value: item.id, label: `${item.path ?? item.name}${item.active ? "" : " (inativa)"}` }))]} /></div>
-        <div className="min-w-0 flex-1 basis-32"><AppSelect ariaLabel="Ordem da lista" value={filters.sort} onValueChange={set("sort")} options={[{ value: "days", label: "Mais dias" }, { value: "value", label: "Maior valor" }]} /></div>
-        <Button type="button" variant="outline" className="min-h-11" disabled={file === "busy" || !data?.total} onClick={() => void download()}>{file === "busy" ? "Baixando…" : "Baixar planilha"}</Button>
+        <div className="min-w-0 flex-1 basis-36 @xl:basis-28"><AppSelect ariaLabel="Ordem da lista" value={filters.sort} onValueChange={set("sort")} options={[{ value: "days", label: "Mais dias" }, { value: "value", label: "Maior valor" }]} /></div>
+        <Button type="button" variant="outline" className="min-h-11 px-3 @max-xl:flex-1 @max-xl:basis-36" aria-label="Baixar planilha" disabled={file === "busy" || !data?.total} onClick={() => void download()}><Download aria-hidden="true" className="size-4" />{file === "busy" ? "Baixando…" : "Planilha"}</Button>
         {file === "failed" ? <p role="alert" className="basis-full text-[13px] text-[var(--danger)]">Não foi possível baixar a planilha. Tente de novo.</p> : null}
       </div>
       <p role="status" className="px-4 py-3 text-[13px] text-[var(--text-secondary)] empty:hidden">

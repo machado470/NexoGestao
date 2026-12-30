@@ -3695,6 +3695,8 @@ Conferido no código em 30/12/2026:
 - Um banco descartável recebeu as 163 vendas fictícias do modelo aprovado: os 36 totais (4 números, 3 meses, 3 recortes de origem) saíram iguais aos do modelo, que calcula por outro código.
 - Volume: 120 mil pedidos em duas empresas, 5 mil no mês. Resumo em 0,6 s e lista entre 0,05 e 0,4 s na máquina de desenvolvimento; a resposta do resumo tem 8 KB, qualquer que seja o número de vendas.
 - Tela real ligada a essas leituras: 111 verificações, em 11 larguras de 320 a 1920 px e nos dois temas, sem rolagem lateral nem texto cortado.
+- CI: as suítes comerciais no PostgreSQL descartável passaram com 221 testes e nenhum pulado, já com `commercial-insights` e `sales-indicators`.
+- Falta a conferência com login na homologação, depois do merge. Referência: Enviadas de dezembro deve incluir os R$ 60,00 do envio parcial do pedido `#4B23D85A`.
 
 ### 24.7. Compatibilidade temporária
 
