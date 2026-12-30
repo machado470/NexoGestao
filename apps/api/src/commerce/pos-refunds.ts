@@ -214,7 +214,7 @@ export class PosRefundsService {
     let parts: Part[] = [], drawer: string | null = null;
     await this.sales
       .returnOrder(orgId, actorUserId, orderId, { entryKey: input.entryKey, reason, lines: input.lines }, {
-        admit: async (tx, creditCents) => {
+        verify: async (tx, creditCents) => {
           const { payments, refunds } = await this.standing(tx, orgId, orderId);
           parts = allocateRefunds(payments, refunds, [{ salesReturnId: null, cents: creditCents }]);
           // A soma das formas cobre qualquer crédito; se não cobrir, há um registro incoerente e nada é gravado.

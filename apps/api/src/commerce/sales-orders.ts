@@ -157,7 +157,7 @@ export function returnCredits(
 
 /** Lote 7: partes do PDV que entram na transação da devolução. */
 export type PosReturnHooks = {
-  admit: (tx: Prisma.TransactionClient, creditCents: number) => Promise<void>;
+  verify: (tx: Prisma.TransactionClient, creditCents: number) => Promise<void>;
   settle: (tx: Prisma.TransactionClient, created: { id: string; creditCents: number }) => Promise<void>;
 };
 
@@ -1059,7 +1059,7 @@ export class SalesOrdersService {
    * - O crédito sugerido é registrado; o reembolso segue o fluxo financeiro existente (sem
    *   movimentação financeira automática).
    *
-   * `pos` (Comercial · Lote 7): venda do PDV só volta com o registro do reembolso, na MESMA transação. `admit` roda com
+   * `pos` (Comercial · Lote 7): venda do PDV só volta com o registro do reembolso, na MESMA transação. `verify` roda com
    * a venda travada e antes de tocar no estoque (o caixa é travado antes dos produtos, como na venda); `settle` grava os
    * reembolsos. Se qualquer parte falhar, nada fica gravado.
    */
@@ -1116,7 +1116,7 @@ export class SalesOrdersService {
         const previous = await tx.salesReturn.aggregate({ where: { orgId, salesOrderId: id }, _sum: { creditCents: true } });
         const credits = returnCredits(order, every, previous._sum.creditCents ?? 0, input.lines);
         const creditCents = credits.reduce((sum, cents) => sum + cents, 0);
-        await pos?.admit(tx, creditCents);
+        await pos?.verify(tx, creditCents);
         // ECOM-03: a returned kit gives back the components of the revision actually sold and shipped.
         const partsOf = await lineParts(tx, orgId, orderLines.map((l) => ({ productId: l.productId, kind: l.product.kind, kitRevisionId: l.kitRevisionId })));
         const byLine = new Map(orderLines.map((l) => [l.id, l]));
