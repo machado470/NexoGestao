@@ -1102,10 +1102,18 @@ describe("Comercial · Lote 5 — Separação e envio", () => {
     // Sem dizer qual foi o envio, a resposta não vale como confirmação: a tela pergunta pela chave.
     fetch.mockResolvedValue(sale);
     await expect(admin().shipSalesOrder(input)).rejects.toThrow();
-    // Aba anterior: não informa o que viu, e o envio continua aceito.
-    fetch.mockResolvedValue({ ...sale, shipmentId: id });
-    await admin().shipSalesOrder({ ...input, lines: [{ orderLineId: id, quantity: 2 }] });
-    expect(JSON.parse(fetch.mock.calls.at(-1)![2]!.body as string).lines).toEqual([{ orderLineId: id, quantity: 2 }]);
+  });
+
+  it("aba anterior ao Lote 5 não envia: não chega nada à API e a tela pede para recarregar", async () => {
+    const refused = { code: "CONFLICT", message: expect.stringMatching(/versão anterior\. Nada foi enviado agora\. Recarregue/) };
+    const seen = { orderLineId: id, quantity: 2, shippedQuantity: 0 };
+    await expect(admin().shipSalesOrder({ id, entryKey: "tentativa-1", lines: [{ orderLineId: id, quantity: 2 }] })).rejects.toMatchObject(refused);
+    // Basta um item sem a informação.
+    await expect(admin().shipSalesOrder({ id, entryKey: "tentativa-1", lines: [seen, { orderLineId: other, quantity: 1 }] })).rejects.toMatchObject(refused);
+    await expect(admin().fulfillSalesOrder({ id })).rejects.toMatchObject(refused);
+    // Sem permissão, continua sem permissão.
+    await expect(commerceRouter.createCaller(context("STAFF")).fulfillSalesOrder({ id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("a bancada pergunta pela tentativa sem resposta", async () => {
@@ -1127,7 +1135,7 @@ describe("Comercial · Lote 5 — Separação e envio", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("aba anterior com a Web nova: fila, pedido e envio direto continuam no contrato antigo", async () => {
+  it("aba anterior com a Web nova: fila e pedido continuam legíveis no contrato antigo", async () => {
     const old = { id, createdAt: "2026-12-02T12:00:00Z", customer: null, partiallyShipped: false, lines: [{ id, sku: "CABO", name: "Cabo", quantity: 2, shippedQuantity: 0, pending: 2, barcode: null, kind: "SIMPLE" }] };
     fetch.mockResolvedValue(queuePage([old]));
     const answer = await admin().pickingQueue({ page: 1, q: "" });
@@ -1138,7 +1146,6 @@ describe("Comercial · Lote 5 — Separação e envio", () => {
     expect(fetch.mock.calls.at(-1)?.[1]).toBe("/commerce/sales-orders/picking-queue");
     fetch.mockResolvedValue({ id, status: "OPEN", order: old });
     expect((await admin().pickingOrder({ id })).order?.id).toBe(id);
-    expect(commerceRouter._def.procedures).toHaveProperty("fulfillSalesOrder");
   });
 
   it("Web nova com API anterior: falha de leitura, nunca uma fila no formato antigo", async () => {
