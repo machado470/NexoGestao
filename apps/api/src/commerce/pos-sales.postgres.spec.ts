@@ -28,7 +28,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
   let app: any, db: PrismaClient;
   const org = uuid(), foreign = uuid(), ana = uuid(), bia = uuid(), manager = uuid();
   const s: Record<string, any> = {};
-  const call = (method: "get" | "post", path: string, body?: object, who = manager, role = "MANAGER", tenant = org) => {
+  const call = (method: "get" | "post", path: string, body?: object, who: string = manager, role = "MANAGER", tenant = org) => {
     const r = request(app.getHttpServer())[method]("/commerce/pos/" + path).set("x-test-actor", who).set("x-test-org", tenant).set("x-test-role", role);
     return body ? r.send(body) : r;
   };
