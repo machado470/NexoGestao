@@ -3626,9 +3626,9 @@ Tornar então obrigatório o `shippedQuantity` de cada item do envio, que é opc
 - **Aviso do Financeiro "vendas enviadas sem cobrança":** olha só os 30 pedidos mais recentes.
 - **Outras suítes PostgreSQL do Comercial fora da CI:** `commercial-insights`, `abc-customer`, `abc-tree`, `category-snapshot`, `margin-integrity`, `product-content`, `service-catalog`, `service-quotes` e `technical-sheet`.
 
-## 24. Evolução do Comercial, Lote 6: Indicadores comerciais (30/12/2026; implementado em PR em rascunho, aguardando autorização de merge)
+## 24. Evolução do Comercial, Lote 6: Indicadores comerciais (30/12/2026; integrado, publicado na homologação e encerrado)
 
-Escopo, regras (24.3) e modelo foram aprovados pelo proprietário em 30/12/2026, que autorizou a implementação em uma única PR. O merge depende de nova autorização.
+Escopo, regras (24.3) e modelo foram aprovados pelo proprietário em 30/12/2026, que autorizou a implementação em uma única PR. A PR #1451 foi integrada em 30/12/2026 (`87709a9`) com autorização dele, e o lote foi encerrado após a validação com login (24.9).
 
 O Plano Mestre não definia o conteúdo do Lote 6. Foi escolhida a próxima aba do Comercial ainda não revista. Notas fiscais e PDV ficam para lotes próprios.
 
@@ -3696,7 +3696,7 @@ Conferido no código em 30/12/2026:
 - Volume: 120 mil pedidos em duas empresas, 5 mil no mês. Resumo em 0,6 s e lista entre 0,05 e 0,4 s na máquina de desenvolvimento; a resposta do resumo tem 8 KB, qualquer que seja o número de vendas.
 - Tela real ligada a essas leituras: 111 verificações, em 11 larguras de 320 a 1920 px e nos dois temas, sem rolagem lateral nem texto cortado.
 - CI: as suítes comerciais no PostgreSQL descartável passaram com 221 testes e nenhum pulado, já com `commercial-insights` e `sales-indicators`.
-- Falta a conferência com login na homologação, depois do merge. Referência: Enviadas de dezembro deve incluir os R$ 60,00 do envio parcial do pedido `#4B23D85A`.
+- A conferência com login na homologação está em 24.9.
 
 ### 24.7. Compatibilidade temporária
 
@@ -3709,3 +3709,88 @@ Conferido no código em 30/12/2026:
 
 - `PosPayment` não tem índice por data. No volume medido não faz falta; avaliar com uma migração se uma empresa passar de centenas de milhares de vendas no balcão.
 - Categoria no Estoque parado filtra só a categoria exata, como antes, sem incluir as subcategorias.
+
+### 24.9. Validação com login e encerramento (30/12/2026)
+
+CI da `main` verde e API e Web publicadas na homologação no mesmo commit, `87709a9`. Produção continua em `c721fe0`.
+
+| Verificação | Resultado |
+|---|---|
+| Envio parcial do `#4B23D85A` | Enviadas passou de R$ 66,00 para R$ 126,00. São dois envios de R$ 30,00, 3 de 10 unidades cada, e cada um abre o próprio envio. |
+| Totais depois de duas vendas de teste no PDV (R$ 25,00 em dinheiro e R$ 36,00 em Pix) | Registradas R$ 227,00, Enviadas R$ 187,00. A soma de cada lista é o número. |
+| Devoluções | R$ 10,00 e R$ 18,00. Devolvidas R$ 28,00, e o estoque voltou às quantidades certas. |
+| Estorno em dinheiro, já confirmado | Desconta na hora: Recebidas R$ 51,00. |
+| Estorno em Pix, a confirmar | Aparece como "Ainda não conta" e não desconta. Depois de confirmado, Recebidas vai a R$ 33,00. |
+| Filtro Só PDV e mês sem vendas | R$ 61,00, R$ 61,00, R$ 51,00 e R$ 28,00 antes da confirmação do Pix. Novembro zerado, com aviso. |
+| Dashboard | Os mesmos valores antes e depois da publicação, conferidos antes de criar os dados de teste. |
+| Aba aberta antes da publicação | Atualizou os indicadores e o estoque parado contra a API nova. |
+
+Dados criados na homologação, todos identificados com `TESTE-L6`: um caixa, já fechado sem diferença, as vendas `#B4DAA8A4` e `#9E2EA582`, duas devoluções e dois reembolsos. Nenhum dinheiro real foi movimentado.
+
+**Conferido só pelos testes automáticos, sem repetição com login:**
+
+- Recebimento e estorno por cobrança de pedido. Criar cobrança ou registrar pagamento tenta enviar WhatsApp ao cliente, e esse envio não foi autorizado.
+- Lista e planilha do Estoque parado com produtos. Na homologação todo produto com saldo teve venda recente, e a tela mostrou o aviso de lista vazia.
+
+**Detalhe visual pendente:** na venda do PDV, a história mostra "Recebido" antes de "Registrado", porque os dois fatos têm o mesmo minuto. Os valores não mudam. Corrigir junto com o Lote 7.
+
+## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; auditoria e modelo, aguardando aprovação)
+
+Nada foi implementado. O PDV foi escolhido porque movimenta dinheiro todo dia. Notas fiscais dependem do contador e do provedor, e a emissão segue indisponível.
+
+### 25.1. Diagnóstico
+
+Conferido no código e, quando indicado, na homologação com login.
+
+**Risco de erro com dinheiro**
+
+1. **Resposta perdida.** Se a internet cai no meio do registro, a tela pode dizer que nada foi registrado, mesmo com a venda gravada.
+2. **Venda repetida ou travada.** Recarregar a página perde o carrinho e a chave da tentativa, e o operador pode registrar de novo. Esvaziar o carrinho mantém a chave antiga, e a próxima venda pode ser recusada até recarregar.
+3. **Estoque desatualizado na tela.** Depois de vender, a vitrine continua com o saldo anterior (homologação: 84 na tela, 78 no sistema). A API confere o saldo, então não há venda sem estoque, mas o operador vê um número errado.
+4. **Fechamento que não é cego.** A tela pede para contar antes de ver o esperado, mas o supervisor vê o esperado logo acima.
+5. **Caixa esquecido.** A API permite que o supervisor feche o caixa de outra pessoa, mas a tela não tem esse botão.
+
+**Trabalho a mais**
+
+6. A quantidade só muda de um em um.
+7. Devolver exige cinco passos até a venda, dois formulários e até três listas que, na maioria das vezes, têm uma única opção.
+8. O operador não tem lista das próprias vendas e só imprime o comprovante logo após vender.
+9. No computador, a barra "Finalizar venda" cobre as formas de pagamento.
+10. A vitrine mostra os 20 primeiros por ordem alfabética.
+11. A mesma sessão aparece três vezes na Supervisão, e Pedidos não informa que a venda teve devolução.
+
+**Técnico**
+
+12. O supervisor dispara cinco leituras ao abrir. A lista de sessões para em 50 e a de reembolsos em 100, sem aviso.
+13. A interface antiga (`VITE_PREMIUM_SKIN=false`) ainda duplica a página.
+14. `pos-reports` só é testado em `financial-reports.postgres.spec.ts`, que não roda na CI.
+
+**Preservar:** proteção contra repetição na API, caixa que nunca fica negativo, sessão fechada imutável, estornos por novo lançamento, razão única de recebimentos e comprovante não fiscal.
+
+### 25.2. Modelo proposto
+
+- **Vender:** produtos e venda lado a lado, quantidade digitável, saldo atualizado após cada venda e formas de pagamento sempre visíveis. No celular, produtos e fechamento viram dois passos.
+- **Internet caiu:** o carrinho trava e o único caminho é "Conferir esta venda", que usa a mesma chave e nunca registra duas vezes. A tentativa sobrevive a recarregar a página.
+- **Vendas:** lista com busca por comprovante, cliente ou produto. O operador vê as do próprio caixa.
+- **Devolver:** um formulário só. O sistema calcula o valor com o desconto e divide pela forma em que a venda foi paga. Pix e cartão continuam a confirmar.
+- **Meu caixa:** entradas, retiradas e fechamento cego para todos os perfis. O esperado e a diferença aparecem depois.
+- **Caixas da equipe:** caixas abertos primeiro, diferenças, planilha e fechamento de caixa esquecido, com motivo.
+
+### 25.3. Regras a aprovar
+
+| Regra | Proposta |
+|---|---|
+| Quem devolve e dá desconto | Só gerente e administrador, como hoje. |
+| Fechamento cego | Vale também para o supervisor. O esperado de um caixa aberto deixa de aparecer. |
+| Caixa de outra pessoa | O supervisor fecha com motivo obrigatório, registrado na Auditoria. |
+| Devolver e reembolsar | Uma operação única na API: ou grava tudo, ou nada. Hoje são duas chamadas. |
+| Mais vendidos na vitrine | Unidades vendidas nos últimos 30 dias, com saldo primeiro. |
+
+### 25.4. Fora do lote
+
+- Nota fiscal, integração com maquininha e Pix automático.
+- Vender sem internet. A proposta só evita a repetição quando a resposta se perde.
+
+### 25.5. Verificação prevista
+
+Suítes do PDV no PostgreSQL descartável, incluindo os relatórios de caixa; concorrência e resposta perdida; volume; larguras de 320 a 1920 px nos dois temas; e aba antiga contra a API nova. Sem migração prevista; confirmar no início da implementação.
