@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
 import { PosController, PosService } from "./pos";
 import { SalesOrdersService } from "./sales-orders";
+import { ProductCatalogService } from "./product-catalog";
 import { PurchasesService } from "./purchases";
 import { CommerceService } from "./commerce.service";
 import { FinanceService } from "../finance/finance.service";
@@ -93,7 +94,10 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await call("post", "session", { entryKey: "open-" + uuid(), expectedCurrency: "BRL", openingCashCents: 0 }).expect(409); // already open
     await call("post", "session", { entryKey: "open-" + uuid(), expectedCurrency: "USD", openingCashCents: 0 }, staff2).expect(409);
     s.manager = (await call("post", "session", { entryKey: "open-" + uuid(), expectedCurrency: "BRL", openingCashCents: 0 }, manager, "MANAGER").expect(201)).body.session.id;
-    expect((await call("get", "session", undefined, manager, "MANAGER").expect(200)).body.session.cash).toMatchObject({ openingCents: 0, expectedCents: 0 });
+    // Lote 7: blind for supervisors too. The float and what was put in or taken out stay visible.
+    const own = (await call("get", "session", undefined, manager, "MANAGER").expect(200)).body.session;
+    expect(own).toMatchObject({ cash: null, byMethod: null, drawer: { openingCents: 0, suppliesCents: 0, withdrawalsCents: 0 } });
+    expect(JSON.stringify((await call("get", `sessions/${s.staff}`, undefined, manager, "MANAGER").expect(200)).body)).not.toMatch(/expected|cashSales/);
     await expect(db.$executeRaw`UPDATE "CashRegisterSession" SET "openingCashCents" = 1 WHERE id = ${s.staff}`).rejects.toThrow(/abertura/);
   });
 
@@ -108,7 +112,9 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const kitLine = await db.salesOrderLine.findFirstOrThrow({ where: { salesOrderId: r.order.id, productId: p.kit.id } });
     expect(kitLine.kitRevisionId).not.toBeNull();
     expect(kitLine.unitCostKnown).toBe(true);
-    expect((await call("post", "sales", body).expect(201)).body.order.id).toBe(r.order.id); // replay
+    expect(r.replayed).toBe(false);
+    expect((await call("post", "sales", body).expect(201)).body).toMatchObject({ replayed: true, order: { id: r.order.id } }); // replay
+    s.first = { key, body, id: r.order.id };
     await call("post", "sales", { ...body, payments: [{ method: "PIX", amountCents: 4000 }] }).expect(409);
     const orders = await db.salesOrder.count({ where: { orgId: org } });
     const stockNow = await stockOf(p.cabo);
@@ -157,7 +163,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const report = (await call("post", `sessions/${s.staff}/close`, { countedCashCents: 2450, notes: "Faltou troco" }).expect(201)).body;
     expect(report.cash).toMatchObject({ openingCents: 5000, suppliesCents: 1000, withdrawalsCents: 6500, cashSalesCents: 3000, changeGivenCents: 2000, expectedCents: 2500, countedCents: 2450, differenceCents: -50 });
     expect(report.byMethod).toEqual([{ method: "CASH", count: 1, amountCents: 3000 }, { method: "PIX", count: 1, amountCents: 1000 }]);
-    expect(report.sales).toHaveLength(1);
+    expect(report.salesCount).toBe(1);
     await call("post", `sessions/${s.staff}/close`, { countedCashCents: 2450, notes: "Faltou troco" }).expect(201); // replay
     await call("post", `sessions/${s.staff}/close`, { countedCashCents: 2500 }).expect(409);
     await sale({ lines: [{ productId: p.fita.id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 350 }] }).expect(409);
@@ -184,16 +190,70 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(await db.salesOrder.count({ where: { cashSessionId: id } })).toBe(sold);
   });
 
+  it("tells what became of an attempt whose answer was lost, and never sells twice with the same key (Lote 7)", async () => {
+    const found = (await call("get", `attempts/${s.first.key}`).expect(200)).body.sale;
+    expect(found).toMatchObject({ orderId: s.first.id, totalCents: 4000, changeCents: 2000, receiptNumber: `PDV-${s.first.id.slice(0, 8).toUpperCase()}` });
+    expect((await call("get", `attempts/sale-${uuid()}`).expect(200)).body.sale).toBeNull();
+    // Only the operator who tried, in the same company.
+    expect((await call("get", `attempts/${s.first.key}`, undefined, manager, "MANAGER").expect(200)).body.sale).toBeNull();
+    expect((await call("get", `attempts/${s.first.key}`, undefined, staff, "STAFF", foreign).expect(200)).body.sale).toBeNull();
+    const price = async (saleCents: number) =>
+      new ProductCatalogService(db as any).update(org, admin, p.cabo.id, { saleCents, expectedVersion: (await db.inventoryProduct.findUniqueOrThrow({ where: { id: p.cabo.id } })).version } as any);
+    // The price changed and the register closed since: the same attempt is still the same sale.
+    await price(1100);
+    expect((await call("post", "sales", s.first.body).expect(201)).body).toMatchObject({ replayed: true, order: { id: s.first.id, totalCents: 4000 } });
+    await price(1000);
+    // Five copies at once: one sale, one stock movement, one payment.
+    const before = await stockOf(p.cabo), orders = await db.salesOrder.count({ where: { orgId: org } });
+    const again = { entryKey: "sale-" + uuid(), expectedCurrency: "BRL", lines: [{ productId: p.cabo.id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 1000 }] };
+    const copies = await Promise.all([1, 2, 3, 4, 5].map(() => call("post", "sales", again)));
+    expect(copies.map((c) => c.status)).toEqual([201, 201, 201, 201, 201]);
+    expect(new Set(copies.map((c) => c.body.order.id)).size).toBe(1);
+    expect(copies.filter((c) => !c.body.replayed)).toHaveLength(1);
+    expect(await db.salesOrder.count({ where: { orgId: org } })).toBe(orders + 1);
+    expect(await db.posPayment.count({ where: { salesOrderId: copies[0].body.order.id } })).toBe(1);
+    expect((await stockOf(p.cabo)).onHand).toBe(before.onHand - 1);
+    // Another cart with a used key is refused, never mixed.
+    expect((await call("post", "sales", { ...again, lines: [{ productId: p.fita.id, quantity: 1 }], payments: [{ method: "PIX", amountCents: 350 }] }).expect(409)).body.message).toBeTruthy();
+    await call("post", "sales", again, manager, "MANAGER").expect(409);
+  });
+
+  it("lets a supervisor close a forgotten register, only with a reason, and records who and why (Lote 7)", async () => {
+    const id = (await call("post", "session", { entryKey: "open-" + uuid(), expectedCurrency: "BRL", openingCashCents: 700 }, staff2).expect(201)).body.session.id;
+    await call("post", `sessions/${id}/close`, { countedCashCents: 700 }, manager, "MANAGER").expect(400);
+    await call("post", `sessions/${id}/close`, { countedCashCents: 700, notes: " x " }, manager, "MANAGER").expect(400);
+    expect((await db.cashRegisterSession.findUniqueOrThrow({ where: { id } })).status).toBe("OPEN");
+    const body = { countedCashCents: 650, notes: "Saiu sem fechar" };
+    const both = await Promise.all([1, 2].map(() => call("post", `sessions/${id}/close`, body, manager, "MANAGER")));
+    expect(both.map((r) => r.status)).toEqual([201, 201]);
+    expect(both[0].body).toMatchObject({ status: "CLOSED", closedByName: "Outra pessoa", cash: { expectedCents: 700, countedCents: 650, differenceCents: -50 } });
+    const events = await db.auditEvent.findMany({ where: { orgId: org, entityId: id, action: "CASH_SESSION_CLOSED" } });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ actorUserId: manager, metadata: { forAnother: true, reason: "Saiu sem fechar", operatorUserId: staff2, differenceCents: -50 } });
+    await call("post", `sessions/${id}/close`, body, manager, "MANAGER", foreign).expect(404);
+  });
+
+  it("shows the best sellers of the last 30 days first, and what is out of stock last (Lote 7)", async () => {
+    const extra = await commerce.createProduct(org, { sku: "ABRACADEIRA", name: "Abraçadeira", expectedCurrency: "BRL", minQuantity: 0, costCents: 1, saleCents: 100 } as any, admin);
+    await receive(extra, 5, 1);
+    await commerce.createProduct(org, { sku: "AAA-SEM", name: "AAA sem saldo", expectedCurrency: "BRL", minQuantity: 0, costCents: 1, saleCents: 100 } as any, admin);
+    const sold = await db.salesOrderLine.groupBy({ by: ["productId"], where: { orgId: org }, _sum: { quantity: true } });
+    const units = (sku: any) => sold.find((x) => x.productId === sku.id)?._sum.quantity ?? 0;
+    const skus = (await call("get", "products").expect(200)).body.map((x: any) => x.sku);
+    const ranked = [p.cabo, p.fita, p.kit].sort((a, b) => units(b) - units(a));
+    expect(units(ranked[0])).toBeGreaterThan(units(ranked[2]));
+    expect(skus.indexOf(ranked[0].sku)).toBeLessThan(skus.indexOf(ranked[2].sku));
+    expect(skus.indexOf("ABRACADEIRA")).toBe(3); // never sold: after the sold ones
+    expect(skus.at(-1)).toBe("AAA-SEM");
+    expect((await call("get", "products", undefined, admin, "ADMIN", foreign).expect(200)).body).toEqual([]);
+  });
+
   it("enforces roles, ownership and tenant isolation", async () => {
     await call("get", "session", undefined, uuid(), "VIEWER").expect(403);
-    await call("get", "sessions", undefined, staff, "STAFF").expect(403);
-    const list = (await call("get", "sessions", undefined, manager, "MANAGER").expect(200)).body.items;
-    expect(list.length).toBeGreaterThanOrEqual(4);
     await call("get", `sessions/${s.manager}`, undefined, staff).expect(404); // another operator's session
     expect((await call("get", `sessions/${s.staff}`, undefined, admin, "ADMIN").expect(200)).body.cash.differenceCents).toBe(-50);
     await call("post", `sessions/${s.manager}/close`, { countedCashCents: 0 }, staff).expect(404);
     await call("get", `sessions/${s.staff}`, undefined, admin, "ADMIN", foreign).expect(404);
-    expect((await call("get", "sessions", undefined, admin, "ADMIN", foreign).expect(200)).body.items).toEqual([]);
     expect((await call("get", "products?q=7890000000017").expect(200)).body.map((x: any) => x.sku)).toEqual(["CABO"]);
     const kit = (await call("get", "products?q=KIT").expect(200)).body.find((x: any) => x.sku === "KIT");
     const fita = await stockOf(p.fita);
@@ -202,7 +262,10 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     // POS orders remain regular sales orders for returns and reports.
     const order = await db.salesOrder.findFirstOrThrow({ where: { orgId: org, cashSessionId: s.staff }, include: { lines: true } });
     const line = order.lines.find((l) => l.productId === p.cabo.id)!;
-    await sales.returnOrder(org, admin, order.id, { entryKey: "ret-" + uuid(), reason: "Devolução fictícia", lines: [{ orderLineId: line.id, quantity: 1, condition: "SELLABLE" }] } as any);
+    // Lote 7: a counter sale only comes back at the POS, together with its refund.
+    const back = { entryKey: "ret-" + uuid(), reason: "Devolução fictícia", lines: [{ orderLineId: line.id, quantity: 1, condition: "SELLABLE" }] };
+    await expect(sales.returnOrder(org, admin, order.id, back as any)).rejects.toThrow(/devolvida no PDV/);
+    expect(await db.salesReturn.count({ where: { orgId: org } })).toBe(0);
     const abc = await sales.abc(org, { month: new Date().toISOString().slice(0, 7) } as any);
     expect(abc.rows.some((r) => r.sku === "CABO")).toBe(true);
   });

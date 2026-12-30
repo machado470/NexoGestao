@@ -21,7 +21,7 @@ export function SegmentedTabs<T extends string>({
   ids,
   className,
 }: {
-  tabs: readonly { key: T; label: string; badge?: ReactNode }[];
+  tabs: readonly { key: T; label: ReactNode; badge?: ReactNode }[];
   value: T;
   onChange: (key: T) => void;
   label: string;

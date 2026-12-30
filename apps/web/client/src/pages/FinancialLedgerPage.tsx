@@ -21,7 +21,7 @@ import { FinanceComparison } from "./FinanceComparison";
 import { Landmark } from "lucide-react";
 import { FormModal } from "@/components/app-modal-system";
 import { feesDisplay, type LedgerEntries, type LedgerMonitor } from "@shared/ledger";
-import { moneyInput } from "./posCart";
+import { moneyInput } from "@/components/pos/pos-rules";
 import { LedgerAlertsSection, LedgerExportsSection, LedgerRetroactiveSection } from "./LedgerReportsSection";
 import { ReportScheduleSection } from "./ReportScheduleSection";
 

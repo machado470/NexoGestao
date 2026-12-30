@@ -90,7 +90,7 @@ export function calculation(order: Pick<SalesIndicatorOrder, "subtotalCents" | "
 /** O registro de origem e a tela que o abre. */
 export function originLink(order: Pick<SalesIndicatorOrder, "id" | "pos">, entry: Pick<Entry, "kind" | "id" | "chargeId">) {
   const orderHref = `/sales-orders?order=${order.id}`;
-  if (order.pos) return { label: "Abrir venda no PDV", href: orderHref, isOrder: true };
+  if (order.pos) return { label: "Abrir venda no PDV", href: `/pos?view=sales&sale=${order.id}`, isOrder: false };
   if (entry.kind === "SHIPMENT") return { label: "Abrir envio", href: `/picking?shipment=${entry.id}`, isOrder: false };
   if ((entry.kind === "PAYMENT" || entry.kind === "REFUND") && entry.chargeId) return { label: "Abrir cobrança", href: `/finances?chargeId=${encodeURIComponent(entry.chargeId)}`, isOrder: false };
   if (entry.kind === "RETURN") return { label: "Abrir devolução no pedido", href: orderHref, isOrder: true };
@@ -114,7 +114,11 @@ export function orderHistory(order: Pick<SalesIndicatorOrder, "history" | "pendi
   const waiting = order.pendingRefunds.map(refund => ({
     key: `pending:${refund.id}`, label: "Estorno a confirmar", note: methodLabel[refund.method], at: refund.at, cents: -refund.cents, color: "var(--warning)", counts: "Ainda não conta", here: false,
   }));
-  return [...facts, ...waiting].sort((a, b) => a.at.localeCompare(b.at));
+  // Os fatos já chegam na ordem em que aconteceram; o que está a confirmar entra depois do último fato até a sua data.
+  return waiting.reduce((list, item) => {
+    const next = list.reduce((after, fact, index) => (fact.at <= item.at ? index + 1 : after), 0);
+    return [...list.slice(0, next), item, ...list.slice(next)];
+  }, facts);
 }
 
 export function orderAlerts(order: Pick<SalesIndicatorOrder, "history" | "pendingRefunds" | "pendingUnits" | "status">) {

@@ -130,6 +130,38 @@ export function returnCreditCents(unitPriceCents: number, quantity: number, subt
 }
 
 /**
+ * §29: o crédito é acumulado por item (unidades devolvidas até aqui, arredondado uma vez): devolver em partes nunca perde
+ * centavos. Quando o pedido inteiro voltou, a última parte recebe o resto, e a soma é o que foi cobrado (itens − desconto).
+ * Uma só conta para registrar a devolução e para mostrar o valor antes de confirmar.
+ */
+export function returnCredits(
+  order: { subtotalCents: number; discountCents: number },
+  orderLines: Array<{ id: string; quantity: number; returnedQuantity: number; unitPriceCents: number }>,
+  previousCreditCents: number,
+  lines: Array<{ orderLineId: string; quantity: number }>,
+) {
+  const byId = new Map(orderLines.map((l) => [l.id, l]));
+  const returned = new Map(orderLines.map((l) => [l.id, l.returnedQuantity]));
+  const credits = lines.map((l) => {
+    const line = byId.get(l.orderLineId)!, before = returned.get(line.id)!;
+    returned.set(line.id, before + l.quantity);
+    const upTo = (units: number) => returnCreditCents(line.unitPriceCents, units, order.subtotalCents, order.discountCents);
+    return upTo(before + l.quantity) - upTo(before);
+  });
+  if (credits.length && orderLines.every((l) => returned.get(l.id)! >= l.quantity)) {
+    const remainder = order.subtotalCents - order.discountCents - previousCreditCents - credits.reduce((sum, cents) => sum + cents, 0);
+    if (remainder > 0) credits[credits.length - 1] += remainder;
+  }
+  return credits;
+}
+
+/** Lote 7: partes do PDV que entram na transação da devolução. */
+export type PosReturnHooks = {
+  verify: (tx: Prisma.TransactionClient, creditCents: number) => Promise<void>;
+  settle: (tx: Prisma.TransactionClient, created: { id: string; creditCents: number }) => Promise<void>;
+};
+
+/**
  * ECOM-19 — physical items to collect for the pending units of an order, ordered by pick location
  * ("natural" order, so A-2 comes before A-10); kits are expanded into their components and items
  * without a location come last.
@@ -1026,8 +1058,12 @@ export class SalesOrdersService {
    *   que nunca é reservado nem vendido. Kit devolve seus componentes.
    * - O crédito sugerido é registrado; o reembolso segue o fluxo financeiro existente (sem
    *   movimentação financeira automática).
+   *
+   * `pos` (Comercial · Lote 7): venda do PDV só volta com o registro do reembolso, na MESMA transação. `verify` roda com
+   * a venda travada e antes de tocar no estoque (o caixa é travado antes dos produtos, como na venda); `settle` grava os
+   * reembolsos. Se qualquer parte falhar, nada fica gravado.
    */
-  async returnOrder(orgId: string, actorUserId: string, id: string, input: SalesReturnDto) {
+  async returnOrder(orgId: string, actorUserId: string, id: string, input: SalesReturnDto, pos?: PosReturnHooks) {
     const reason = input.reason.trim();
     if (reason.length < 3) throw new BadRequestException("Informe o motivo da devolução.");
     const pairs = input.lines.map((l) => `${l.orderLineId}:${l.condition}`);
@@ -1062,15 +1098,25 @@ export class SalesOrdersService {
         }
         const order = await tx.salesOrder.findUniqueOrThrow({
           where: { id_orgId: { id, orgId } },
-          select: { subtotalCents: true, discountCents: true, currency: true },
+          select: { subtotalCents: true, discountCents: true, currency: true, channel: true },
         });
+        if ((order.channel === "POS") !== Boolean(pos)) {
+          throw new ConflictException(pos ? "Venda do PDV não encontrada." : "Venda do PDV é devolvida no PDV, junto com o reembolso.");
+        }
         const lineIds = [...new Set(input.lines.map((l) => l.orderLineId))];
-        const orderLines = await tx.salesOrderLine.findMany({
-          where: { orgId, salesOrderId: id, id: { in: lineIds } },
+        const every = await tx.salesOrderLine.findMany({
+          where: { orgId, salesOrderId: id },
           include: { product: { select: { kind: true } } },
           orderBy: { id: "asc" },
         });
+        const orderLines = every.filter((l) => lineIds.includes(l.id));
         if (orderLines.length !== lineIds.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+        const excess = orderLines.find((line) => line.returnedQuantity + input.lines.filter((l) => l.orderLineId === line.id).reduce((sum, l) => sum + l.quantity, 0) > line.shippedQuantity);
+        if (excess) throw new ConflictException(`A devolução de ${excess.sku} excede as unidades enviadas. Nada foi registrado.`);
+        const previous = await tx.salesReturn.aggregate({ where: { orgId, salesOrderId: id }, _sum: { creditCents: true } });
+        const credits = returnCredits(order, every, previous._sum.creditCents ?? 0, input.lines);
+        const creditCents = credits.reduce((sum, cents) => sum + cents, 0);
+        await pos?.verify(tx, creditCents);
         // ECOM-03: a returned kit gives back the components of the revision actually sold and shipped.
         const partsOf = await lineParts(tx, orgId, orderLines.map((l) => ({ productId: l.productId, kind: l.product.kind, kitRevisionId: l.kitRevisionId })));
         const byLine = new Map(orderLines.map((l) => [l.id, l]));
@@ -1085,34 +1131,10 @@ export class SalesOrdersService {
             throw new ConflictException(`A devolução de ${line.sku} excede as unidades enviadas. Nada foi registrado.`);
           }
         }
-        // §29: credit is cumulative per line (the units returned so far, rounded once), so returning in parts never
-        // loses cents; when the whole order has come back, the last return receives the order-level remainder and the
-        // credits of all returns add up exactly to what was charged for the goods (subtotal − discount).
-        const returnedSoFar = new Map(orderLines.map((l) => [l.id, l.returnedQuantity]));
-        const lines = input.lines.map((l) => {
+        const lines = input.lines.map((l, index) => {
           const line = byLine.get(l.orderLineId)!;
-          const before = returnedSoFar.get(line.id)!;
-          returnedSoFar.set(line.id, before + l.quantity);
-          return {
-            orgId,
-            orderLineId: line.id,
-            productId: line.productId,
-            quantity: l.quantity,
-            condition: l.condition,
-            creditCents:
-              returnCreditCents(line.unitPriceCents, before + l.quantity, order.subtotalCents, order.discountCents) -
-              returnCreditCents(line.unitPriceCents, before, order.subtotalCents, order.discountCents),
-          };
+          return { orgId, orderLineId: line.id, productId: line.productId, quantity: l.quantity, condition: l.condition, creditCents: credits[index] };
         });
-        const pendingUnits = await tx.salesOrderLine.count({
-          where: { orgId, salesOrderId: id, returnedQuantity: { lt: tx.salesOrderLine.fields.quantity } },
-        });
-        if (pendingUnits === 0 && lines.length) {
-          const previous = await tx.salesReturn.aggregate({ where: { orgId, salesOrderId: id }, _sum: { creditCents: true } });
-          const remainder = order.subtotalCents - order.discountCents - (previous._sum.creditCents ?? 0) - lines.reduce((n, l) => n + l.creditCents, 0);
-          if (remainder > 0) lines[lines.length - 1].creditCents += remainder;
-        }
-        const creditCents = lines.reduce((sum, l) => sum + l.creditCents, 0);
         const created = await tx.salesReturn.create({
           data: { orgId, salesOrderId: id, entryKey: input.entryKey, reason, creditCents, currency: order.currency, actorUserId },
         });
@@ -1154,6 +1176,7 @@ export class SalesOrdersService {
             },
           });
         }
+        await pos?.settle(tx, { id: created.id, creditCents });
       });
     } catch (error) {
       if ((error as { code?: string }).code === "P2002" && (await replay())) return this.get(orgId, id);

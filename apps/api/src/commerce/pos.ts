@@ -19,19 +19,34 @@ import { SalesOrdersService } from "./sales-orders";
 import { latestKitRevisions, lineParts } from "./kit-revisions";
 
 const INT_MAX = 2_147_483_647;
-const METHODS = ["CASH", "PIX", "CARD", "TRANSFER", "OTHER"] as const;
+export const METHODS = ["CASH", "PIX", "CARD", "TRANSFER", "OTHER"] as const;
+const USED_KEY = "Esta tentativa já registrou outra venda. Confira a venda registrada antes de fazer uma nova.";
+const SHOWCASE = 20;
+const BEST_SELLER_DAYS = 30;
 type Tx = Prisma.TransactionClient;
-type Viewer = { userId: string; role: string };
+export type Viewer = { userId: string; role: string };
 /** Database guards (triggers) raise plain errors; the cash-register ones become 409 with their own message. */
 const CASH_GUARD_MESSAGES = ["A sessão de caixa não está aberta.", "A sangria excede o dinheiro esperado no caixa.", "O valor esperado no caixa mudou. Recarregue antes de fechar."];
+export const EMPTY_DRAWER = "A gaveta não tem esse valor em dinheiro.";
 function cashGuard(error: unknown): never {
   const text = error instanceof Error ? error.message : String(error);
   const known = CASH_GUARD_MESSAGES.find((m) => text.includes(m));
-  if (known) throw new ConflictException(known === CASH_GUARD_MESSAGES[0] ? "O caixa não está aberto. Abra o caixa e tente novamente." : known);
+  if (known) throw new ConflictException(known === CASH_GUARD_MESSAGES[0] ? "O caixa não está aberto. Abra o caixa e tente novamente." : known === CASH_GUARD_MESSAGES[1] ? EMPTY_DRAWER : known);
   throw error;
 }
-/** Supervisors see every session and may set prices, discounts and close any session. */
-const isSupervisor = (role: string) => role === "ADMIN" || role === "MANAGER";
+export const receiptNumber = (orderId: string) => `PDV-${orderId.slice(0, 8).toUpperCase()}`;
+export async function operatorNames(db: PrismaService, orgId: string, userIds: string[]) {
+  const people = userIds.length ? await db.person.findMany({ where: { orgId, userId: { in: userIds } }, select: { userId: true, name: true } }) : [];
+  return new Map(people.map((p) => [p.userId!, p.name]));
+}
+/** Quem já abriu caixa nesta empresa, para os filtros do supervisor. */
+export async function posOperators(db: PrismaService, orgId: string) {
+  const ids = (await db.$queryRaw<Array<{ id: string }>>`SELECT DISTINCT "operatorUserId" AS id FROM "CashRegisterSession" WHERE "orgId" = ${orgId}`).map((x) => x.id);
+  const names = await operatorNames(db, orgId, ids);
+  return ids.map((id) => ({ id, name: names.get(id) ?? null })).sort((a, b) => Number(!a.name) - Number(!b.name) || (a.name ?? "").localeCompare(b.name ?? "", "pt-BR") || a.id.localeCompare(b.id));
+}
+/** Supervisors see every sale and session and may set prices, discounts and close any session. */
+export const isSupervisor = (role: string) => role === "ADMIN" || role === "MANAGER";
 
 export class OpenCashSessionDto {
   @IsString() @MinLength(8) @MaxLength(100) entryKey!: string;
@@ -77,8 +92,8 @@ export class PosSaleDto {
 /**
  * ECOM-20 — native POS on top of the existing sales-order authority.
  * - Cash session per operator (one open at a time): opening float, supplies, withdrawals and a blind close with
- *   counted cash; expected cash and difference are computed and checked by the database, and a closed session is
- *   immutable.
+ *   counted cash, for every role; expected cash and difference are computed and checked by the database and only shown
+ *   after the close. A closed session is immutable.
  * - A POS sale is a sales order with channel POS created, reserved, shipped (stock OUT) and paid in ONE transaction;
  *   kits use their current composition revision and lines keep cost/category snapshots exactly like other orders.
  * - Payments (several methods, change for cash) belong to the session and must add up to the order total (deferred
@@ -111,18 +126,41 @@ export class PosService {
     return rows[0].id;
   }
 
-  /** Products that can be sold at the counter, with the available quantity (kits: by current composition). */
+  /**
+   * Products that can be sold at the counter, with the available quantity (kits: by current composition). Without a
+   * search, the showcase: best sellers of the last 30 days (units sold minus returned, any channel), in stock first.
+   */
   async products(orgId: string, q = "") {
     const text = q.trim().slice(0, 120);
-    const products = await this.db.inventoryProduct.findMany({
-      where: {
-        orgId, active: true, kind: { in: ["SIMPLE", "VARIANT", "KIT"] },
-        ...(text ? { OR: [{ sku: { contains: text, mode: "insensitive" } }, { name: { contains: text, mode: "insensitive" } }, { barcode: text }] } : {}),
-      },
-      orderBy: [{ name: "asc" }, { sku: "asc" }],
-      take: 20,
-      select: { id: true, sku: true, name: true, barcode: true, kind: true, saleCents: true, currency: true, onHand: true, reservedQuantity: true },
-    });
+    const sellable: Prisma.InventoryProductWhereInput = { orgId, active: true, kind: { in: ["SIMPLE", "VARIANT", "KIT"] } };
+    const select = { id: true, sku: true, name: true, barcode: true, kind: true, saleCents: true, currency: true, onHand: true, reservedQuantity: true } as const;
+    const orderBy: Prisma.InventoryProductOrderByWithRelationInput[] = [{ name: "asc" }, { sku: "asc" }];
+    if (text) {
+      const found = await this.db.inventoryProduct.findMany({
+        where: { ...sellable, OR: [{ sku: { contains: text, mode: "insensitive" } }, { name: { contains: text, mode: "insensitive" } }, { barcode: text }] },
+        orderBy, take: SHOWCASE, select,
+      });
+      return this.withAvailable(orgId, found);
+    }
+    const sold = await this.db.$queryRaw<Array<{ id: string }>>`
+      SELECT l."productId" AS id
+      FROM "SalesOrder" o
+      JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id AND l."orgId" = o."orgId"
+      JOIN "InventoryProduct" p ON p.id = l."productId" AND p."orgId" = l."orgId" AND p.active AND p.kind IN ('SIMPLE', 'VARIANT', 'KIT')
+      WHERE o."orgId" = ${orgId} AND o.status <> 'CANCELED' AND o."createdAt" >= (now() AT TIME ZONE 'UTC') - make_interval(days => ${BEST_SELLER_DAYS}::int)
+      GROUP BY l."productId" HAVING sum(l.quantity - l."returnedQuantity") > 0
+      ORDER BY sum(l.quantity - l."returnedQuantity") DESC, l."productId" LIMIT ${SHOWCASE * 3}`;
+    const rank = new Map(sold.map((x, index) => [x.id, index]));
+    const [best, others] = await Promise.all([
+      this.db.inventoryProduct.findMany({ where: { ...sellable, id: { in: sold.map((x) => x.id) } }, select }),
+      // Empresa nova ou com pouca venda: completa com os produtos por nome.
+      sold.length >= SHOWCASE * 3 ? [] : this.db.inventoryProduct.findMany({ where: { ...sellable, id: { notIn: sold.map((x) => x.id) } }, orderBy, take: SHOWCASE * 3, select }),
+    ]);
+    const listed = await this.withAvailable(orgId, [...best.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!), ...others]);
+    return [...listed.filter((p) => p.available > 0), ...listed.filter((p) => p.available <= 0)].slice(0, SHOWCASE);
+  }
+
+  private async withAvailable<P extends { id: string; kind: string; onHand: number; reservedQuantity: number }>(orgId: string, products: P[]) {
     const kits = products.filter((p) => p.kind === "KIT");
     const revisions = await latestKitRevisions(this.db, orgId, kits.map((k) => k.id));
     const partsOf = await lineParts(this.db, orgId, kits.map((k) => ({ productId: k.id, kind: "KIT", kitRevisionId: revisions.get(k.id)?.id ?? null })));
@@ -137,13 +175,6 @@ export class PosService {
       const available = parts.length ? Math.max(0, Math.min(...parts.map(([id, qty]) => Math.floor(Math.max(0, components.get(id) ?? 0) / qty)))) : 0;
       return { ...p, available };
     });
-  }
-
-  private async operatorNames(orgId: string, userIds: string[]) {
-    const people = userIds.length
-      ? await this.db.person.findMany({ where: { orgId, userId: { in: userIds } }, select: { userId: true, name: true } })
-      : [];
-    return new Map(people.map((p) => [p.userId!, p.name]));
   }
 
   /**
@@ -187,9 +218,9 @@ export class PosService {
     if (!order || !order.cashSession || (!isSupervisor(viewer.role) && order.cashSession.operatorUserId !== viewer.userId)) {
       throw new NotFoundException("Venda do PDV não encontrada.");
     }
-    const names = await this.operatorNames(orgId, [order.cashSession.operatorUserId]);
+    const names = await operatorNames(this.db, orgId, [order.cashSession.operatorUserId]);
     return {
-      receiptNumber: `PDV-${order.id.slice(0, 8).toUpperCase()}`,
+      receiptNumber: receiptNumber(order.id),
       orderId: order.id,
       issuedAt: order.createdAt.toISOString(),
       organizationName: order.org.name,
@@ -210,42 +241,49 @@ export class PosService {
     };
   }
 
-  /** Full session report. Operators see their own session; supervisors see any session of the organization. */
+  /** One session. Operators see their own; supervisors see any session of the organization. */
   async report(orgId: string, sessionId: string, viewer: Viewer) {
     const session = await this.db.cashRegisterSession.findFirst({ where: { id: sessionId, orgId } });
     if (!session || (!isSupervisor(viewer.role) && session.operatorUserId !== viewer.userId)) {
       throw new NotFoundException("Sessão de caixa não encontrada.");
     }
-    return this.describe(orgId, session, true);
+    return this.describe(orgId, session);
   }
 
-  private async describe(orgId: string, session: Prisma.CashRegisterSessionGetPayload<object>, full: boolean) {
-    const [movements, payments, sales, names, expected, cashRefunds] = await Promise.all([
-      this.db.cashMovement.findMany({ where: { orgId, sessionId: session.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
-      this.db.posPayment.findMany({ where: { orgId, sessionId: session.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
-      this.db.salesOrder.findMany({
-        where: { orgId, cashSessionId: session.id },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: { id: true, createdAt: true, totalCents: true, discountCents: true, customer: { select: { name: true } }, _count: { select: { lines: true } } },
-      }),
-      this.operatorNames(orgId, [session.operatorUserId]),
-      this.db.$queryRaw<Array<{ expected: bigint }>>`SELECT "nexo_cash_expected"(${session.id}) AS expected`,
+  /**
+   * Blind close for every role (Lote 7): while the session is open, the response carries the float, supplies and
+   * withdrawals, but not the expected cash nor what would reveal it (cash sales, methods, cash refunds).
+   */
+  private async describe(orgId: string, session: Prisma.CashRegisterSessionGetPayload<object>) {
+    const where = { orgId, sessionId: session.id };
+    const open = session.status === "OPEN";
+    const [movements, sales, names, payments, cashRefunds] = await Promise.all([
+      this.db.cashMovement.findMany({ where, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+      this.db.salesOrder.aggregate({ where: { orgId, cashSessionId: session.id }, _count: { _all: true }, _sum: { totalCents: true } }),
+      operatorNames(this.db, orgId, [session.operatorUserId, ...(session.closedByUserId ? [session.closedByUserId] : [])]),
+      open ? [] : this.db.posPayment.groupBy({ by: ["method"], where, _count: { _all: true }, _sum: { amountCents: true, changeCents: true } }),
       // ADR 0005 phase 1: cash refunds leave this drawer (always confirmed at once).
-      this.db.posRefund.findMany({ where: { orgId, sessionId: session.id, method: "CASH", status: { not: "CANCELED" } }, select: { amountCents: true } }),
+      open ? null : this.db.posRefund.aggregate({ where: { ...where, method: "CASH", status: { not: "CANCELED" } }, _sum: { amountCents: true } }),
     ]);
-    const byMethod = METHODS.map((method) => {
-      const own = payments.filter((p) => p.method === method);
-      return { method, count: own.length, amountCents: own.reduce((n, p) => n + p.amountCents, 0) };
-    }).filter((m) => m.count > 0);
-    const supplies = movements.filter((m) => m.kind === "SUPPLY").reduce((n, m) => n + m.amountCents, 0);
-    const withdrawals = movements.filter((m) => m.kind === "WITHDRAWAL").reduce((n, m) => n + m.amountCents, 0);
+    const byMethod = METHODS.flatMap((method) => {
+      const own = payments.find((p) => p.method === method);
+      return own ? [{ method, count: own._count._all, amountCents: own._sum.amountCents ?? 0 }] : [];
+    });
+    let changeGivenCents = 0;
+    for (const p of payments) changeGivenCents += p._sum.changeCents ?? 0;
     // Reversals compensate the original entry (never edit it): reversed supplies leave, reversed withdrawals return.
     const kindOf = new Map(movements.map((m) => [m.id, m.kind]));
+    const sum = (list: typeof movements) => list.reduce((n, m) => n + m.amountCents, 0);
     const reversals = movements.filter((m) => m.kind === "REVERSAL");
-    const reversedSupplies = reversals.filter((m) => kindOf.get(m.reversesMovementId!) === "SUPPLY").reduce((n, m) => n + m.amountCents, 0);
-    const reversedWithdrawals = reversals.filter((m) => kindOf.get(m.reversesMovementId!) === "WITHDRAWAL").reduce((n, m) => n + m.amountCents, 0);
     const reversedIds = new Set(reversals.map((m) => m.reversesMovementId));
-    const base = {
+    const drawer = {
+      openingCents: session.openingCashCents,
+      suppliesCents: sum(movements.filter((m) => m.kind === "SUPPLY")),
+      withdrawalsCents: sum(movements.filter((m) => m.kind === "WITHDRAWAL")),
+      reversedSuppliesCents: sum(reversals.filter((m) => kindOf.get(m.reversesMovementId!) === "SUPPLY")),
+      reversedWithdrawalsCents: sum(reversals.filter((m) => kindOf.get(m.reversesMovementId!) === "WITHDRAWAL")),
+    };
+    return {
       id: session.id,
       status: session.status,
       currency: session.currency,
@@ -253,47 +291,35 @@ export class PosService {
       operatorName: names.get(session.operatorUserId) ?? null,
       openedAt: session.openedAt.toISOString(),
       closedAt: session.closedAt?.toISOString() ?? null,
-      salesCount: sales.length,
-      totalSoldCents: sales.reduce((n, o) => n + o.totalCents, 0),
-    };
-    if (!full) return { ...base, cash: null, byMethod: null, movements: null, sales: null };
-    return {
-      ...base,
-      cash: {
-        openingCents: session.openingCashCents,
-        suppliesCents: supplies,
-        withdrawalsCents: withdrawals,
-        reversedSuppliesCents: reversedSupplies,
-        reversedWithdrawalsCents: reversedWithdrawals,
-        cashRefundsCents: cashRefunds.reduce((n, r) => n + r.amountCents, 0),
+      closedByName: session.closedByUserId && session.closedByUserId !== session.operatorUserId ? names.get(session.closedByUserId) ?? "Outra pessoa" : null,
+      salesCount: sales._count._all,
+      totalSoldCents: sales._sum.totalCents ?? 0,
+      drawer,
+      cash: open ? null : {
+        ...drawer,
+        cashRefundsCents: cashRefunds?._sum.amountCents ?? 0,
         cashSalesCents: byMethod.find((m) => m.method === "CASH")?.amountCents ?? 0,
-        changeGivenCents: payments.reduce((n, p) => n + p.changeCents, 0),
-        expectedCents: session.expectedCashCents ?? Number(expected[0].expected),
+        changeGivenCents,
+        expectedCents: session.expectedCashCents!,
         countedCents: session.countedCashCents,
         differenceCents: session.differenceCents,
       },
-      byMethod,
+      byMethod: open ? null : byMethod,
       openingNotes: session.openingNotes,
       closingNotes: session.closingNotes,
       movements: movements.map((m) => ({
         id: m.id, kind: m.kind, amountCents: m.amountCents, reason: m.reason, createdAt: m.createdAt.toISOString(),
         reversesMovementId: m.reversesMovementId, reversed: reversedIds.has(m.id),
       })),
-      sales: sales.map((o) => ({
-        id: o.id, createdAt: o.createdAt.toISOString(), totalCents: o.totalCents, discountCents: o.discountCents, lineCount: o._count.lines,
-        customerName: o.customer?.name ?? null,
-        payments: payments.filter((p) => p.salesOrderId === o.id).map((p) => ({ method: p.method, amountCents: p.amountCents, tenderedCents: p.tenderedCents, changeCents: p.changeCents })),
-      })),
+      /** As vendas do caixa saem de `GET sales?sessionId=`. A Web anterior exige o campo: remover conforme o Plano Mestre, 25.9. */
+      sales: null,
     };
   }
 
-  /**
-   * The operator's open session. While open, the operator sees counts and totals but not the expected cash in the
-   * drawer (blind close); supervisors see the full report.
-   */
+  /** The operator's open session. */
   async current(orgId: string, viewer: Viewer) {
     const session = await this.openSession(this.db, orgId, viewer.userId);
-    return { session: session ? await this.describe(orgId, session, isSupervisor(viewer.role)) : null };
+    return { session: session ? await this.describe(orgId, session) : null };
   }
 
   async open(orgId: string, viewer: Viewer, input: OpenCashSessionDto) {
@@ -345,7 +371,7 @@ export class PosService {
         const sessionId = await this.lockOwnOpenSession(tx, orgId, viewer.userId, "UPDATE");
         if (input.kind === "WITHDRAWAL") {
           const [{ expected }] = await tx.$queryRaw<Array<{ expected: bigint }>>`SELECT "nexo_cash_expected"(${sessionId}) AS expected`;
-          if (Number(expected) < input.amountCents) throw new ConflictException("A sangria excede o dinheiro esperado no caixa.");
+          if (Number(expected) < input.amountCents) throw new ConflictException(EMPTY_DRAWER);
         }
         const movement = await tx.cashMovement.create({
           data: { orgId, sessionId, kind: input.kind, amountCents: input.amountCents, reason, actorUserId: viewer.userId, entryKey: input.entryKey, requestHash },
@@ -377,26 +403,29 @@ export class PosService {
       if (p.tenderedCents !== undefined && p.tenderedCents < p.amountCents) throw new BadRequestException("O valor entregue em dinheiro é menor que o valor do pagamento.");
     }
     if (input.payments.filter((p) => p.method === "CASH").length > 1) throw new BadRequestException("Informe o dinheiro em um único pagamento.");
-    const currency = await this.currency(orgId, input.expectedCurrency);
-    if (input.customerId) {
+    const entryKey = `pos:${input.entryKey}`;
+    const existing = await this.db.salesOrder.findUnique({
+      where: { orgId_entryKey: { orgId, entryKey } },
+      select: { channel: true, cashSessionId: true, currency: true, cashSession: { select: { operatorUserId: true } }, lines: { select: { productId: true, unitPriceCents: true } } },
+    });
+    if (existing && (existing.channel !== "POS" || existing.cashSession?.operatorUserId !== viewer.userId)) throw new ConflictException(USED_KEY);
+    // Repetição: o que foi gravado decide. Preço, cliente ou moeda alterados depois não transformam a mesma venda em outra.
+    const currency = existing?.currency ?? (await this.currency(orgId, input.expectedCurrency));
+    if (input.customerId && !existing) {
       // §26: optional customer, only an ACTIVE customer of this organization (the order keeps the link; no charge).
       const customer = await this.db.customer.findFirst({ where: { id: input.customerId, orgId }, select: { active: true } });
       if (!customer) throw new NotFoundException("Cliente não encontrado nesta empresa.");
       if (!customer.active) throw new BadRequestException("Cliente inativo não pode ser vinculado a uma nova venda.");
     }
-    const entryKey = `pos:${input.entryKey}`;
-    const session = await this.openSession(this.db, orgId, viewer.userId);
-    const existing = await this.db.salesOrder.findUnique({ where: { orgId_entryKey: { orgId, entryKey } }, select: { id: true, channel: true, cashSessionId: true } });
-    if (existing) {
-      const owner = existing.cashSessionId ? await this.db.cashRegisterSession.findFirst({ where: { id: existing.cashSessionId, orgId } }) : null;
-      if (existing.channel !== "POS" || owner?.operatorUserId !== viewer.userId) throw new ConflictException("A chave desta venda já foi usada com outros dados.");
-    } else if (!session) {
-      throw new ConflictException("Abra o caixa antes de vender.");
-    }
+    const session = existing ? null : await this.openSession(this.db, orgId, viewer.userId);
+    if (!existing && !session) throw new ConflictException("Abra o caixa antes de vender.");
+    const soldAt = new Map(existing?.lines.map((l) => [l.productId, l.unitPriceCents]));
+    const lines = input.lines.map((l) => ({ ...l, unitPriceCents: l.unitPriceCents ?? soldAt.get(l.productId) }));
+    let recorded = false;
     const order = await this.sales.create(
       orgId,
       viewer.userId,
-      { entryKey, expectedCurrency: currency, customerId: input.customerId, discountCents: input.discountCents ?? 0, shippingCents: 0, lines: input.lines } as any,
+      { entryKey, expectedCurrency: currency, customerId: input.customerId, discountCents: input.discountCents ?? 0, shippingCents: 0, lines } as any,
       {
         cashSessionId: existing?.cashSessionId ?? session!.id,
         settle: async (tx, created) => {
@@ -419,16 +448,35 @@ export class PosService {
               context: "Venda no PDV", metadata: { sessionId, totalCents: created.totalCents, payments: input.payments.map((p) => ({ method: p.method, amountCents: p.amountCents })) },
             },
           });
+          recorded = true;
         },
       },
     ).catch(cashGuard);
     // Replay: the stored payments must be the requested ones.
     const payments = await this.db.posPayment.findMany({ where: { orgId, salesOrderId: order.id } });
-    if (this.paymentKey(payments) !== this.paymentKey(input.payments)) throw new ConflictException("A chave desta venda já foi usada com outros pagamentos.");
-    return { order, payments: payments.map((p) => ({ method: p.method, amountCents: p.amountCents, tenderedCents: p.tenderedCents, changeCents: p.changeCents })) };
+    if (this.paymentKey(payments) !== this.paymentKey(input.payments)) throw new ConflictException(USED_KEY);
+    return { order, replayed: !recorded, payments: payments.map((p) => ({ method: p.method, amountCents: p.amountCents, tenderedCents: p.tenderedCents, changeCents: p.changeCents })) };
   }
 
-  /** Closes the operator's own open session, or (supervisors) any open session by id. Idempotent for the same count. */
+  /**
+   * O que aconteceu com uma tentativa de venda cuja resposta se perdeu. Só o próprio operador consulta. Sem registro, a
+   * mesma chave continua valendo: se a primeira tentativa ainda chegar, a segunda não grava outra venda.
+   */
+  async attempt(orgId: string, viewer: Viewer, key: string) {
+    if (key.length < 8 || key.length > 92) throw new BadRequestException("Tentativa inválida.");
+    const order = await this.db.salesOrder.findFirst({
+      where: { orgId, entryKey: `pos:${key}`, channel: "POS", cashSession: { operatorUserId: viewer.userId } },
+      select: { id: true, totalCents: true, currency: true, createdAt: true, posPayments: { select: { changeCents: true } } },
+    });
+    return {
+      sale: order && {
+        orderId: order.id, receiptNumber: receiptNumber(order.id), totalCents: order.totalCents, currency: order.currency,
+        createdAt: order.createdAt.toISOString(), changeCents: order.posPayments.reduce((n, p) => n + p.changeCents, 0),
+      },
+    };
+  }
+
+  /** Closes the operator's own open session, or (supervisors) any open session by id, with a reason. Idempotent for the same count. */
   async close(orgId: string, viewer: Viewer, sessionId: string, input: CloseCashSessionDto) {
     const notes = input.notes?.trim() || null;
     await this.db.$transaction(async (tx) => {
@@ -436,6 +484,8 @@ export class PosService {
         SELECT id, status::text AS status, "operatorUserId", "countedCashCents", "closingNotes" FROM "CashRegisterSession"
         WHERE id = ${sessionId} AND "orgId" = ${orgId} FOR UPDATE`;
       if (!session || (!isSupervisor(viewer.role) && session.operatorUserId !== viewer.userId)) throw new NotFoundException("Sessão de caixa não encontrada.");
+      const forAnother = session.operatorUserId !== viewer.userId;
+      if (forAnother && (notes?.length ?? 0) < 3) throw new BadRequestException("Escreva por que você está fechando o caixa de outra pessoa.");
       if (session.status === "CLOSED") {
         if (session.countedCashCents === input.countedCashCents && session.closingNotes === notes) return;
         throw new ConflictException("Este caixa já foi fechado.");
@@ -451,35 +501,19 @@ export class PosService {
       await tx.auditEvent.create({
         data: {
           orgId, actorUserId: viewer.userId, action: "CASH_SESSION_CLOSED", entityType: "CashRegisterSession", entityId: sessionId,
-          context: "Fechamento de caixa", metadata: { expectedCashCents: expectedCents, countedCashCents: input.countedCashCents, differenceCents, operatorUserId: session.operatorUserId },
+          context: forAnother ? `Fechamento do caixa de outra pessoa: ${notes}`.slice(0, 500) : "Fechamento de caixa",
+          metadata: { expectedCashCents: expectedCents, countedCashCents: input.countedCashCents, differenceCents, operatorUserId: session.operatorUserId, forAnother, reason: notes },
         },
       });
     });
     return this.report(orgId, sessionId, viewer);
   }
+}
 
-  /** Supervisors: sessions of the organization, most recent first. */
-  async list(orgId: string, status?: string) {
-    if (status && status !== "OPEN" && status !== "CLOSED") throw new BadRequestException("Situação inválida.");
-    const sessions = await this.db.cashRegisterSession.findMany({
-      where: { orgId, ...(status ? { status: status as "OPEN" | "CLOSED" } : {}) },
-      orderBy: [{ openedAt: "desc" }, { id: "desc" }],
-      take: 50,
-    });
-    const totals = sessions.length
-      ? await this.db.salesOrder.groupBy({ by: ["cashSessionId"], where: { orgId, cashSessionId: { in: sessions.map((s) => s.id) } }, _sum: { totalCents: true }, _count: { _all: true } })
-      : [];
-    const names = await this.operatorNames(orgId, [...new Set(sessions.map((s) => s.operatorUserId))]);
-    const by = new Map(totals.map((t) => [t.cashSessionId, t]));
-    return {
-      items: sessions.map((s) => ({
-        id: s.id, status: s.status, operatorUserId: s.operatorUserId, operatorName: names.get(s.operatorUserId) ?? null, currency: s.currency,
-        openedAt: s.openedAt.toISOString(), closedAt: s.closedAt?.toISOString() ?? null,
-        salesCount: by.get(s.id)?._count._all ?? 0, totalSoldCents: by.get(s.id)?._sum.totalCents ?? 0,
-        expectedCashCents: s.expectedCashCents, countedCashCents: s.countedCashCents, differenceCents: s.differenceCents,
-      })),
-    };
-  }
+export function posViewer(user: any): Viewer {
+  const userId = user?.userId ?? user?.sub;
+  if (!userId) throw new ForbiddenException("Usuário não identificado.");
+  return { userId: String(userId), role: String(user?.role ?? "") };
 }
 
 @Controller("commerce/pos")
@@ -487,13 +521,12 @@ export class PosService {
 @Roles("ADMIN", "MANAGER", "STAFF")
 export class PosController {
   constructor(private readonly service: PosService) {}
-  private viewer(user: any): Viewer {
-    const userId = user?.userId ?? user?.sub;
-    if (!userId) throw new ForbiddenException("Usuário não identificado.");
-    return { userId: String(userId), role: String(user?.role ?? "") };
-  }
+  private viewer = posViewer;
   @Get("customers") customers(@Org() org: string, @Query("q") q?: string) {
     return this.service.customers(org, typeof q === "string" ? q : "");
+  }
+  @Get("attempts/:key") attempt(@Org() org: string, @User() user: any, @Param("key") key: string) {
+    return this.service.attempt(org, this.viewer(user), key);
   }
   @Get("sales/:id/receipt") receipt(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.receipt(org, id, this.viewer(user));
@@ -518,8 +551,5 @@ export class PosController {
   }
   @Get("sessions/:id") report(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string) {
     return this.service.report(org, id, this.viewer(user));
-  }
-  @Get("sessions") @Roles("ADMIN", "MANAGER") list(@Org() org: string, @Query("status") status?: string) {
-    return this.service.list(org, status);
   }
 }

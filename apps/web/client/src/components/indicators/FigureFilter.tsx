@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type Figure<K extends string> = { key: K; label: string; color: string; value: string | undefined; detail: string | undefined; tone?: string };
+export type Figure<K extends string> = { key: K; label: ReactNode; color: string; value: string | undefined; detail: string | undefined; tone?: string };
 
 /** Os números são o próprio filtro da lista abaixo. Valores longos quebram em vez de cortar. */
 export function FigureFilter<K extends string>({ label, figures, value, failed, onChange, className }: {
@@ -23,7 +24,7 @@ export function FigureFilter<K extends string>({ label, figures, value, failed, 
             aria-pressed={active}
             onClick={() => onChange(figure.key)}
             className={cn(
-              "min-h-16 min-w-0 rounded-xl px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)] @3xl:px-3.5",
+              "flex min-h-16 min-w-0 flex-col rounded-xl px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ring)] @3xl:px-3.5",
               active ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-elevated)]"
             )}
           >

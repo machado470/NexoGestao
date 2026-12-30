@@ -112,24 +112,19 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await Promise.all([pos.sale(org, sup, sale), pos.sale(org, sup, sale)]) // concurrent replays
     expect(await db.posPayment.count({ where: { salesOrderId: s.pos.id } })).toBe(2)
     const line = await db.salesOrderLine.findFirstOrThrow({ where: { salesOrderId: s.pos.id } })
-    // Return one unit at a time: the credits of all returns must add up to the amount actually paid (9,98).
-    for (let i = 0; i < 3; i++) {
-      await posRefunds.registerReturn(org, manager, s.pos.id, { entryKey: `ret-${i}-` + uuid(), reason: 'Devolução fictícia', lines: [{ orderLineId: line.id, quantity: 1, condition: 'SELLABLE' }] } as any)
+    // Return one unit at a time, each with its refund: the credits must add up to the amount actually paid (9,98), cash first.
+    for (const expectedCents of [332, 333, 333]) {
+      await posRefunds.returnAndRefund(org, manager, s.pos.id, { entryKey: 'ret-' + uuid(), reason: 'Devolução fictícia', expectedCents, sessionId: s.session, lines: [{ orderLineId: line.id, quantity: 1, condition: 'SELLABLE' }] } as any)
     }
     const returns = await db.salesReturn.findMany({ where: { orgId: org, salesOrderId: s.pos.id } })
     expect(returns.reduce((n, r) => n + r.creditCents, 0)).toBe(998)
-    s.returns = returns.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
   })
 
   it('refunds cash from an open session and card after manual confirmation; cash reversals compensate; settlement nets fees', async () => {
-    const [r1, r2, r3] = s.returns
-    await posRefunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.pos.id, salesReturnId: r1.id, method: 'CASH', amountCents: r1.creditCents, sessionId: s.session, reason: 'Dinheiro' } as any)
-    await posRefunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.pos.id, salesReturnId: r2.id, method: 'CASH', amountCents: 500 - r1.creditCents, sessionId: s.session, reason: 'Dinheiro' } as any)
-    await expect(posRefunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.pos.id, salesReturnId: r2.id, method: 'CASH', amountCents: 1, sessionId: s.session, reason: 'Excesso' } as any)).rejects.toThrow(/excede/)
-    const remaining2 = r2.creditCents - (500 - r1.creditCents)
-    const card = await posRefunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.pos.id, salesReturnId: r2.id, method: 'CARD', amountCents: remaining2, reason: 'Cartão' } as any)
-    const card3 = await posRefunds.refund(org, manager, { entryKey: 'rf-' + uuid(), salesOrderId: s.pos.id, salesReturnId: r3.id, method: 'CARD', amountCents: r3.creditCents, reason: 'Cartão' } as any)
-    for (const r of [...card.refunds, ...card3.refunds].filter((x: any) => x.status === 'PENDING_CONFIRMATION')) await posRefunds.settle(org, manager, r.id, 'CONFIRMED', 'E2E')
+    const refunds = await db.posRefund.findMany({ where: { orgId: org, salesOrderId: s.pos.id } })
+    const sum = (method: string) => refunds.filter((r) => r.method === method).reduce((n, r) => n + r.amountCents, 0)
+    expect([sum('CASH'), sum('CARD')]).toEqual([500, 498])
+    for (const r of refunds.filter((x) => x.status === 'PENDING_CONFIRMATION')) await posRefunds.settle(org, manager, r.id, 'CONFIRMED', 'E2E')
     // Everything paid was refunded exactly once.
     const refunded = await db.posRefund.aggregate({ where: { orgId: org, salesOrderId: s.pos.id, status: 'CONFIRMED' }, _sum: { amountCents: true } })
     expect(refunded._sum.amountCents).toBe(998)
@@ -165,7 +160,8 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     // Cross-tenant: another company cannot settle, refund, reverse or read this company's documents.
     const entry = await db.financialReceiptEntry.findFirstOrThrow({ where: { orgId: org, sourceType: 'CHARGE_PAYMENT', method: 'CARD' } })
     await expect(ledger.settle(foreign, admin, entry.id, { entryKey: 'st-' + uuid(), feeCents: 0, settledAt: new Date().toISOString() } as any)).rejects.toThrow(/não encontrad/i)
-    await expect(posRefunds.refund(foreign, admin, { entryKey: 'rf-' + uuid(), salesOrderId: s.pos.id, salesReturnId: s.returns[0].id, method: 'CARD', amountCents: 1, reason: 'Outra empresa' } as any)).rejects.toThrow(/não encontrad/i)
+    await expect(posRefunds.returnAndRefund(foreign, admin, s.pos.id, { entryKey: 'ret-' + uuid(), reason: 'Outra empresa', expectedCents: 1, lines: [] } as any)).rejects.toThrow(/não encontrad/i)
+    await expect(posRefunds.refundReturned(foreign, admin, s.pos.id, { entryKey: 'rf-' + uuid(), reason: 'Outra empresa', expectedCents: 1 } as any)).rejects.toThrow(/não encontrad/i)
     const movement = await db.cashMovement.findFirstOrThrow({ where: { sessionId: s.session, kind: 'SUPPLY' } })
     await expect(posRefunds.reverse(foreign, admin, movement.id, { entryKey: 'rv-' + uuid(), reason: 'Outra empresa' } as any)).rejects.toThrow(/não encontrad/i)
     await expect(customers.workspace(foreign, s.customer.id)).rejects.toThrow(/não encontrad/i)

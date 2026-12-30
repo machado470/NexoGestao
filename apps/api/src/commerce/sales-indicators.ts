@@ -129,6 +129,24 @@ function entries(tenant: Tenant, metric: Indicator, scope: Scope): Prisma.Sql {
 }
 const every = (tenant: Tenant, scope: Scope) => Prisma.join(INDICATORS.map((metric) => entries(tenant, metric, scope)), " UNION ALL ");
 
+const STEP = { registered: 0, shipped: 1, received: 2, returned: 3, refunded: 4 };
+/**
+ * A ordem em que as coisas aconteceram. No PDV, registro, saída e pagamento são uma transação só, e cada linha guarda um
+ * instante um pouco diferente dela (o pagamento fica com o do começo): esses fatos seguem o registro da venda, em ordem
+ * de causa. Um estorno nunca vem antes da devolução que o originou.
+ */
+export function inOrder<E extends { metric: Indicator; kind: string; id: string; at: Date }>(
+  history: E[], sale: { pos: boolean; createdAt: Date }, returnedAt: (refundId: string) => Date | undefined,
+) {
+  const placed = history.map((entry) => {
+    const refund = entry.kind === "REFUND" || entry.kind === "POS_REFUND";
+    const atCounter = sale.pos && !refund && entry.metric !== "returned";
+    const after = refund ? returnedAt(entry.id)?.getTime() ?? 0 : 0;
+    return { entry, time: atCounter ? sale.createdAt.getTime() : Math.max(entry.at.getTime(), after), step: refund ? STEP.refunded : STEP[entry.metric] };
+  });
+  return placed.sort((a, b) => a.time - b.time || a.step - b.step || a.entry.id.localeCompare(b.entry.id)).map(({ entry }) => entry);
+}
+
 @Injectable()
 export class SalesIndicatorsService {
   constructor(private readonly db: PrismaService) {}
@@ -249,16 +267,17 @@ export class SalesIndicatorsService {
     const order = await this.db.salesOrder.findFirst({
       where: { id, orgId, currency: tenant.currency },
       select: {
-        id: true, channel: true, status: true, subtotalCents: true, discountCents: true, shippingCents: true, totalCents: true, customer: { select: { id: true, name: true } },
+        id: true, channel: true, status: true, createdAt: true, subtotalCents: true, discountCents: true, shippingCents: true, totalCents: true, customer: { select: { id: true, name: true } },
         lines: { orderBy: [{ sku: "asc" }, { id: "asc" }], select: { id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true, unitPriceCents: true } },
         shipments: { select: { id: true, lines: { select: { orderLineId: true, quantity: true } } } },
-        returns: { select: { id: true, lines: { select: { orderLineId: true, quantity: true, condition: true } } } },
-        posRefunds: { where: { status: "PENDING_CONFIRMATION" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, createdAt: true, amountCents: true, method: true } },
+        returns: { select: { id: true, createdAt: true, lines: { select: { orderLineId: true, quantity: true, condition: true } } } },
+        posRefunds: { where: { status: { not: "CANCELED" } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, status: true, salesReturnId: true, createdAt: true, amountCents: true, method: true } },
       },
     });
     if (!order) throw new NotFoundException("Pedido não encontrado nesta empresa.");
-    const history = await this.db.$queryRaw<Entry[]>`SELECT * FROM (${every(tenant, { orderId: id })}) e ORDER BY e.at, e.id, e.metric`;
-    const { lines, shipments, returns, posRefunds, channel, ...facts } = order;
+    const { lines, shipments, returns, posRefunds, channel, createdAt, ...facts } = order;
+    const returnedAt = (refundId: string) => returns.find((item) => item.id === posRefunds.find((refund) => refund.id === refundId)?.salesReturnId)?.createdAt;
+    const history = inOrder(await this.db.$queryRaw<Entry[]>`${every(tenant, { orderId: id })}`, { pos: channel === "POS", createdAt }, returnedAt);
     const line = new Map(lines.map((item) => [item.id, item]));
     const moved = new Map([...shipments, ...returns].map((record) => [record.id, record.lines as Array<{ orderLineId: string; quantity: number; condition?: string }>]));
     const ordered = lines.map((item) => ({ orderLineId: item.id, quantity: item.quantity }));
@@ -279,7 +298,9 @@ export class SalesIndicatorsService {
         };
       }),
       /** Só o PDV tem estorno a confirmar: ele aparece, mas ainda não desconta. */
-      pendingRefunds: posRefunds.map((refund) => ({ id: refund.id, at: refund.createdAt, cents: refund.amountCents, method: refund.method })),
+      pendingRefunds: posRefunds.filter((refund) => refund.status === "PENDING_CONFIRMATION").map((refund) => ({
+        id: refund.id, at: new Date(Math.max(refund.createdAt.getTime(), returnedAt(refund.id)?.getTime() ?? 0)), cents: refund.amountCents, method: refund.method,
+      })),
     };
   }
 }
