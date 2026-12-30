@@ -269,6 +269,8 @@ export class PosService {
       const own = payments.find((p) => p.method === method);
       return own ? [{ method, count: own._count._all, amountCents: own._sum.amountCents ?? 0 }] : [];
     });
+    let changeGivenCents = 0;
+    for (const p of payments) changeGivenCents += p._sum.changeCents ?? 0;
     // Reversals compensate the original entry (never edit it): reversed supplies leave, reversed withdrawals return.
     const kindOf = new Map(movements.map((m) => [m.id, m.kind]));
     const sum = (list: typeof movements) => list.reduce((n, m) => n + m.amountCents, 0);
@@ -297,7 +299,7 @@ export class PosService {
         ...drawer,
         cashRefundsCents: cashRefunds?._sum.amountCents ?? 0,
         cashSalesCents: byMethod.find((m) => m.method === "CASH")?.amountCents ?? 0,
-        changeGivenCents: payments.reduce<number>((n, p) => n + (p._sum.changeCents ?? 0), 0),
+        changeGivenCents,
         expectedCents: session.expectedCashCents!,
         countedCents: session.countedCashCents,
         differenceCents: session.differenceCents,
