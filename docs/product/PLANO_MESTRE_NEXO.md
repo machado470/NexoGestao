@@ -3626,9 +3626,9 @@ Tornar então obrigatório o `shippedQuantity` de cada item do envio, que é opc
 - **Aviso do Financeiro "vendas enviadas sem cobrança":** olha só os 30 pedidos mais recentes.
 - **Outras suítes PostgreSQL do Comercial fora da CI:** `commercial-insights`, `abc-customer`, `abc-tree`, `category-snapshot`, `margin-integrity`, `product-content`, `service-catalog`, `service-quotes` e `technical-sheet`.
 
-## 24. Evolução do Comercial, Lote 6: Indicadores comerciais (30/12/2026; escopo e regras aprovados, visual em aprovação)
+## 24. Evolução do Comercial, Lote 6: Indicadores comerciais (30/12/2026; implementado em PR em rascunho, aguardando autorização de merge)
 
-Nada foi implementado. O escopo e as regras de 24.3 foram aprovados pelo proprietário em 30/12/2026. O modelo final aguarda aprovação visual.
+Escopo, regras (24.3) e modelo foram aprovados pelo proprietário em 30/12/2026, que autorizou a implementação em uma única PR. O merge depende de nova autorização.
 
 O Plano Mestre não definia o conteúdo do Lote 6. Foi escolhida a próxima aba do Comercial ainda não revista. Notas fiscais e PDV ficam para lotes próprios.
 
@@ -3653,7 +3653,7 @@ O Dashboard lê a mesma consulta (`registered`, `daily`, `today` e `stock.belowM
 - A lista abaixo mostra os pedidos que formam o número e sempre soma o valor dele. O detalhe conta em que mês cada fato entrou.
 - Estoque parado com busca, categoria, ordenação, planilha e detalhe ao lado.
 
-### 24.3. Regras aprovadas (ainda não implementadas)
+### 24.3. Regras aprovadas
 
 | Indicador | O que conta | Data | Registro de origem |
 |---|---|---|---|
@@ -3662,7 +3662,7 @@ O Dashboard lê a mesma consulta (`registered`, `daily`, `today` e `stock.belowM
 | Recebidas | Pagamentos de cobranças de pedidos e recebimentos do PDV, menos os estornos efetivados. | Cada pagamento e cada estorno | Pagamento, recebimento do PDV ou estorno |
 | Devolvidas | Crédito sugerido das devoluções. Regra atual, sem mudança. | Registro da devolução | Devolução |
 
-Conferido no código em 30/12/2026, para a implementação:
+Conferido no código em 30/12/2026:
 
 - **Estorno efetivado:** no PDV, só `PosRefund` com situação `CONFIRMED`, na data da confirmação. Em cobrança, `PaymentRefund` sem `reversedAt`. A confirmar e cancelado não descontam.
 - **Sem duplicidade:** a API já recusa gerar cobrança para venda do PDV. Um teste deve garantir que nenhuma venda entre pelos dois caminhos. A devolução não reduz Recebidas; só o estorno reduz.
@@ -3670,8 +3670,8 @@ Conferido no código em 30/12/2026, para a implementação:
 - **Pedidos concluídos antes de 02/12/2026** não têm registro de envio (`20261202100000_shipments` só marcou as quantidades). Entram pela data de conclusão, com o próprio pedido como origem. Sem isso, os meses anteriores ficariam zerados.
 - **Rastreabilidade:** cada número abre a lista que o forma, a soma da lista é o número, e cada linha mostra a conta e leva ao registro de origem.
 - **Servidor:** totais, dias e páginas são calculados no banco. A tela não recebe o mês inteiro.
-- **Dashboard:** `GET /commerce/insights` e o que o Dashboard lê não mudam. A tela terá leituras próprias, e um teste compara a resposta de `insights` antes e depois.
-- **CI:** a suíte `commercial-insights` entra no PostgreSQL descartável, junto com a suíte das leituras novas.
+- **Dashboard:** `GET /commerce/insights` e o que o Dashboard lê não mudam. A tela tem leituras próprias, e a suíte `commercial-insights` fixa o contrato e os valores que o Dashboard lê.
+- **CI:** a suíte `commercial-insights` está no PostgreSQL descartável, junto com a suíte das leituras novas.
 - **Curva ABC não muda:** ela conta pedidos concluídos, sem desconto. Por isso "Mais vendidos" deixa de mostrar a letra da classe: os totais podem ser diferentes.
 
 ### 24.4. Pendências mantidas
@@ -3680,3 +3680,30 @@ Conferido no código em 30/12/2026, para a implementação:
 2. Perda de resposta e queda de internet no envio, cobertas só por testes automatizados (seção 23).
 3. Remoção das compatibilidades temporárias (21.1, 22.2 e 23.1) e oportunidades de 22.1 e 23.2.
 4. Antes da produção: backup do dia e ensaio da volta em cópia do banco (`docs/operations/publicacao-comercial-producao.md`).
+
+### 24.5. Implementação
+
+- **API (ADMIN, sem migração):** `GET /commerce/sales-indicators` (os quatro números, dias, mês anterior, mais vendidos), `/records` (lista paginada de um número, por dia e origem) e `/orders/:id` (conta e história do pedido). Uma só definição SQL por indicador alimenta total, dias, lista e detalhe.
+- **Estoque parado:** `GET /commerce/stock-aging` ganhou busca, página e o valor do estoque ao custo no mesmo recorte.
+- **Tela:** duas abas, uma leitura de resumo e uma de lista ao abrir (eram 5). O detalhe só é lido quando alguém o abre. "Abaixo do mínimo" saiu daqui: a contagem oficial é "A repor", no Estoque.
+- **Removido:** `StockAgingSection`, `SalesReading`, `sales-comparison` e a interface anterior de `VITE_PREMIUM_SKIN=false` nesta página.
+- **Dashboard:** nenhum arquivo dele nem `commercial-insights.ts` mudou.
+- **Limite conhecido:** só o PDV tem estorno a confirmar. Em cobrança, o estorno nasce efetivado pelo provedor.
+
+### 24.6. Verificação
+
+- Um banco descartável recebeu as 163 vendas fictícias do modelo aprovado: os 36 totais (4 números, 3 meses, 3 recortes de origem) saíram iguais aos do modelo, que calcula por outro código.
+- Volume: 120 mil pedidos em duas empresas, 5 mil no mês. Resumo em 0,6 s e lista entre 0,05 e 0,4 s na máquina de desenvolvimento; a resposta do resumo tem 8 KB, qualquer que seja o número de vendas.
+- Tela real ligada a essas leituras: 111 verificações, em 11 larguras de 320 a 1920 px e nos dois temas, sem rolagem lateral nem texto cortado.
+
+### 24.7. Compatibilidade temporária
+
+| Situação | Comportamento | Remoção |
+|---|---|---|
+| Aba aberta antes do Lote 6 | `stockAging` sem `page` devolve a lista inteira, como antes. `insights` continua existindo para o Dashboard. | Tornar `page` obrigatória na consulta do estoque parado quando não houver mais abas anteriores: 30 dias após a publicação em produção. |
+| Web nova, API anterior | A Web não abre a porta até a API ter `/commerce/sales-indicators`, que passa a ser a rota exigida no lugar da citada em 23.1. | Trocar a cada lote que criar rota nova. |
+
+### 24.8. Oportunidades fora do lote
+
+- `PosPayment` não tem índice por data. No volume medido não faz falta; avaliar com uma migração se uma empresa passar de centenas de milhares de vendas no balcão.
+- Categoria no Estoque parado filtra só a categoria exata, como antes, sem incluir as subcategorias.

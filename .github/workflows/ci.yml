@@ -110,7 +110,7 @@ jobs:
           pnpm --filter ./apps/api exec prisma migrate deploy --schema ../../prisma/schema.prisma
           pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand src/finance/financial-stabilization.postgres.spec.ts
 
-      # Comercial · Lotes 1, 3, 4 e 5: pedidos, separação, envios, devoluções, PDV, compras e suas contas a pagar, reposição e estoque em um PostgreSQL próprio e descartável.
+      # Comercial · Lotes 1, 3, 4, 5 e 6: pedidos, separação, envios, indicadores, devoluções, PDV, compras e suas contas a pagar, reposição e estoque em um PostgreSQL próprio e descartável.
       # Estas suítes só rodavam na máquina de quem desenvolvia; o endereço exato é a trava de segurança delas.
       - name: Commercial suites on disposable PostgreSQL
         env:
@@ -135,7 +135,8 @@ jobs:
             SALES_ORDERS_TEST_DATABASE_URL="$DATABASE_URL" RETURNS_SALES_TEST_DATABASE_URL="$DATABASE_URL" \
             ORDER_EDIT_TEST_DATABASE_URL="$DATABASE_URL" SALES_MONITOR_TEST_DATABASE_URL="$DATABASE_URL" \
             QUOTE_ORDER_TEST_DATABASE_URL="$DATABASE_URL" POS_TEST_DATABASE_URL="$DATABASE_URL" \
-            POS_REFUNDS_TEST_DATABASE_URL="$DATABASE_URL"
+            POS_REFUNDS_TEST_DATABASE_URL="$DATABASE_URL" COMMERCIAL_INSIGHTS_TEST_DATABASE_URL="$DATABASE_URL" \
+            SALES_INDICATORS_TEST_DATABASE_URL="$DATABASE_URL"
           report="$RUNNER_TEMP/commerce-postgres.json"
           pnpm --filter ./apps/api exec jest --config jest.config.js --runInBand --json --outputFile="$report" \
             src/commerce/commercial-volume.postgres.spec.ts src/commerce/shipments.postgres.spec.ts \
@@ -151,7 +152,8 @@ jobs:
             src/commerce/shipping.postgres.spec.ts src/commerce/sales-orders.postgres.spec.ts \
             src/commerce/sales-returns.postgres.spec.ts src/commerce/order-edit.postgres.spec.ts \
             src/commerce/sales-monitor.postgres.spec.ts src/commerce/quote-order.postgres.spec.ts \
-            src/commerce/pos.postgres.spec.ts src/commerce/pos-refunds.postgres.spec.ts
+            src/commerce/pos.postgres.spec.ts src/commerce/pos-refunds.postgres.spec.ts \
+            src/commerce/commercial-insights.postgres.spec.ts src/commerce/sales-indicators.postgres.spec.ts
           # Suíte pulada por engano não pode parecer aprovação.
           node -e 'const r = require(process.argv[1]); console.log(`comercial: total=${r.numTotalTests} aprovados=${r.numPassedTests} pulados=${r.numPendingTests}`); if (!r.success || !r.numTotalTests || r.numPendingTests) process.exit(1)' "$report"
 

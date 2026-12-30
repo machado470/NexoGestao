@@ -7,6 +7,7 @@ import { PosController, PosService } from "./pos";
 import { PosRefundsController, PosRefundsService } from "./pos-refunds";
 import { SalesOrdersService } from "./sales-orders";
 import { PurchasesService } from "./purchases";
+import { SalesIndicatorsService } from "./sales-indicators";
 import { CommerceService } from "./commerce.service";
 import { FinanceService } from "../finance/finance.service";
 import { ExpensesService } from "../expenses/expenses.service";
@@ -211,6 +212,12 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       expect(withPending.revenueByOrigin.pos).toMatchObject({ pendingRefundCents: 400, pendingRefundCount: 1, netCents: posNet });
     }
     expect(lineB.returnedQuantity).toBe(1);
+    // Comercial · Lote 6: os indicadores leem as mesmas vendas, sem frete nem cobrança, e o estorno a confirmar não desconta.
+    const { indicators } = await new SalesIndicatorsService(db as any).summary(org, { month: month() });
+    expect(indicators.registered).toMatchObject({ cents: 3350, records: 2, byOrigin: { orders: 0, pos: 3350 } });
+    expect(indicators.shipped).toMatchObject({ cents: 3350, records: 2 });
+    expect(indicators.received).toMatchObject({ cents: posNet, byOrigin: { orders: 0, pos: posNet } });
+    expect(indicators.returned).toMatchObject({ cents: 3000, records: 2 });
     // Read-only: nothing was written to Charge/Payment by the composition.
     expect(await db.charge.count({ where: { orgId: org } })).toBe(charges);
     expect(await db.payment.count({ where: { orgId: org } })).toBe(payments);

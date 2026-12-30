@@ -43,6 +43,7 @@ describe('MOD-03a: classificação das rotas por área comercial', () => {
     expect(classifyRoutePath('/commerce/purchase-orders/:id/receive')).toBe('compras_fornecedores')
     expect(classifyRoutePath('/commerce/fiscal-drafts')).toBe('gestao_fiscal')
     expect(classifyRoutePath('/commerce/insights')).toBe('inteligencia_empresarial')
+    expect(classifyRoutePath('/commerce/sales-indicators/orders/:id')).toBe('inteligencia_empresarial')
     expect(classifyRoutePath('/commerce/health')).toBe('core')
     expect(classifyRoutePath('/commerce/products/:id')).toBe('estoque_produtos')
     expect(classifyRoutePath('/commerce/stock-counts')).toBe('estoque_produtos')

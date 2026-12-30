@@ -8,8 +8,8 @@ export function refreshStock(utils: ReturnType<typeof trpc.useUtils>) {
 
 /** Um pedido, um envio ou uma correção de rastreio muda a fila, a bancada, os envios, a carteira e os indicadores de venda. */
 export function refreshShipping(utils: ReturnType<typeof trpc.useUtils>) {
-  const { shippingQueue, shippingOrder, shipments, shipment, salesOrders, salesOrder, salesMonitor, salesAbc } = utils.commerce;
-  return Promise.all([refreshStock(utils), ...[shippingQueue, shippingOrder, shipments, shipment, salesOrders, salesOrder, salesMonitor, salesAbc].map(query => query.invalidate())]);
+  const { shippingQueue, shippingOrder, shipments, shipment, salesOrders, salesOrder, salesMonitor, salesAbc, salesIndicators, salesIndicatorRecords, salesIndicatorOrder } = utils.commerce;
+  return Promise.all([refreshStock(utils), ...[shippingQueue, shippingOrder, shipments, shipment, salesOrders, salesOrder, salesMonitor, salesAbc, salesIndicators, salesIndicatorRecords, salesIndicatorOrder].map(query => query.invalidate())]);
 }
 
 /** Uma compra, um recebimento ou um cadastro muda listas, contagens, o fornecedor e a reposição. */

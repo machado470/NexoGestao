@@ -56,8 +56,14 @@ export interface StockAgingQuery {
   status?: string;
   sort?: string;
   class?: string;
+  /** Comercial · Lote 6: nome ou SKU, sem diferenciar acentos. */
+  q?: string;
+  /** Com página, `rows` traz só ela; sem página, a lista inteira (telas anteriores ao Lote 6 e planilha). */
+  page?: string;
 }
 
+const PAGE_SIZE = 20;
+const fold = (text: string) => text.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
@@ -74,7 +80,11 @@ export class StockAgingService {
     const cls = query.class ?? "all";
     if (!["all", "STAGNANT", "NEVER_SOLD", "NEW"].includes(cls)) throw new BadRequestException("Classe inválida.");
     for (const id of [query.categoryId, query.brandId]) if (id && !UUID.test(id)) throw new BadRequestException("Filtro inválido.");
-    return { days, status, sort, cls, categoryId: query.categoryId || null, brandId: query.brandId || null };
+    const page = query.page === undefined ? null : Number(query.page);
+    if (page !== null && (!Number.isInteger(page) || page < 1 || page > 100_000)) throw new BadRequestException("Página inválida");
+    const term = fold(String(query.q ?? "").trim());
+    if (term.length > 120) throw new BadRequestException("Busca muito longa.");
+    return { page, term, days, status, sort, cls, categoryId: query.categoryId || null, brandId: query.brandId || null };
   }
 
   /**
@@ -139,13 +149,15 @@ export class StockAgingService {
     const known = await knownCostProductIds(this.db, orgId, products.map((p) => p.id));
     const counts: Record<AgingClass, number> = { STAGNANT: 0, NEVER_SOLD: 0, NEW: 0, MOVING: 0 };
     let withoutAvailable = 0;
-    let immobilizedKnown = 0;
+    // Ao custo conhecido e no mesmo recorte: `stockCents` inclui o que vende bem e os recém-cadastrados.
+    const value = { STAGNANT: 0, NEVER_SOLD: 0, NEW: 0, MOVING: 0 } as Record<AgingClass, number>;
     let unknownCost = 0;
     const rows = [];
     for (const p of products) {
       if (f.status !== "all" && p.active !== (f.status === "active")) continue;
       if (f.categoryId && p.categoryId !== f.categoryId) continue;
       if (f.brandId && p.brandId !== f.brandId) continue;
+      if (f.term && !fold(`${p.name} ${p.sku}`).includes(f.term)) continue;
       const available = p.onHand - p.reservedQuantity;
       if (available <= 0) {
         withoutAvailable++;
@@ -153,12 +165,10 @@ export class StockAgingService {
       }
       const aging = classifyAging({ lastSaleAt: p.lastSaleAt, createdAt: p.createdAt, windowDays: f.days, now });
       counts[aging.class]++;
+      const cents = immobilizedCents(available, p.costCents, known.has(p.id));
+      value[aging.class] += cents ?? 0;
       if (aging.class === "MOVING") continue;
-      const value = immobilizedCents(available, p.costCents, known.has(p.id));
-      if (aging.class !== "NEW") {
-        if (value === null) unknownCost++;
-        else immobilizedKnown += value;
-      }
+      if (aging.class !== "NEW" && cents === null) unknownCost++;
       if (f.cls !== "all" && aging.class !== f.cls) continue;
       rows.push({
         productId: p.id, sku: p.sku, name: p.name, kind: p.kind, active: p.active,
@@ -168,7 +178,7 @@ export class StockAgingService {
         lastSaleAt: p.lastSaleAt?.toISOString() ?? null, lastEntryAt: p.lastEntryAt?.toISOString() ?? null,
         createdAt: p.createdAt.toISOString(),
         available, reserved: p.reservedQuantity, damaged: p.damagedQuantity,
-        unitCostCents: known.has(p.id) ? p.costCents : null, immobilizedCents: value,
+        unitCostCents: known.has(p.id) ? p.costCents : null, immobilizedCents: cents,
       });
     }
     // NEW products always last: they are shown for context, never as stagnant.
@@ -179,6 +189,8 @@ export class StockAgingService {
       (f.sort === "value" ? (b.immobilizedCents ?? -1) - (a.immobilizedCents ?? -1) || age(b) - age(a) : age(b) - age(a) || (b.immobilizedCents ?? -1) - (a.immobilizedCents ?? -1)) ||
       a.sku.localeCompare(b.sku),
     );
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    const page = Math.min(f.page ?? 1, pages);
     return {
       generatedAt: now.toISOString(),
       currency: org.currency,
@@ -190,7 +202,10 @@ export class StockAgingService {
         moving: counts.MOVING,
         withoutAvailable,
         /** Stagnant + never sold, only where the cost is known. */
-        immobilizedCents: immobilizedKnown,
+        immobilizedCents: value.STAGNANT + value.NEVER_SOLD,
+        stagnantCents: value.STAGNANT,
+        neverSoldCents: value.NEVER_SOLD,
+        stockCents: value.STAGNANT + value.NEVER_SOLD + value.NEW + value.MOVING,
         unknownCostProducts: unknownCost,
       },
       rules: [
@@ -200,12 +215,13 @@ export class StockAgingService {
         "Valor imobilizado = disponível × custo, somente quando o custo é conhecido.",
         `Recém-cadastrado: cadastrado há menos de ${f.days} dias e sem venda — não é considerado parado.`,
       ],
-      rows,
+      total: rows.length, page, pages: f.page === null ? 1 : pages,
+      rows: f.page === null ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
     };
   }
 
   async csv(orgId: string, query: StockAgingQuery) {
-    const report = await this.report(orgId, query);
+    const report = await this.report(orgId, { ...query, page: undefined });
     const money = (cents: number | null) => (cents === null ? "" : (cents / 100).toFixed(2).replace(".", ","));
     const date = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
     const lines = [
@@ -225,26 +241,10 @@ export class StockAgingService {
 @Roles("ADMIN")
 export class StockAgingController {
   constructor(private readonly service: StockAgingService) {}
-  @Get("stock-aging") report(
-    @Org() org: string,
-    @Query("days") days?: string,
-    @Query("categoryId") categoryId?: string,
-    @Query("brandId") brandId?: string,
-    @Query("status") status?: string,
-    @Query("sort") sort?: string,
-    @Query("class") cls?: string,
-  ) {
-    return this.service.report(org, { days, categoryId, brandId, status, sort, class: cls });
+  @Get("stock-aging") report(@Org() org: string, @Query() query: StockAgingQuery) {
+    return this.service.report(org, query);
   }
-  @Get("stock-aging/export") export(
-    @Org() org: string,
-    @Query("days") days?: string,
-    @Query("categoryId") categoryId?: string,
-    @Query("brandId") brandId?: string,
-    @Query("status") status?: string,
-    @Query("sort") sort?: string,
-    @Query("class") cls?: string,
-  ) {
-    return this.service.csv(org, { days, categoryId, brandId, status, sort, class: cls });
+  @Get("stock-aging/export") export(@Org() org: string, @Query() query: StockAgingQuery) {
+    return this.service.csv(org, query);
   }
 }

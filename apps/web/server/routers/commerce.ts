@@ -48,6 +48,11 @@ import {
   kitCompositionInput,
   salesOrderEditInput,
   salesOrderEditPreviewSchema,
+  salesIndicatorOrderSchema,
+  salesIndicatorRecordsInput,
+  salesIndicatorRecordsSchema,
+  salesIndicatorsInput,
+  salesIndicatorsSchema,
   stockAgingInput,
   stockAgingSchema,
   priceHistorySchema,
@@ -133,6 +138,8 @@ function stockAgingParams(input: z.infer<typeof stockAgingInput>) {
   const params = new URLSearchParams({ days: String(input.days), status: input.status, sort: input.sort, class: input.class });
   if (input.categoryId) params.set("categoryId", input.categoryId);
   if (input.brandId) params.set("brandId", input.brandId);
+  if (input.q) params.set("q", input.q);
+  if (input.page) params.set("page", String(input.page));
   return params.toString();
 }
 /** Comercial · Lote 3: só filtros validados seguem para a API (nunca orgId); campo vazio não é enviado. */
@@ -397,6 +404,15 @@ export const commerceRouter = router({
         await read(ctx, `insights${input.month ? `?month=${input.month}` : ""}`)
       )
     ),
+  salesIndicators: adminProcedure.input(salesIndicatorsInput).query(async ({ ctx, input }) =>
+    salesIndicatorsSchema.parse(await read(ctx, `sales-indicators?${stockParams(input)}`))
+  ),
+  salesIndicatorRecords: adminProcedure.input(salesIndicatorRecordsInput).query(async ({ ctx, input }) =>
+    salesIndicatorRecordsSchema.parse(await read(ctx, `sales-indicators/records?${stockParams(input)}`))
+  ),
+  salesIndicatorOrder: adminProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) =>
+    salesIndicatorOrderSchema.parse(await read(ctx, `sales-indicators/orders/${input.id}`))
+  ),
   restock: adminProcedure
     .input(
       z.object({

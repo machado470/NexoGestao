@@ -322,6 +322,45 @@ describe("commercial insights boundary (ECOM-16)", () => {
   });
 });
 
+describe("Comercial · Lote 6: leituras dos Indicadores", () => {
+  const id = "0b9d1a52-5a55-4c1b-9b1e-1f2a3b4c5d06";
+  const number = { cents: -200, records: 1, refunds: 1, byOrigin: { orders: 0, pos: -200 }, previousCents: 0, changePct: null, days: [{ date: "2026-12-01", cents: -200, previousCents: null }, { date: "2026-12-31", cents: null, previousCents: null }] };
+  const summary = {
+    month: "2026-12", previousMonth: "2026-11", today: "2026-12-30", comparedDays: 30, timezone: "America/Sao_Paulo", currency: "BRL",
+    indicators: { registered: number, shipped: number, received: number, returned: number }, topProducts: [{ productId: id, sku: "CABO", name: "Cabo", units: 2, cents: 100 }], otherCurrencyOrders: 0,
+  };
+  const list = {
+    cents: 100, byOrigin: { orders: 100, pos: 0 }, records: 1, refunds: 0, currency: "BRL", total: 1, page: 1, pages: 1,
+    items: [{ kind: "SHIPMENT", id, orderId: id, at: "2026-12-10T12:00:00Z", cents: 100, pos: false, customer: null, units: 2, orderUnits: 6, damagedUnits: 0, method: null }],
+  };
+
+  it("é só para administrador, e nada chega à API sem isso", async () => {
+    for (const role of ["MANAGER", "STAFF", "VIEWER"] as Role[]) {
+      const caller = commerceRouter.createCaller(context(role));
+      for (const call of [() => caller.salesIndicators({}), () => caller.salesIndicatorRecords({ metric: "shipped" }), () => caller.salesIndicatorOrder({ id })])
+        await expect(call()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("repassa só filtros validados e mantém valor negativo e dia vazio", async () => {
+    const caller = commerceRouter.createCaller(context("ADMIN"));
+    fetch.mockResolvedValue(summary);
+    const result = await caller.salesIndicators({ month: "2026-12", channel: "pos", orgId: "alheia" } as any);
+    expect(fetch.mock.calls[0][1]).toBe("/commerce/sales-indicators?month=2026-12&channel=pos");
+    expect(result.indicators.received).toMatchObject({ cents: -200, changePct: null });
+    expect(result.indicators.received.days[1].cents).toBeNull();
+    fetch.mockResolvedValue(list);
+    await caller.salesIndicatorRecords({ month: "2026-12", metric: "shipped", day: 10, page: 2 });
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/sales-indicators/records?month=2026-12&metric=shipped&day=10&page=2");
+    fetch.mockReset();
+    for (const bad of [{ metric: "profit" }, { metric: "shipped", day: 32 }, { metric: "shipped", page: 0 }, { metric: "shipped", month: "2026-13" }, { metric: "shipped", channel: "site" }])
+      await expect(caller.salesIndicatorRecords(bad as any)).rejects.toThrow();
+    await expect(caller.salesIndicatorOrder({ id: "../insights" })).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe("restock boundary (ECOM-18)", () => {
   it("is ADMIN-only, bounds parameters and rejects automatic purchases", async () => {
     await expect(commerceRouter.createCaller(context("MANAGER")).restock({ windowDays: 30, reviewDays: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -842,7 +881,8 @@ describe("stock aging boundary (ECOM-18)", () => {
   const payload = {
     generatedAt: "x", currency: "BRL",
     filters: { days: 90, status: "active", sort: "value", class: "all", categoryId: id, brandId: null },
-    summary: { stagnant: 1, neverSold: 1, new: 0, moving: 2, withoutAvailable: 0, immobilizedCents: 5000, unknownCostProducts: 1 },
+    summary: { stagnant: 1, neverSold: 1, new: 0, moving: 2, withoutAvailable: 0, immobilizedCents: 5000, stagnantCents: 5000, neverSoldCents: 0, stockCents: 9000, unknownCostProducts: 1 },
+    total: 2, page: 1, pages: 1,
     rules: ["r"],
     rows: [
       { productId: id, sku: "PARADO", name: "Parado", kind: "SIMPLE", active: true, category: null, brand: null, class: "STAGNANT", classLabel: "Parado", daysWithoutSale: 120, daysSinceCreated: 400, lastSaleAt: "2026-08-09T00:00:00Z", lastEntryAt: null, createdAt: "x", available: 10, reserved: 0, damaged: 0, unitCostCents: 500, immobilizedCents: 5000 },
@@ -857,8 +897,11 @@ describe("stock aging boundary (ECOM-18)", () => {
     const r = await caller.stockAging({ days: 90, sort: "value", categoryId: id, orgId: "forged" } as any);
     expect(fetch.mock.calls[0][1]).toBe(`/commerce/stock-aging?days=90&status=active&sort=value&class=all&categoryId=${id}`);
     expect(r.rows[1].immobilizedCents).toBeNull();
+    // Comercial · Lote 6: busca e página são da API; sem página (aba antiga), o endereço continua o mesmo.
+    await caller.stockAging({ q: " cabo & fio ", page: 2 });
+    expect(fetch.mock.calls[1][1]).toBe("/commerce/stock-aging?days=90&status=active&sort=days&class=all&q=cabo+%26+fio&page=2");
     fetch.mockReset();
-    for (const bad of [{ days: 45 }, { status: "deleted" }, { sort: "name" }, { categoryId: "x" }, { class: "MOVING" }]) {
+    for (const bad of [{ page: 0 }, { days: 45 }, { status: "deleted" }, { sort: "name" }, { categoryId: "x" }, { class: "MOVING" }]) {
       await expect(caller.stockAging(bad as any)).rejects.toThrow();
     }
     expect(fetch).not.toHaveBeenCalled();
