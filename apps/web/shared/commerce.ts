@@ -1146,7 +1146,8 @@ export const shipmentTrackingInput = z.object({
 export const shipmentInput = z.object({
   id: z.string().uuid(),
   entryKey: key,
-  lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) })).min(1).max(100),
+  // `shippedQuantity` é o que a tela mostrava como já enviado; as abas anteriores não informam.
+  lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000), shippedQuantity: z.number().int().min(0).max(1000000).optional() })).min(1).max(100),
   carrier: z.string().trim().max(80).optional(),
   trackingCode: z.string().trim().max(100).optional(),
   notes: z.string().trim().max(500).optional(),
@@ -1207,10 +1208,15 @@ const pickingOrderSchema = z.object({
     .nullable()
     .default(null),
 });
+/** Resposta de um envio: o pedido como ficou e o envio que esta tentativa registrou, mesmo que outro tenha saído junto. */
+export const shippedOrderSchema = salesOrderSchema.extend({ shipmentId: z.string().uuid() });
+export const benchInput = z.object({ id: z.string().uuid(), attempt: key.optional() });
 /** Bancada: um pedido pelo identificador. `order` é nulo quando não há o que separar; `status` diz por quê. */
 export const benchSchema = z.object({
   id: z.string().uuid(),
   status: salesOrderStatus,
+  /** O envio da tentativa informada na leitura, quando ela foi registrada. */
+  registered: z.object({ shipmentId: z.string().uuid(), units: z.number().int().positive(), toCharge: z.boolean() }).nullable(),
   order: pickingOrderSchema
     .pick({ id: true, createdAt: true, packageEstimate: true })
     .extend({
@@ -1223,7 +1229,8 @@ export const benchSchema = z.object({
     })
     .nullable(),
 });
-export type BenchOrder = NonNullable<z.infer<typeof benchSchema>["order"]>;
+export type Bench = z.infer<typeof benchSchema>;
+export type BenchOrder = NonNullable<Bench["order"]>;
 /**
  * TEMPORÁRIO, até `PickingOrder`: contrato das abas anteriores ao Lote 5. Remoção: Plano Mestre, seção 23.1.
  * Comercial · Lote 1: a fila é paginada e pesquisada no servidor; `summary` cobre a fila inteira, sem o filtro.

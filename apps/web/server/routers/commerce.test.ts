@@ -1078,15 +1078,42 @@ describe("Comercial · Lote 5 — Separação e envio", () => {
     expect(item).not.toHaveProperty("notes");
     const line = { id, productId: id, sku: "CABO", name: "Cabo", quantity: 5, shippedQuantity: 2, pending: 3, barcode: "789", kind: "SIMPLE", binLocation: null, components: [], unitCostCents: 999 };
     const order = { id, createdAt: "x", notes: null, customer: { id, name: "Ateliê", address: null, cpfCnpj: "interno", phone: "interno" }, charge: null, lines: [line], packageEstimate: null, sharedBarcodes: [{ barcode: "789", products: [{ productId: id, sku: "CABO", name: "Cabo" }, { productId: other, sku: "FIO", name: "Fio" }] }] };
-    fetch.mockResolvedValue({ id, status: "OPEN", order });
+    fetch.mockResolvedValue({ id, status: "OPEN", order, registered: null });
     const bench = await admin().shippingOrder({ id });
     expect(fetch.mock.calls.at(-1)![1]).toBe(`/commerce/shipping/orders/${id}`);
     expect(JSON.stringify(bench)).not.toMatch(/interno|unitCostCents/);
     expect(bench.order!.sharedBarcodes[0].products).toHaveLength(2);
     // Sem saber dos códigos repetidos a leitura poderia contar o produto errado: a resposta é recusada.
     const { sharedBarcodes: _shared, ...incomplete } = order;
-    fetch.mockResolvedValue({ id, status: "OPEN", order: incomplete });
+    fetch.mockResolvedValue({ id, status: "OPEN", order: incomplete, registered: null });
     await expect(admin().shippingOrder({ id })).rejects.toThrow();
+  });
+
+  it("o envio leva a chave e o que a tela viu, e a resposta aponta o envio desta tentativa", async () => {
+    const sale = {
+      id, status: "OPEN", channel: "DIRECT", customerId: null, customer: null, subtotalCents: 1000, discountCents: 0, shippingCents: 0, totalCents: 1000, currency: "BRL", notes: null, createdAt: "2026-12-29T12:00:00Z", fulfilledAt: null, canceledAt: null, cancelReason: null,
+      lines: [], reservations: [], shipments: [{ id: other, carrier: null, trackingCode: null, notes: null, shippedAt: "2026-12-29T12:00:01Z", lines: [] }],
+    };
+    fetch.mockResolvedValue({ ...sale, shipmentId: id });
+    const input = { id, entryKey: "tentativa-1", lines: [{ orderLineId: id, quantity: 2, shippedQuantity: 1 }] };
+    const result = await admin().shipSalesOrder(input);
+    expect([result.shipmentId, result.shipments[0].id]).toEqual([id, other]);
+    expect(JSON.parse(fetch.mock.calls[0][2]!.body as string)).toEqual({ entryKey: "tentativa-1", lines: input.lines });
+    // Sem dizer qual foi o envio, a resposta não vale como confirmação: a tela pergunta pela chave.
+    fetch.mockResolvedValue(sale);
+    await expect(admin().shipSalesOrder(input)).rejects.toThrow();
+    // Aba anterior: não informa o que viu, e o envio continua aceito.
+    fetch.mockResolvedValue({ ...sale, shipmentId: id });
+    await admin().shipSalesOrder({ ...input, lines: [{ orderLineId: id, quantity: 2 }] });
+    expect(JSON.parse(fetch.mock.calls.at(-1)![2]!.body as string).lines).toEqual([{ orderLineId: id, quantity: 2 }]);
+  });
+
+  it("a bancada pergunta pela tentativa sem resposta", async () => {
+    const registered = { shipmentId: other, units: 2, toCharge: true };
+    fetch.mockResolvedValue({ id, status: "FULFILLED", order: null, registered: { ...registered, entryKey: "interno" } });
+    expect(await admin().shippingOrder({ id, attempt: "tentativa&1" })).toEqual({ id, status: "FULFILLED", order: null, registered });
+    expect(fetch.mock.calls[0][1]).toBe(`/commerce/shipping/orders/${id}?attempt=tentativa%261`);
+    await expect(admin().shippingOrder({ id, attempt: "curta" })).rejects.toThrow();
   });
 
   it("a correção de rastreio leva só transportadora, rastreio e o que a pessoa viu", async () => {

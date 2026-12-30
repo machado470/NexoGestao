@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PickingDraft } from "./picking-rules";
-import { listPickings, readPicking, savePicking } from "./picking-storage";
+import { listPickings, readAttempt, readPicking, saveAttempt, savePicking } from "./picking-storage";
 
 const A = "a0000000-0000-4000-8000-000000000001", B = "a0000000-0000-4000-8000-000000000002";
 const NOW = 1_800_000_000_000, DAY = 86_400_000;
@@ -57,10 +57,34 @@ describe("Conferência guardada neste aparelho", () => {
     expect(values.size).toBe(0);
   });
 
+  it("guarda a chave do envio sem resposta, isolada, com prazo e fora da lista de conferências", () => {
+    expect(readAttempt(ana, A, NOW)).toBeNull();
+    expect(saveAttempt(ana, A, B, NOW)).toBe(true);
+    expect(readAttempt(ana, A, NOW)).toBe(B);
+    expect(Object.keys(JSON.parse([...values.values()][0])).sort()).toEqual(["at", "key"]);
+    for (const [who, order] of [[{ organizationId: "org-2", id: "ana" }, A], [{ organizationId: "org-1", id: "rui" }, A], [ana, B], [null, A]] as const) expect(readAttempt(who, order, NOW)).toBeNull();
+    // Conferência e tentativa não se apagam uma à outra.
+    savePicking(ana, A, draft());
+    expect(listPickings(ana, NOW)).toHaveLength(1);
+    savePicking(ana, A, null);
+    expect(readAttempt(ana, A, NOW)).toBe(B);
+    expect(listPickings(ana, NOW)).toEqual([]);
+    expect(readAttempt(ana, A, NOW + 7 * DAY)).toBeNull();
+    expect(values.size).toBe(0);
+    saveAttempt(ana, A, B, NOW);
+    values.set([...values.keys()][0], '{"key":"<script>","at":1}');
+    expect(readAttempt(ana, A, NOW)).toBeNull();
+    saveAttempt(ana, A, B, NOW);
+    saveAttempt(ana, A, null);
+    expect(values.size).toBe(0);
+  });
+
   it("avisa quando o aparelho não guardou", () => {
     vi.stubGlobal("window", { localStorage: { setItem: () => { throw new Error("cheio"); }, getItem: () => { throw new Error("bloqueado"); }, get length(): number { throw new Error("bloqueado"); } } });
     expect(savePicking(ana, A, draft())).toBe(false);
     expect(readPicking(ana, A, NOW)).toBeNull();
     expect(listPickings(ana, NOW)).toEqual([]);
+    expect(saveAttempt(ana, A, B)).toBe(false);
+    expect(readAttempt(ana, A)).toBeNull();
   });
 });

@@ -157,7 +157,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     // Conclusão pela mesma rota; o pedido sai da fila e da bancada.
     await ship(order, [["CABO", 1], ["KIT", 1]], { trackingCode: "RS-2" }).expect(201);
     expect(await get("shipping/queue")).toMatchObject({ total: 0, items: [], pendingUnits: 0 });
-    expect(await get(`shipping/orders/${order.id}`)).toEqual({ id: order.id, status: "FULFILLED", order: null });
+    expect(await get(`shipping/orders/${order.id}`)).toEqual({ id: order.id, status: "FULFILLED", order: null, registered: null });
     expect(await get("shipping/shipments")).toMatchObject({ total: 2, totals: { ALL: 2, WITH: 2, WITHOUT: 0 } });
     // A devolução continua no pedido e não altera o histórico de envios.
     await http("post", `sales-orders/${order.id}/returns`).send({ entryKey: "rt-" + uuid(), reason: "avaria", lines: [{ orderLineId: order.lines.find((l: any) => l.sku === "KIT").id, quantity: 1, condition: "SELLABLE" }] }).expect(201);
@@ -277,7 +277,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect((await get(`shipping/orders/${kit.id}`)).order.sharedBarcodes).toEqual([{ barcode: "7892", products: [expect.objectContaining({ sku: "GEMEO" }), expect.objectContaining({ sku: "PLUGUE" })] }]);
     await db.inventoryProduct.update({ where: { id: p.twin.id }, data: { barcode: null } });
     for (const { id } of [order, kit]) await http("post", `sales-orders/${id}/cancel`).send({ reason: "teste" }).expect(201);
-    expect(await get(`shipping/orders/${order.id}`)).toEqual({ id: order.id, status: "CANCELED", order: null });
+    expect(await get(`shipping/orders/${order.id}`)).toEqual({ id: order.id, status: "CANCELED", order: null, registered: null });
   });
 
   it("filters, counts and pages the whole queue, not only the page shown", async () => {

@@ -3,7 +3,7 @@ import {
   UnauthorizedException, UseGuards,
 } from "@nestjs/common";
 import { Transform, Type } from "class-transformer";
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf } from "class-validator";
 import { Prisma } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { Org } from "../auth/decorators/org.decorator";
@@ -37,6 +37,10 @@ export class ShippingQueueDto extends PageDto {
   @Transform(({ value }) => (typeof value === "string" ? value.split(",").filter(Boolean) : value))
   @IsArray() @ArrayMaxSize(CHECKING_LIMIT) @IsUUID(undefined, { each: true })
   checking?: string[];
+}
+export class BenchQueryDto {
+  /** Chave de um envio cuja resposta a tela não recebeu: a leitura do pedido diz se ele foi registrado. */
+  @IsOptional() @IsString() @MinLength(8) @MaxLength(100) attempt?: string;
 }
 export class ShipmentsQueryDto extends PageDto {
   @IsOptional() @IsIn(["with", "without"]) tracking?: "with" | "without";
@@ -129,18 +133,28 @@ export class ShippingService {
   }
 
   /** Bancada: um pedido pelo identificador. `order` é nulo quando não há o que separar; `status` diz por quê. */
-  async order(orgId: string, id: string) {
+  async order(orgId: string, id: string, attempt?: string) {
+    // Antes do pedido: se o envio for registrado entre as duas leituras, a tela vê o pedido novo e pergunta de novo.
+    const found = attempt
+      ? await this.db.shipment.findFirst({ where: { orgId, salesOrderId: id, entryKey: attempt }, select: { id: true, lines: { select: { quantity: true } } } })
+      : null;
     const row = await this.db.salesOrder.findFirst({
       where: { id, orgId },
       select: { ...pickingSelect, notes: true, customer: { select: { id: true, name: true, address: true } }, charges: activeCharge },
     });
     if (!row) throw new NotFoundException("Pedido não encontrado nesta empresa.");
+    const registered = found && {
+      shipmentId: found.id,
+      units: found.lines.reduce((sum, line) => sum + line.quantity, 0),
+      toCharge: row.status === "FULFILLED" && Boolean(row.customer) && !row.charges.length,
+    };
     const pending = row.status === "OPEN" && row.lines.some((line) => line.shippedQuantity < line.quantity);
-    if (!pending) return { id: row.id, status: row.status, order: null };
+    if (!pending) return { id: row.id, status: row.status, order: null, registered };
     const lines = pickingLines(row.lines);
     return {
       id: row.id,
       status: row.status,
+      registered,
       order: {
         id: row.id, createdAt: row.createdAt, notes: row.notes, customer: row.customer, charge: row.charges[0]?.status ?? null,
         lines: lines.map(({ weightGrams: _w, lengthMm: _l, widthMm: _wd, heightMm: _h, components, ...line }) => ({
@@ -316,8 +330,8 @@ export class ShippingController {
   @Get("queue") queue(@Org() org: string, @Query() query: ShippingQueueDto) {
     return this.service.queue(org, query);
   }
-  @Get("orders/:id") order(@Org() org: string, @Param("id", ParseUUIDPipe) id: string) {
-    return this.service.order(org, id);
+  @Get("orders/:id") order(@Org() org: string, @Param("id", ParseUUIDPipe) id: string, @Query() query: BenchQueryDto) {
+    return this.service.order(org, id, query.attempt);
   }
   @Get("shipments") shipments(@Org() org: string, @Query() query: ShipmentsQueryDto) {
     return this.service.shipments(org, query);

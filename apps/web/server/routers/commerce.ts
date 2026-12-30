@@ -28,6 +28,7 @@ import {
   productUpdateInput,
   shipmentInput,
   salesOrderChargeFilter,
+  benchInput,
   benchSchema,
   shippingQueueInput,
   shippingQueueSchema,
@@ -94,6 +95,7 @@ import {
   purchaseOrdersSchema,
   purchaseReceiptInput,
   salesOrderSchema,
+  shippedOrderSchema,
   salesOrdersSchema,
   salesOrderStatus,
   abcMetric,
@@ -455,8 +457,8 @@ export const commerceRouter = router({
   shippingQueue: adminProcedure.input(shippingQueueInput).query(async ({ ctx, input: { checking, ...input } }) =>
     shippingQueueSchema.parse(await read(ctx, `shipping/queue?${stockParams({ ...input, checking: checking.join(",") })}`))
   ),
-  shippingOrder: adminProcedure.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) =>
-    benchSchema.parse(await read(ctx, `shipping/orders/${input.id}`))
+  shippingOrder: adminProcedure.input(benchInput).query(async ({ ctx, input }) =>
+    benchSchema.parse(await read(ctx, `shipping/orders/${input.id}${input.attempt ? `?attempt=${encodeURIComponent(input.attempt)}` : ""}`))
   ),
   shipments: adminProcedure.input(shipmentsInput).query(async ({ ctx, input }) =>
     shipmentsSchema.parse(await read(ctx, `shipping/shipments?${stockParams(input)}`))
@@ -480,7 +482,7 @@ export const commerceRouter = router({
   shipSalesOrder: adminProcedure
     .input(shipmentInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
-      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
+      shippedOrderSchema.parse(await write(ctx, `sales-orders/${id}/shipments`, input))
     ),
   updateProduct: adminProcedure
     .input(productUpdateInput.extend({ photo: photoInput }))

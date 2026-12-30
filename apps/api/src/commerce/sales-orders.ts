@@ -76,6 +76,8 @@ export class CreateSalesOrderDto {
 export class ShipmentLineDto {
   @IsUUID() orderLineId!: string;
   @IsInt() @Min(1) @Max(1000000) quantity!: number;
+  /** O que a tela mostrava como já enviado. Se outro envio saiu depois disso, este é recusado. As abas anteriores não informam. */
+  @IsOptional() @IsInt() @Min(0) @Max(1000000) shippedQuantity?: number;
 }
 
 export class ShipmentDto {
@@ -705,7 +707,7 @@ export class SalesOrdersService {
     id: string,
     entryKey: string,
     requestHash: string,
-    lines: Array<{ orderLineId: string; quantity: number }>,
+    lines: ShipmentLineDto[],
     meta: { carrier: string | null; trackingCode: string | null; notes: string | null },
   ) {
     const status = await this.lockOrder(tx, orgId, id);
@@ -726,6 +728,11 @@ export class SalesOrdersService {
       orderBy: { id: "asc" },
     });
     if (orderLines.length !== ids.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
+    // Lido com o pedido travado: duas telas com a mesma leitura não enviam as mesmas peças duas vezes.
+    const seen = new Map(lines.map((l) => [l.orderLineId, l.shippedQuantity]));
+    if (orderLines.some((line) => (seen.get(line.id) ?? line.shippedQuantity) !== line.shippedQuantity)) {
+      throw new ConflictException("O pedido mudou depois que você abriu esta tela: outro envio foi registrado. Nada foi enviado agora. Confira de novo.");
+    }
     // ECOM-03: a kit ships the components of the revision recorded on its line (the ones reserved at sale time).
     const partsOf = await lineParts(tx, orgId, orderLines.map((l) => ({ productId: l.productId, kind: l.product.kind, kitRevisionId: l.kitRevisionId })));
     const quantityOf = new Map(lines.map((l) => [l.orderLineId, l.quantity]));
@@ -817,7 +824,7 @@ export class SalesOrdersService {
       .digest("hex");
   }
 
-  /** Partial or complete shipment of an OPEN order; idempotent by entryKey + content hash. */
+  /** Partial or complete shipment of an OPEN order; idempotent by entryKey + content hash. `shipmentId` is the one this attempt registered. */
   async ship(orgId: string, actorUserId: string, id: string, input: ShipmentDto) {
     const requestHash = this.shipmentHash(id, input);
     const meta = {
@@ -825,14 +832,16 @@ export class SalesOrdersService {
       trackingCode: input.trackingCode?.trim() || null,
       notes: input.notes?.trim() || null,
     };
+    let shipment: { id: string };
     try {
-      await this.db.$transaction((tx) => this.shipInTx(tx, orgId, actorUserId, id, input.entryKey, requestHash, input.lines, meta));
+      shipment = await this.db.$transaction((tx) => this.shipInTx(tx, orgId, actorUserId, id, input.entryKey, requestHash, input.lines, meta));
     } catch (error) {
       if ((error as { code?: string }).code !== "P2002") throw error;
       const saved = await this.db.shipment.findUnique({ where: { orgId_entryKey: { orgId, entryKey: input.entryKey } } });
       if (!saved || saved.requestHash !== requestHash) throw new ConflictException("A chave deste envio já foi usada com outros dados.");
+      shipment = saved;
     }
-    return this.get(orgId, id);
+    return { ...(await this.get(orgId, id)), shipmentId: shipment.id };
   }
 
   /** Ships everything still pending (legacy "expedir" action), through the same shipping path. */

@@ -93,9 +93,9 @@ export function PickingPage() {
       {notice ? (
         <div role="status" data-picking-notice className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[var(--success)] bg-[var(--surface-primary)] px-3 py-2 text-sm">
           <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-[var(--success)]" />
-          <span className="min-w-0 flex-1 basis-56 font-medium">{notice.complete ? `Envio de ${plural(notice.units, "unidade", "unidades")} registrado. Pedido ${orderCode(notice.orderId)} concluído.` : `Envio parcial de ${plural(notice.units, "unidade", "unidades")} registrado.`}</span>
+          <span className="min-w-0 flex-1 basis-56 font-medium">{`${notice.complete ? "Envio" : "Envio parcial"} de ${plural(notice.units, "unidade", "unidades")} ${notice.recovered ? "confirmado: já estava registrado" : "registrado"}.${notice.complete ? ` Pedido ${orderCode(notice.orderId)} concluído.` : ""}`}</span>
           {notice.toCharge ? <Button asChild variant="outline" className="min-h-11"><Link href={`/sales-orders?order=${notice.orderId}`}>Gerar cobrança</Link></Button> : null}
-          {notice.shipmentId ? <Button type="button" variant="outline" className="min-h-11" onClick={() => openTarget({ kind: "shipment", id: notice.shipmentId! })}>Ver envio</Button> : null}
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => openTarget({ kind: "shipment", id: notice.shipmentId })}>Ver envio</Button>
           {notice.next ? <Button type="button" className="min-h-11" onClick={() => openTarget({ kind: "order", id: notice.next! })}>Separar o próximo</Button> : null}
         </div>
       ) : null}

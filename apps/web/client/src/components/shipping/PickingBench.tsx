@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { ListChecks, Minus, PackageCheck, Plus, ScanLine, FileText } from "lucide-react";
 import { Link } from "wouter";
 import { AppEmptyState } from "@/components/app-system";
@@ -14,14 +14,17 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { Field, ReadState, muted } from "@/pages/CommercePages";
 import { formatVolume, formatWeight, mmToCmInput } from "@/pages/productPhysical";
-import type { BenchOrder } from "@shared/commerce";
+import type { Bench as BenchData, BenchOrder } from "@shared/commerce";
 import {
   benchNeeds, chargeFact, counted, countProduct, hasLooseKitPieces, lineMarks, pickingUnavailable, pieces, readyUnits, restoreDraft, scan, toDraft, waitingDays, waitingText,
   type Need, type ScanResult,
 } from "./picking-rules";
-import { readPicking, savePicking, type Identity } from "./picking-storage";
+import { readAttempt, readPicking, saveAttempt, savePicking, type Identity } from "./picking-storage";
 
-export type Shipped = { orderId: string; shipmentId: string | undefined; units: number; complete: boolean; toCharge: boolean };
+/** `recovered`: a resposta não chegou, e o envio foi reconhecido depois pela chave da tentativa. */
+export type Shipped = { orderId: string; shipmentId: string; units: number; complete: boolean; toCharge: boolean; recovered: boolean };
+/** Recusas da própria API: nada foi registrado. Qualquer outra falha pode ter acontecido depois do registro. */
+const REFUSED = new Set(["BAD_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND", "CONFLICT", "TOO_MANY_REQUESTS"]);
 type Status = Parameters<typeof pickingUnavailable>[0];
 type Feedback = { text: string; tone: "ok" | "warn" | "danger" };
 const feedbackColor = { ok: "text-[var(--success)]", warn: "text-[var(--warning)]", danger: "text-[var(--danger)]" } as const;
@@ -46,8 +49,10 @@ function CountBox({ need, value, onChange }: { need: Need; value: number; onChan
   );
 }
 
-function Bench({ order, beside, identity, today, timezone, onSaved, onDirty, onShipped, onConflict }: {
+function Bench({ order, reading, beside, identity, today, timezone, onSaved, onDirty, onShipped, onUnconfirmed, onRefresh }: {
   order: BenchOrder;
+  /** Só "current" libera o envio. Sem leitura atual, a conferência continua e o envio espera. */
+  reading: "current" | "checking" | "failed";
   /** Ao lado da lista ou em janela: o rodapé fixo acompanha o recuo de cada uma. */
   beside: boolean;
   identity: Identity;
@@ -56,7 +61,9 @@ function Bench({ order, beside, identity, today, timezone, onSaved, onDirty, onS
   onSaved: () => void;
   onDirty: (dirty: boolean, busy: boolean) => void;
   onShipped: (result: Shipped) => void;
-  onConflict: () => void;
+  /** O envio não teve resposta de sucesso: relê o pedido e pergunta por esta tentativa. */
+  onUnconfirmed: (attempt: string) => void;
+  onRefresh: () => void;
 }) {
   const ship = trpc.commerce.shipSalesOrder.useMutation();
   const ids = useId();
@@ -101,6 +108,7 @@ function Bench({ order, beside, identity, today, timezone, onSaved, onDirty, onS
   const [tracking, setTracking] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const update = (next: Record<string, number>) => setDraft({ marks, counts: next, discarded: false });
 
   const typed = Boolean(carrier.trim() || tracking.trim() || notes.trim());
@@ -126,28 +134,31 @@ function Bench({ order, beside, identity, today, timezone, onSaved, onDirty, onS
   };
   const identify = (candidate: Extract<ScanResult, { kind: "choose" }>["candidates"][number]) => { setChoice(null); apply(countProduct(order, needs, counts, candidate)); };
 
-  const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  // Uma tentativa por vez: a chave só muda depois que a API disser o que houve com ela, mesmo se os dados mudarem.
+  const attempt = useRef<string | null>(null);
   const submit = async () => {
-    if (ship.isPending || !selected.length) return;
+    if (ship.isPending || !selected.length || reading !== "current") return;
     setError("");
+    setUnconfirmed(false);
     const payload = {
-      lines: selected.map(({ line, quantity }) => ({ orderLineId: line.id, quantity })),
+      lines: selected.map(({ line, quantity }) => ({ orderLineId: line.id, quantity, shippedQuantity: line.shippedQuantity })),
       carrier: carrier.trim() || undefined, trackingCode: tracking.trim() || undefined, notes: notes.trim() || undefined,
     };
-    // Repetir o mesmo envio usa a mesma chave: uma resposta perdida não vira segunda baixa.
-    const fingerprint = JSON.stringify(payload);
-    if (keyRef.current?.fingerprint !== fingerprint) keyRef.current = { fingerprint, key: crypto.randomUUID() };
+    const entryKey = attempt.current ??= readAttempt(identity, order.id) ?? crypto.randomUUID();
+    // Antes de enviar: se a página cair sem a resposta, a próxima abertura pergunta por esta chave.
+    saveAttempt(identity, order.id, entryKey);
     try {
-      const result = await ship.mutateAsync({ id: order.id, entryKey: keyRef.current.key, ...payload });
-      keyRef.current = null;
+      const result = await ship.mutateAsync({ id: order.id, entryKey, ...payload });
+      saveAttempt(identity, order.id, null);
       savePicking(identity, order.id, null);
       onShipped({
-        orderId: order.id, shipmentId: result.shipments[0]?.id, units, complete: result.status === "FULFILLED",
+        orderId: order.id, shipmentId: result.shipmentId, units, complete: result.status === "FULFILLED", recovered: false,
         toCharge: result.status === "FULFILLED" && Boolean(result.customer) && !result.charges.some(item => item.status !== "CANCELED"),
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "O envio não foi confirmado. Confira o pedido antes de tentar novamente.");
-      if ((e as { data?: { code?: string } | null })?.data?.code === "CONFLICT") onConflict();
+      const refused = REFUSED.has((e as { data?: { code?: string } | null })?.data?.code ?? "");
+      if (refused && e instanceof Error) setError(e.message); else setUnconfirmed(true);
+      onUnconfirmed(entryKey);
     }
   };
 
@@ -252,14 +263,21 @@ function Bench({ order, beside, identity, today, timezone, onSaved, onDirty, onS
         </p>
         <progress aria-label={`Conferência: ${done} de ${total} peças`} value={done} max={Math.max(1, total)} data-done={done === total || undefined} className="nexo-progress" />
         {error ? <p role="alert" className="break-words text-[var(--danger)]">{error}</p> : null}
+        {unconfirmed && reading === "current" ? <p role="alert" className="break-words text-[var(--danger)]">O envio não aparece registrado. Pode tentar de novo: ele não é registrado duas vezes.</p> : null}
+        {reading === "failed" ? (
+          <div role="alert" data-stale-order className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-[var(--warning)] p-3">
+            <p className="min-w-0 flex-1 basis-48 break-words">{unconfirmed ? "A confirmação do envio não chegou, e não foi possível atualizar este pedido." : "Não foi possível atualizar este pedido."} O envio espera a consulta responder. A conferência continua aqui.</p>
+            <Button type="button" variant="outline" className="min-h-11" onClick={onRefresh}>Atualizar pedido</Button>
+          </div>
+        ) : reading === "checking" ? <p role="status" className={muted}>{unconfirmed ? "Consultando se o envio foi registrado…" : "Consultando a situação atual do pedido…"}</p> : null}
         {step === "check" ? (
-          <Button type="button" className="min-h-11 w-full" disabled={!units} onClick={() => { setFeedback(null); setStep("send"); }}>{whole ? "Enviar o pedido" : units ? `Enviar ${units.toLocaleString("pt-BR")} un. agora` : "Enviar"}</Button>
+          <Button type="button" className="min-h-11 w-full" disabled={!units || reading !== "current"} onClick={() => { setFeedback(null); setStep("send"); }}>{whole ? "Enviar o pedido" : units ? `Enviar ${units.toLocaleString("pt-BR")} un. agora` : "Enviar"}</Button>
         ) : (
           <>
-            <p className={muted}>O estoque é baixado agora. O envio não pode ser desfeito; o que voltar entra como devolução.</p>
+            <p hidden={reading === "failed"} className={muted}>O estoque é baixado agora. O envio não pode ser desfeito; o que voltar entra como devolução.</p>
             <div className="flex min-w-0 flex-wrap gap-2">
-              <Button type="button" className="min-h-11 flex-1 basis-44" disabled={ship.isPending} onClick={() => void submit()}><PackageCheck aria-hidden="true" className="mr-2 size-4" />{ship.isPending ? "Registrando…" : whole ? "Registrar envio" : "Registrar envio parcial"}</Button>
-              <Button type="button" variant="outline" className="min-h-11" disabled={ship.isPending} onClick={() => { setError(""); setStep("check"); }}>Voltar</Button>
+              <Button type="button" className="min-h-11 flex-1 basis-44" disabled={ship.isPending || reading !== "current"} onClick={() => void submit()}><PackageCheck aria-hidden="true" className="mr-2 size-4" />{ship.isPending ? "Registrando…" : whole ? "Registrar envio" : "Registrar envio parcial"}</Button>
+              <Button type="button" variant="outline" className="min-h-11" disabled={ship.isPending} onClick={() => { setError(""); setUnconfirmed(false); setStep("check"); }}>Voltar</Button>
             </div>
           </>
         )}
@@ -308,22 +326,47 @@ export function PickingBench({ id, beside, identity, timezone, onSaved, onDirty,
   onDirty: (dirty: boolean, busy: boolean) => void;
   onShipped: (result: Shipped) => void;
 }) {
-  const lookup = trpc.commerce.shippingOrder.useQuery({ id }, { ...transientReadOptions, staleTime: 0 });
-  const code = lookup.error?.data?.code;
-  const missing = code === "NOT_FOUND" && !/^No procedure/.test(lookup.error?.message ?? "");
-  // Só uma resposta nova decide: a guardada pode ser de antes de um envio.
-  const status: Status | null = lookup.isFetching ? null : missing ? "NOT_FOUND" : lookup.data && !lookup.data.order ? lookup.data.status : null;
-  const forget = useCallback(() => { savePicking(identity, id, null); onSaved(); }, [identity, id, onSaved]);
-  useEffect(() => { if (status) forget(); }, [status, forget]);
-  // A conferência restaurada precisa do pedido como ele está agora, nunca de uma leitura antiga.
-  const [fresh, setFresh] = useState(false);
-  useEffect(() => { if (!lookup.isFetching && lookup.data) setFresh(true); }, [lookup.isFetching, lookup.data]);
+  // Um envio sem resposta, desta visita ou de antes de recarregar: a leitura do pedido diz se ele foi registrado.
+  const [attempt, setAttempt] = useState(() => readAttempt(identity, id));
+  const lookup = trpc.commerce.shippingOrder.useQuery(attempt ? { id, attempt } : { id }, { ...transientReadOptions, staleTime: 0 });
+  // Sem internet a consulta fica pausada, sem erro: também não é uma leitura atual.
+  const paused = lookup.fetchStatus === "paused";
+  const failed = paused || (lookup.isError && !lookup.isFetching);
+  const answered = lookup.isSuccess && lookup.isFetchedAfterMount && !lookup.isFetching && !paused;
+  // Só uma resposta nova decide. A cópia em cache pode ser de antes de um envio e não restaura nem apaga a conferência.
+  const [read, setRead] = useState<BenchData | null>(null);
+  useEffect(() => { if (answered) setRead(lookup.data); }, [answered, lookup.data]);
+  // Outro 404 (uma API anterior, por exemplo) é falha de leitura, não a ausência do pedido.
+  const missing = failed && lookup.error?.data?.code === "NOT_FOUND" && /^Pedido não encontrado/.test(lookup.error.message);
+  const registered = read?.registered ?? null;
+  const status: Status | null = registered ? null : missing ? "NOT_FOUND" : read && !read.order ? read.status : null;
+  useEffect(() => {
+    if (!status) return;
+    savePicking(identity, id, null);
+    saveAttempt(identity, id, null);
+    onSaved();
+  }, [status, identity, id, onSaved]);
+  const settled = useRef(false);
+  useEffect(() => {
+    if (!read || !registered || settled.current) return;
+    settled.current = true;
+    // O que saiu volta a zero; o que foi conferido para o restante do pedido continua guardado.
+    const saved = readPicking(identity, id);
+    savePicking(identity, id, saved && read.order ? toDraft(read.order, restoreDraft(read.order, saved).counts, Date.now()) : null);
+    saveAttempt(identity, id, null);
+    onShipped({ orderId: id, ...registered, complete: read.status === "FULFILLED", recovered: true });
+  }, [read, registered, identity, id, onShipped]);
+  const refresh = () => void lookup.refetch();
   if (status)
     return (
       <AppEmptyState title="Nada a separar neste pedido" description={pickingUnavailable(status)}
         action={status === "NOT_FOUND" ? undefined : <Button asChild variant="outline" className="min-h-11"><Link href={`/sales-orders?order=${id}`}>Ver o pedido</Link></Button>} />
     );
-  if (lookup.data?.order && fresh)
-    return <Bench key={id} order={lookup.data.order} beside={beside} identity={identity} today={organizationToday(timezone)} timezone={timezone} onSaved={onSaved} onDirty={onDirty} onShipped={onShipped} onConflict={() => void lookup.refetch()} />;
-  return <ReadState query={lookup.isError ? lookup : { ...lookup, isLoading: true }}>{null}</ReadState>;
+  if (read?.order && !registered)
+    return (
+      <Bench key={id} order={read.order} reading={failed ? "failed" : lookup.isSuccess ? "current" : "checking"} beside={beside} identity={identity} today={organizationToday(timezone)} timezone={timezone}
+        onSaved={onSaved} onDirty={onDirty} onShipped={onShipped} onRefresh={refresh}
+        onUnconfirmed={key => { if (key === attempt) refresh(); else setAttempt(key); }} />
+    );
+  return <ReadState query={{ isLoading: !failed, isError: failed, isFetching: lookup.isFetching, refetch: refresh }}>{null}</ReadState>;
 }

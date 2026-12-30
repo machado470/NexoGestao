@@ -28,7 +28,7 @@ describe("Separação e envio — um modelo só", () => {
 
   it("lê cada parte só quando ela está aberta e pelo identificador", () => {
     expect(page).not.toMatch(/commerce\.\w+\.useQuery/);
-    expect(bench).toContain("commerce.shippingOrder.useQuery({ id }");
+    expect(bench).toContain("commerce.shippingOrder.useQuery(attempt ? { id, attempt } : { id }");
     expect(shipments).toContain("commerce.shipment.useQuery({ id }");
     for (const key of ["order", "shipment", "q"]) expect(page).toContain(`params.get("${key}")`);
   });
@@ -42,9 +42,25 @@ describe("Separação e envio — um caminho de envio", () => {
     expect([page, queue, bench, shipments].filter(source => source.includes("shipSalesOrder"))).toEqual([bench]);
   });
 
-  it("repete o mesmo envio com a mesma chave", () => {
-    expect(bench).toContain("if (keyRef.current?.fingerprint !== fingerprint) keyRef.current = { fingerprint, key: crypto.randomUUID() };");
-    expect(bench).toContain("ship.mutateAsync({ id: order.id, entryKey: keyRef.current.key, ...payload })");
+  it("guarda a chave antes de enviar e só troca depois de saber o que houve com ela", () => {
+    const submit = bench.slice(bench.indexOf("const submit = async"), bench.indexOf("const charge = chargeFact("));
+    expect(submit).toContain("attempt.current ??= readAttempt(identity, order.id) ?? crypto.randomUUID()");
+    expect(submit.indexOf("saveAttempt(identity, order.id, entryKey)")).toBeLessThan(submit.indexOf("ship.mutateAsync("));
+    expect(submit).toContain("shippedQuantity: line.shippedQuantity");
+    expect(bench.match(/randomUUID/g)).toHaveLength(1);
+  });
+
+  it("não envia sem uma leitura atual do pedido", () => {
+    expect(bench).toContain('if (ship.isPending || !selected.length || reading !== "current") return;');
+    expect(bench).toContain('disabled={!units || reading !== "current"}');
+    expect(bench).toContain('disabled={ship.isPending || reading !== "current"}');
+    // Sem internet a consulta fica pausada, sem erro.
+    expect(bench).toContain('lookup.fetchStatus === "paused"');
+  });
+
+  it("mostra o envio que a API apontou, nunca o primeiro da lista do pedido", () => {
+    expect(bench).toContain("shipmentId: result.shipmentId");
+    expect(bench).not.toMatch(/shipments\[0\]/);
   });
 
   it("conferir tudo passa por uma confirmação que só muda a conferência", () => {
@@ -63,7 +79,7 @@ describe("Separação e envio — um caminho de envio", () => {
 
 describe("Separação e envio — conferência guardada", () => {
   it("fica na memória por empresa e usuário e só com identificadores e quantidades", () => {
-    expect(storage).toContain("operationalMemoryKey(identity?.organizationId, identity?.id, PREFIX + orderId)");
+    expect(storage).toContain("operationalMemoryKey(identity?.organizationId, identity?.id, prefix + orderId)");
     expect(storage.match(/localStorage\.setItem/g)).toHaveLength(1);
     // Transportadora, rastreio e observação não são guardados: sair com eles preenchidos pede confirmação.
     expect(bench).toContain("toDraft(order, counts, Date.now())");

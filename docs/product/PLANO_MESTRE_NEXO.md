@@ -3543,7 +3543,11 @@ Modernização de Separação e envio, pelo modelo aprovado pelo proprietário. 
 - **Envios:** histórico com autor, itens, transportadora e rastreio, com busca e filtros. Vendas do balcão ficam fora.
 - **Correção de transportadora e rastreio:** grava só esses dois campos e um evento `SHIPMENT_TRACKING_UPDATED` na Auditoria, com o valor anterior. Não cria movimento, cobrança ou envio, e repetir o envio original continua reconhecido pela mesma chave. Quem corrige a partir de um valor já alterado por outra pessoa recebe conflito.
 - **Pedidos:** "Expedir pedido" saiu. O envio é feito só na bancada, pelo atalho da próxima ação.
-- **API (ADMIN):** `GET /commerce/shipping/queue`, `orders/:id`, `shipments` e `shipments/:id`, e `PATCH /commerce/shipping/shipments/:id`. O envio continua em `POST /commerce/sales-orders/:id/shipments`, sem mudança.
+- **API (ADMIN):** `GET /commerce/shipping/queue`, `orders/:id`, `shipments` e `shipments/:id`, e `PATCH /commerce/shipping/shipments/:id`. O envio continua em `POST /commerce/sales-orders/:id/shipments`, com dois acréscimos descritos abaixo.
+- **Envio só com leitura atual (revisão de 30/12/2026):** se a consulta do pedido falhar ou estiver sem internet, a bancada bloqueia o envio e oferece "Atualizar pedido". A conferência continua na tela e no aparelho. Uma cópia em cache não abre a bancada nem apaga a conferência, e um 404 que não seja do pedido é tratado como falha de leitura.
+- **Uma tentativa, um envio:** a chave é guardada no aparelho antes de enviar, por empresa, usuário e pedido, sem nenhum dado do envio. Ela só muda depois que a API disser o que houve. `GET /commerce/shipping/orders/:id?attempt=` responde se a tentativa foi registrada, e a tela reconhece o envio ao voltar.
+- **Tela desatualizada recusada pela API:** cada item leva o `shippedQuantity` que a tela mostrava. Se outro envio saiu depois, a resposta é 409 e nada é registrado, mesmo com outra chave, em outro aparelho ou sem armazenamento.
+- **Envio identificado pela API:** a resposta traz `shipmentId`, o envio que aquela tentativa registrou. A tela não usa mais o primeiro envio da lista do pedido.
 - **CI:** entraram no PostgreSQL descartável a suíte nova `shipping` e sete que existiam mas não rodavam: `sales-orders`, `sales-returns`, `order-edit`, `sales-monitor`, `quote-order`, `pos` e `pos-refunds`.
 
 **Pendente:** revisão e merge pelo proprietário; validação autenticada na homologação, que precisa de uma conta com produtos e pedidos.
@@ -3568,7 +3572,7 @@ A lista simples cobre os 50 pedidos mais antigos, como a produção já fazia. A
 2. passaram 7 dias da publicação em produção, a duração padrão da sessão (`JWT_EXPIRES_IN`; se o ambiente usar outro valor, vale ele);
 3. nesses 7 dias, os registros da API de produção não têm nenhuma linha `GET /commerce/sales-orders/picking-queue`, `GET /commerce/sales-orders/:id/picking` ou `POST /commerce/sales-orders/:id/fulfill`.
 
-Apagar então, na API, as três rotas, `pickingQueue`, `pickingOrder` e o método que atende `fulfill` (`fulfillInTx` fica: o PDV usa); no BFF, `pickingQueue`, `pickingOrder` e `fulfillSalesOrder`; em `shared/commerce.ts`, `pickingQueueSchema`, `pickingListSchema`, `pickingQueueInput` e `pickingLookupSchema`; os testes marcados com esta seção; e as três linhas do inventário de permissões.
+Tornar então obrigatório o `shippedQuantity` de cada item do envio, que é opcional só porque as abas anteriores não o informam: enviadas por elas, telas desatualizadas ainda dependem só do saldo. E apagar, na API, as três rotas, `pickingQueue`, `pickingOrder` e o método que atende `fulfill` (`fulfillInTx` fica: o PDV usa); no BFF, `pickingQueue`, `pickingOrder` e `fulfillSalesOrder`; em `shared/commerce.ts`, `pickingQueueSchema`, `pickingListSchema`, `pickingQueueInput` e `pickingLookupSchema`; os testes marcados com esta seção; e as três linhas do inventário de permissões.
 
 ### 23.2. Oportunidades fora do lote
 
