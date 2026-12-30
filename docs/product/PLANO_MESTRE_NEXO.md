@@ -3441,7 +3441,11 @@ Correções funcionais e desempenho, sem redesenho. Dashboard, Timeline e Luma n
 - **Endereços aceitos:** `/sales-orders?order=`, `?status=`, `?view=abc&month=`; `/inventory?view=radar`; `/purchases?view=restock`; `/picking?order=` e `?q=`.
 - **CI:** as suítes comerciais com PostgreSQL, antes executadas só em máquina local, rodam em banco descartável.
 
-**Pendente:** validação autenticada na homologação.
+**Validação autenticada (30/12/2026):** API e Web em `0f7babd` na homologação, com login e dados `TESTE-L5`.
+
+- Pedido de venda: com um item válido, Enter na busca, "Adicionar item" e "Remover item" não gravaram. O pedido só foi criado por "Registrar e reservar", uma vez. O produto escolhido continuou no pedido ao mudar a busca.
+- Compra: Enter e "Adicionar item" não acionaram a gravação; só "Registrar compra", que apontou o fornecedor em falta. A conta não tem fornecedor, então gravar uma compra não foi validado aqui.
+- Endereços diretos, contagens por situação, Monitor, Curva ABC e Reposição abriram corretamente.
 
 ## 20. Evolução do Comercial, Lote 2 (28/12/2026; PR #1443, integrada)
 
@@ -3455,7 +3459,13 @@ Modernização visual de Pedidos de venda. Dashboard, Timeline, Luma e as demais
 - **Edição de pedido:** fechar com alterações não salvas pede confirmação. Era a pendência registrada no Lote 1.
 - **Limpeza:** saiu a versão antiga da tela, do detalhe e do monitor. Não há opção para alternar entre modelos.
 
-**Pendente:** validação autenticada na homologação.
+**Validação autenticada (30/12/2026):** mesma versão e mesmos dados do Lote 1.
+
+- Contagens como filtro, busca por código de barras, filtro "Sem cobrança" e `?q=`, `?status=` e `?order=` conferidos.
+- Detalhe ao lado em 1352 px e em janela no celular. Tema claro e escuro.
+- Editar e sair sem salvar pediu confirmação; o descarte não alterou o pedido. Cancelar liberou a unidade reservada e o estoque voltou ao valor anterior.
+- Os filtros por cobrança vencida, a receber e paga não têm dados nessa conta: seguem cobertos só pelos testes PostgreSQL.
+- Ajuste visual menor, em aberto: no celular, "Qualquer cobrança" quebra em duas linhas e "Cancelados" aparece cortado.
 
 ## 21. Evolução do Comercial, Lote 3 (28/12/2026; PR #1445, integrada)
 
@@ -3565,11 +3575,22 @@ Modernização de Separação e envio, pelo modelo aprovado pelo proprietário. 
 | Correção de rastreio | Gravada com autor e valor anterior, sem criar movimento de estoque. |
 | Correção de rastreio na Auditoria | **Defeito encontrado:** aparecia como "Não reconhecido" e "Ator não identificado", porque o registro guardava só o usuário e a Auditoria identifica o autor pela pessoa. Corrigido na mesma PR das abas anteriores; o registro de teste já gravado continua sem nome. |
 | Estoque | Cabo: 100 de entrada, 12 enviados, 88 no físico, 4 reservados. Plugue: 50, 2 enviados, 48. Os 4 envios e os 6 movimentos de saída somam o mesmo. |
-| Aba aberta antes do Lote 5 | **Falha confirmada:** ver 23.1. Correção em PR própria. |
+| Aba aberta antes do Lote 5 | **Falha confirmada:** ver 23.1. Corrigida na PR #1448. |
+
+**Correção das abas anteriores (PR #1448, integrada em 30/12/2026):** merge `0f7babd`, CI da `main` verde, API e Web publicadas na homologação. Conferido com login:
+
+| Verificação | Resultado |
+|---|---|
+| Aba real da Web anterior, aberta antes da publicação: envio parcial na Separação | Recusado, com a mensagem de 23.1. Nenhum envio novo. |
+| A mesma aba em Pedidos, "Enviar o restante" | Recusado, com a mesma mensagem. |
+| Correção de rastreio | Auditoria mostra "Rastreio do envio corrigido, william". O registro anterior à correção continua sem nome. |
+| Integridade depois das tentativas | 4 envios, 8 movimentos, 6 de 10 unidades enviadas no pedido 1 e 4 reservadas. Cabo 88 no físico, Plugue 48, 42 kits. |
+
+**Lote 5 encerrado em 30/12/2026.** Ficam registrados, sem impedir o encerramento: as duas situações não reproduzidas abaixo, a remoção das compatibilidades (23.1) e as oportunidades de 23.2.
 
 **Não reproduzido na homologação:** perda da resposta depois de registrar o envio e queda da internet. A resposta chegou antes de a página ser fechada. As duas situações estão cobertas pelas verificações de tela com servidor simulado, e a repetição da mesma chave e os envios simultâneos, pela suíte `shipping` no PostgreSQL.
 
-Os dados de teste continuam na homologação: três produtos `TESTE-L5`, um pedido concluído e um com 4 unidades a enviar.
+Os dados de teste continuam na homologação: três produtos `TESTE-L5`, um pedido concluído, um com 4 unidades a enviar e um cancelado, criado para validar os Lotes 1 e 2.
 
 ### 23.1. Publicação separada da API e da Web
 
@@ -3583,11 +3604,11 @@ Os dados de teste continuam na homologação: três produtos `TESTE-L5`, um pedi
 
 **Por que a aba anterior não envia mais.** Ela não informa o que a tela mostrava. Na homologação, uma aba aberta antes da publicação ainda mostrava 10 unidades pendentes quando já eram 7, e o envio de mais 3 foi aceito sem aviso. O saldo impediu passar do total do pedido e o estoque fechou, mas as mesmas peças podiam ser registradas duas vezes. A recusa fica no BFF (`refuseOutdatedTab`), antes de chegar à API, e vale para a Web anterior ao Lote 5 e para a de produção.
 
-**Risco que resta:** entre a publicação da API e a da Web, a Web anterior ainda atende, e o envio dela depende só do saldo. Recusar na API pararia a separação nesse intervalo e em um retorno da Web. Na publicação em produção, avisar quem separa para não registrar envios até a Web nova estar no ar.
+**Risco que resta:** entre a publicação da API e a da Web, a Web anterior ainda atende, e o envio dela depende só do saldo. Recusar na API pararia a separação nesse intervalo e em um retorno da Web. O procedimento está em [Publicação da API e da Web em produção](../operations/publicacao-comercial-producao.md): pausa nos envios, API, Web no mesmo commit e página recarregada.
 
 **Retorno de versão:** primeiro a Web, depois a API.
 
-A lista simples cobre os 50 pedidos mais antigos, como a produção já fazia. A verificação contra a produção cobriu só Separação neste lote.
+A lista simples cobre os 50 pedidos mais antigos, como a produção já fazia. Em 30/12/2026 a comparação com a produção foi estendida a Pedidos, Estoque e Compras, pela leitura do código: nenhuma rota ou procedimento foi removido.
 
 **Remoção do que é temporário.** Só quando as três condições forem verdadeiras:
 
@@ -3604,3 +3625,38 @@ Tornar então obrigatório o `shippedQuantity` de cada item do envio, que é opc
 - **Perfil próprio para quem separa:** a tela exige ADMIN. Um perfil de separação precisa esconder valores e cobrança.
 - **Aviso do Financeiro "vendas enviadas sem cobrança":** olha só os 30 pedidos mais recentes.
 - **Outras suítes PostgreSQL do Comercial fora da CI:** `commercial-insights`, `abc-customer`, `abc-tree`, `category-snapshot`, `margin-integrity`, `product-content`, `service-catalog`, `service-quotes` e `technical-sheet`.
+
+## 24. Evolução do Comercial, Lote 6: auditoria de Indicadores comerciais (30/12/2026; aguarda aprovação)
+
+Só diagnóstico e modelo interativo. Nada foi implementado.
+
+O Plano Mestre não definia o conteúdo do Lote 6. Foi escolhida a próxima aba do Comercial ainda não revista. Notas fiscais e PDV ficam para lotes próprios.
+
+### 24.1. Diagnóstico
+
+1. **"Expedidas" ignora envio parcial.** O valor só conta pedidos enviados por completo. Na homologação a tela mostra R$ 66,00, mas saíram também 6 unidades, R$ 60,00, de um pedido em aberto. O mesmo cartão mostra 6 unidades e, logo abaixo, 4 envios com 12.
+2. **"Recebidas" deixa o PDV de fora.** Registradas, expedidas e Curva ABC incluem as vendas do balcão; os recebimentos do balcão não entram.
+3. **"Abaixo do mínimo" usa regra própria.** Conta produtos inativos e matérias-primas, e por isso diverge do "A repor" do Estoque.
+4. **O número não leva aos pedidos.** Não há como ver quais vendas formam o valor, e os mesmos totais aparecem até três vezes.
+5. **Leituras demais.** Abrir a tela faz 5 consultas à API. Indicadores é pedido duas vezes, com cerca de 14 leituras do banco em cada uma, e carrega os pedidos do mês inteiro na memória.
+6. **Estoque parado** divide a página com as vendas, sem busca nem páginas, e mostra percentual com ponto.
+7. **Duplicação:** ainda existe a interface anterior, que só aparece com `VITE_PREMIUM_SKIN=false`.
+8. **CI:** a suíte `commercial-insights` não roda no PostgreSQL descartável.
+
+O Dashboard lê a mesma consulta (`registered`, `daily`, `today` e `stock.belowMinimum`). Ela não pode mudar: a tela precisa de leituras próprias.
+
+### 24.2. Proposta do modelo
+
+- **Vendas do mês** e **Estoque parado** em abas separadas, cada uma com a sua leitura.
+- Quatro números que são o próprio seletor: Registradas, Enviadas, Recebidas e Devolvidas, comparadas com o mesmo período do mês anterior. Filtro por Pedidos e PDV.
+- Um gráfico por dia. Tocar em um dia filtra a lista.
+- A lista abaixo mostra os pedidos que formam o número e sempre soma o valor dele. O detalhe conta em que mês cada fato entrou.
+- Estoque parado com busca, categoria, ordenação, planilha e detalhe ao lado.
+
+### 24.3. Decisões do proprietário antes da implementação
+
+1. **Enviadas:** valor das unidades que saíram, inclusive em envio parcial, com o desconto proporcional e sem frete.
+2. **Recebidas:** incluir o PDV e descontar os estornos.
+3. **Escopo:** Indicadores comerciais como Lote 6.
+
+Com 1 e 2, os valores desta tela passam a ser diferentes dos atuais. O Dashboard continua como está.

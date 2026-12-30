@@ -15,7 +15,7 @@
   "modelo_banco": 114,
   "modulo_api": 62,
   "pacote": 3,
-  "plano_mestre": 103,
+  "plano_mestre": 107,
   "rota_api": 472,
   "tela_web": 52,
   "testes": 3,
@@ -4549,7 +4549,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 10,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4559,7 +4559,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 337,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4569,7 +4569,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 341,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4579,7 +4579,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 358,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4589,7 +4589,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 387,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4599,7 +4599,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 394,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4609,7 +4609,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 409,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4619,7 +4619,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 788,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4629,7 +4629,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 792,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4639,7 +4639,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 945,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4649,7 +4649,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 953,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4659,7 +4659,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 800,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4669,7 +4669,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 855,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4679,7 +4679,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 872,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4689,7 +4689,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 890,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4699,7 +4699,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 899,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4709,7 +4709,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 903,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4719,7 +4719,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 917,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4729,7 +4729,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 933,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4739,7 +4739,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 966,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4749,7 +4749,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 970,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4759,7 +4759,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 986,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4769,7 +4769,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1007,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4779,7 +4779,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1019,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4789,7 +4789,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1023,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4799,7 +4799,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1195,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4809,7 +4809,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1214,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4819,7 +4819,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1316,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4829,7 +4829,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1335,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4839,7 +4839,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1345,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4849,7 +4849,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1355,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4859,7 +4859,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1371,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4869,7 +4869,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1450,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4879,7 +4879,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1587,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4889,7 +4889,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1640,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4899,7 +4899,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1769,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4909,7 +4909,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1858,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4919,7 +4919,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1906,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4929,7 +4929,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1910,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4939,7 +4939,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2058,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4949,7 +4949,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2068,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4959,7 +4959,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2079,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4969,7 +4969,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2089,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4979,7 +4979,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2098,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4989,7 +4989,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2108,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -4999,7 +4999,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2118,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5009,7 +5009,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2127,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5019,7 +5019,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2131,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5029,7 +5029,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2182,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5039,7 +5039,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1918,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5049,7 +5049,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2197,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5059,7 +5059,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2285,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5069,7 +5069,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2352,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5079,7 +5079,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2412,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5089,7 +5089,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2494,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5099,7 +5099,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2566,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5109,7 +5109,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2612,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5119,7 +5119,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2670,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5129,7 +5129,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2728,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5139,7 +5139,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2793,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5149,7 +5149,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1931,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5159,7 +5159,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2818,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5169,7 +5169,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2866,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5179,7 +5179,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2929,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5189,7 +5189,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2990,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5199,7 +5199,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3060,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5209,7 +5209,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3113,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5219,7 +5219,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3174,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5229,7 +5229,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3257,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5239,7 +5239,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1941,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5249,7 +5249,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 1986,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5259,7 +5259,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2003,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5269,7 +5269,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2023,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5279,7 +5279,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2035,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5289,7 +5289,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 2045,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5299,7 +5299,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3305,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5309,7 +5309,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3309,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5319,7 +5319,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3316,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5329,7 +5329,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3327,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5339,7 +5339,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3342,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5349,7 +5349,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3350,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5359,7 +5359,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3363,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5369,7 +5369,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3379,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5379,7 +5379,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3394,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5389,7 +5389,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3407,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5399,7 +5399,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 3432,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5409,7 +5409,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 25,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5418,8 +5418,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3446,
-    "commit": "429ffdf"
+    "line": 3450,
+    "commit": "af50315"
    }
   },
   {
@@ -5428,8 +5428,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3460,
-    "commit": "429ffdf"
+    "line": 3470,
+    "commit": "af50315"
    }
   },
   {
@@ -5438,8 +5438,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3475,
-    "commit": "429ffdf"
+    "line": 3485,
+    "commit": "af50315"
    }
   },
   {
@@ -5448,8 +5448,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3482,
-    "commit": "429ffdf"
+    "line": 3492,
+    "commit": "af50315"
    }
   },
   {
@@ -5458,8 +5458,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3500,
-    "commit": "429ffdf"
+    "line": 3510,
+    "commit": "af50315"
    }
   },
   {
@@ -5468,8 +5468,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3510,
-    "commit": "429ffdf"
+    "line": 3520,
+    "commit": "af50315"
    }
   },
   {
@@ -5478,8 +5478,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3533,
-    "commit": "429ffdf"
+    "line": 3543,
+    "commit": "af50315"
    }
   },
   {
@@ -5488,8 +5488,8 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3574,
-    "commit": "429ffdf"
+    "line": 3595,
+    "commit": "af50315"
    }
   },
   {
@@ -5498,8 +5498,48 @@
    "state": "planejado",
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
-    "line": 3600,
-    "commit": "429ffdf"
+    "line": 3621,
+    "commit": "af50315"
+   }
+  },
+  {
+   "kind": "plano_mestre",
+   "id": "24. Evolução do Comercial, Lote 6: auditoria de Indicadores comerciais (30/12/2026; aguarda aprovação)",
+   "state": "planejado",
+   "source": {
+    "path": "docs/product/PLANO_MESTRE_NEXO.md",
+    "line": 3629,
+    "commit": "af50315"
+   }
+  },
+  {
+   "kind": "plano_mestre",
+   "id": "24.1. Diagnóstico",
+   "state": "planejado",
+   "source": {
+    "path": "docs/product/PLANO_MESTRE_NEXO.md",
+    "line": 3635,
+    "commit": "af50315"
+   }
+  },
+  {
+   "kind": "plano_mestre",
+   "id": "24.2. Proposta do modelo",
+   "state": "planejado",
+   "source": {
+    "path": "docs/product/PLANO_MESTRE_NEXO.md",
+    "line": 3648,
+    "commit": "af50315"
+   }
+  },
+  {
+   "kind": "plano_mestre",
+   "id": "24.3. Decisões do proprietário antes da implementação",
+   "state": "planejado",
+   "source": {
+    "path": "docs/product/PLANO_MESTRE_NEXO.md",
+    "line": 3656,
+    "commit": "af50315"
    }
   },
   {
@@ -5509,7 +5549,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 40,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5519,7 +5559,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 58,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5529,7 +5569,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 260,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5539,7 +5579,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 286,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5549,7 +5589,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 304,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5559,7 +5599,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 312,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -5569,7 +5609,7 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 320,
-    "commit": "429ffdf"
+    "commit": "af50315"
    }
   },
   {
@@ -13961,5 +14001,5 @@
    }
   }
  ],
- "contentDigest": "1cce60edbc439e2e"
+ "contentDigest": "8c4fe3a0c09b6d62"
 }
