@@ -3975,7 +3975,7 @@ O ensaio fez cerca de 800 operações aleatórias e simultâneas (218 vendas e p
 - Só as telas do PDV foram repetidas nesta auditoria. A faixa de 320 a 430 px foi conferida em navegador simulado.
 - Dois conjuntos de testes de serviços não rodaram por completo no ambiente local, por falha do próprio ambiente.
 
-## 27. Evolução do Comercial, Lote A: fechamento do pedido (31/12/2026; implementado na PR #1457, em rascunho)
+## 27. Evolução do Comercial, Lote A: fechamento do pedido (31/12/2026; PR #1457, em homologação com a chave desligada)
 
 **Situação:** desenho revisado e implementação autorizados pelo William em 31/12/2026. Uma única PR em rascunho, com as gravações novas **desligadas por padrão**. Sem merge, sem publicação e sem mudança em produção. O Lote 7 continua aberto (25.12).
 
@@ -4128,7 +4128,46 @@ As imagens foram entregues ao William em privado, fora do repositório.
 
 ### 27.10. Limites e pendências
 
-1. Validação com login na homologação, depois do merge e com a chave ligada: as duas dependem de autorização.
+1. Validação na homologação com a chave ligada: depende de autorização própria. Com ela desligada, está em 27.11.
 2. "A receber" e "Vencido" mostram o valor registrado da cobrança até o ajuste ser confirmado. A suspensa aparece em destaque nas próximas ações.
 3. O Stripe foi testado com um substituto, inclusive nas falhas. Falta um pagamento em modo de teste na homologação.
 4. Fora do lote: reembolso de O.S. ou cobrança avulsa, fechamento mensal (ADR 0007), documento fiscal e o cabeçalho do Financeiro, que quebra palavras em 320 px (já era assim).
+
+### 27.11. Publicação em homologação (31/12/2026)
+
+**Versão.** API e Web no commit `07cefea`, com o CI da `main` verde. A migração `20270110090000_sales_order_closing` foi aplicada às 06:56 (Brasília), de 141 encontradas. A chave não existe entre as variáveis da API: está desligada. A produção continua em `c721fe0`.
+
+**Totais antes e depois da publicação, sem nenhum teste no meio.** Dashboard e Indicadores ficaram iguais. Uma diferença esperada: pedido cancelado por inteiro aparece na lista por R$ 0,00 (valor líquido), e não mais pelo valor original.
+
+**Fluxos exercitados com login, com dados de teste e a chave desligada:**
+
+| Fluxo | Resultado |
+|---|---|
+| Pedido `#3A4D6D72`, 4 un. e frete, R$ 45,00: registrar, conferir, enviar, cobrar | Reserva, baixa e cobrança certas |
+| Devolver 1 un. sem ajustar | Líquido R$ 35,00; cobrança suspensa em Pedidos e no Financeiro, sem botão de receber |
+| Ajustar e receber R$ 35,00 | Cobrança paga, saldos zerados, ajuste na Auditoria |
+| Pedido `#33B0E292`, um kit: registrar e cancelar inteiro | Formulário anterior; reservas dos componentes devolvidas |
+| PDV: abrir, vender R$ 5,00, devolver com reembolso, fechar | Esperado e contado R$ 10,00, sem diferença; cinco eventos na Auditoria |
+| Estoque | Cabo 79 → 76 (−4, +1); Plugue 44; Kit 38 |
+| Indicadores | Registradas 290 → 340; Enviadas 250 → 295; Recebidas 68 → 103; Devolvidas 56 → 71 |
+| Dashboard e Curva ABC | Pagamentos 839 → 874; ticket R$ 34,00; os mesmos três produtos e valores nas duas telas |
+| Ações novas (cancelar o restante, reembolso manual) | Não aparecem |
+
+O único erro no log da API foi a recusa esperada de um envio automático: o WhatsApp está desativado na homologação, e nada saiu.
+
+**Versão mínima segura: `07cefea` com a chave desligada.** Enquanto a chave nunca tiver sido ligada, ainda é possível voltar a `74ae48c` sem desfazer a migração: o ajuste feito com ela desligada muda só o valor da cobrança. Nesse retorno valem os cuidados de 27.7 com cobranças suspensas.
+
+**Falha intermitente do ensaio de promoção.** Ocorreu uma vez, no commit `599ad6d`, ao devolver ao banco as linhas retiradas da Timeline (`timeline-restore.sh`, passo 3), antes de o aplicativo candidato subir. Não tem relação com o Lote A.
+
+- Erro: JSON inválido na linha 1.000.516 de 1.000.558 esperadas. Faltaram as últimas, cerca de 40 KB.
+- Causa provável: o fim da saída de `docker exec` se perdeu no caminho entre os dois contêineres, sem código de erro. O mesmo corte, repetido em banco local, produz a mesma mensagem. A perda em si não foi reproduzida com Docker.
+- Efeito: o script parou com erro e a hora incompleta não foi gravada. Repetir continua de onde parou.
+- Correção proposta, à espera de autorização: gravar a exportação em arquivo, conferir a marca de fim e a contagem antes de enviar, e repetir só essa etapa.
+
+**Achados da validação:**
+
+1. Tela: depois de receber em "Cobrança selecionada", no Financeiro, o quadro "Dinheiro do pedido" mantém os valores antigos até reabrir a tela. O registro está certo. `refresh()` de `FinancesPage` não relê `finance.orderSettlement`. Corrigir antes de ligar a chave.
+2. Tela: em Pedidos, o aviso "Pedido registrado" continua visível depois de cancelar o mesmo pedido.
+3. Venda do PDV devolvida segue na lista de Pedidos pelo valor original, porque o PDV foi preservado. A devolução aparece no PDV.
+4. Já era assim: o recebimento manual de cobrança fica na Timeline, e não na Auditoria.
+5. O banco da homologação não tem backup nem agenda de backup.
