@@ -12,9 +12,19 @@ const state = vi.hoisted(() => ({
   focused: {} as any,
   list: {} as any,
   getById: vi.fn(),
+  settlement: vi.fn(),
+  reread: [] as string[],
+}));
+vi.mock("@/components/ChargeSettlementDialogs", async importOriginal => ({
+  ...(await importOriginal<typeof import("@/components/ChargeSettlementDialogs")>()),
+  useChargeSettlement: (options: unknown) => (state.settlement(options), { openPayment: () => {}, openCancellation: () => {}, busy: false, dialogs: null }),
 }));
 vi.mock("@/lib/trpc", () => ({
   trpc: {
+    useUtils: () => {
+      const query = (name: string) => ({ invalidate: async () => void state.reread.push(name) });
+      return { finance: { orderSettlement: query("orderSettlement") }, commerce: { salesOrder: query("salesOrder"), salesOrders: query("salesOrders") } };
+    },
     finance: {
       charges: {
         getById: {
@@ -92,6 +102,7 @@ const render = (url: string) =>
 describe("finance navigation with real Wouter query parsing", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    state.reread = [];
     state.focused = {
       data: {
         id: "old-charge",
@@ -154,6 +165,14 @@ describe("finance navigation with real Wouter query parsing", () => {
     const html = render("/finances?customerId=customer-b");
     expect(html).toContain("Bruno");
     expect(html).not.toContain("Ana");
+  });
+  it("rereads the money of the order after a payment, here and in Pedidos", async () => {
+    // Homologação, 31/12/2026: a cobrança aparecia como paga e o quadro "Dinheiro do pedido" seguia com o saldo antigo.
+    render("/finances?chargeId=old-charge");
+    expect(state.reread).toEqual([]);
+    // As demais consultas da tela não têm `refetch` neste teste.
+    await state.settlement.mock.lastCall![0].refresh().catch(() => {});
+    expect(state.reread).toEqual(["orderSettlement", "salesOrder", "salesOrders"]);
   });
   it("does not offer payment for a paid charge", () => {
     state.focused.data.status = "PAID";

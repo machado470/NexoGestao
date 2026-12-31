@@ -4162,12 +4162,37 @@ O único erro no log da API foi a recusa esperada de um envio automático: o Wha
 - Erro: JSON inválido na linha 1.000.516 de 1.000.558 esperadas. Faltaram as últimas, cerca de 40 KB.
 - Causa provável: o fim da saída de `docker exec` se perdeu no caminho entre os dois contêineres, sem código de erro. O mesmo corte, repetido em banco local, produz a mesma mensagem. A perda em si não foi reproduzida com Docker.
 - Efeito: o script parou com erro e a hora incompleta não foi gravada. Repetir continua de onde parou.
-- Correção proposta, à espera de autorização: gravar a exportação em arquivo, conferir a marca de fim e a contagem antes de enviar, e repetir só essa etapa.
+- Correção: em 27.12.
 
 **Achados da validação:**
 
-1. Tela: depois de receber em "Cobrança selecionada", no Financeiro, o quadro "Dinheiro do pedido" mantém os valores antigos até reabrir a tela. O registro está certo. `refresh()` de `FinancesPage` não relê `finance.orderSettlement`. Corrigir antes de ligar a chave.
-2. Tela: em Pedidos, o aviso "Pedido registrado" continua visível depois de cancelar o mesmo pedido.
+1. Tela: depois de receber em "Cobrança selecionada", no Financeiro, o quadro "Dinheiro do pedido" mantém os valores antigos até reabrir a tela. O registro está certo. `refresh()` de `FinancesPage` não relia `finance.orderSettlement`. Correção em 27.12.
+2. Tela: em Pedidos, o aviso "Pedido registrado" continua visível depois de cancelar o mesmo pedido. Correção em 27.12.
 3. Venda do PDV devolvida segue na lista de Pedidos pelo valor original, porque o PDV foi preservado. A devolução aparece no PDV.
 4. Já era assim: o recebimento manual de cobrança fica na Timeline, e não na Auditoria.
-5. O banco da homologação não tem backup nem agenda de backup.
+5. O banco da homologação não tem backup nem agenda de backup. Causa e alternativas em 27.13.
+
+### 27.12. Correções depois da validação (31/12/2026)
+
+| Ponto | O que mudou | Regressão |
+|---|---|---|
+| Quadro "Dinheiro do pedido" | `refreshOrderMoney` relê o quadro e o pedido. A atualização do Financeiro passa por ela, então vale para recebimento, ajuste, cancelamento de cobrança e reembolso | `FinancesPage.navigation.test.tsx` |
+| Aviso "Pedido registrado" | Sai da tela quando um pedido muda no detalhe | `SalesOrdersPage.premium.contract.test.ts` |
+| Volta da Timeline (`timeline-restore.sh`) | O roteiro é gravado em arquivo dentro do contêiner, conferido e só então executado no destino | `timeline-restore.test.mjs`, no CI |
+
+**Como o roteiro da Timeline é conferido.** Hash igual dos dois lados, marca de fim na última linha e contagem de horas e de linhas igual à declarada pelo banco. O que não passa é refeito, até três vezes, sem que o destino seja tocado. Erro do próprio SQL não se repete: para na hora. A conferência por hora que já existia no destino continua. O arquivo ocupa espaço em `TMPDIR` enquanto a volta roda e é apagado no fim.
+
+As duas telas foram conferidas no navegador com API e banco locais, em 1.440 e 390 px, com e sem a correção. A volta da Timeline rodou em PostgreSQL local com um corte proposital na primeira tentativa: a segunda ficou inteira e as 3.990 linhas voltaram. O ensaio com Docker e PostgreSQL 18 roda no CI.
+
+### 27.13. Backup da homologação
+
+**Situação.** Banco de 122 MB, volume de 5 GB, nenhum backup e nenhuma agenda. O espaço de trabalho está no plano Hobby. Em 04/12/2026, no QA, o Railway recusou o backup manual por exigir o plano Pro (11.9). A documentação de hoje só garante agenda inicial nos planos Pro e Enterprise e não diz se o Hobby pode ativá-la. O consumo previsto do mês, US$ 7,26, já passa dos US$ 5 incluídos: qualquer uso novo no Railway é cobrado.
+
+| Alternativa | Custo novo | Protege contra | Limites |
+|---|---|---|---|
+| **A. Cópia provada no computador do William**, com `production-db.sh` e `backup-and-prove.sh`, que já existem, apontados para a homologação | Nenhum serviço; só o tráfego da cópia, menos de um centavo | Migração ruim, exclusão e perda do volume | Precisa do computador ligado, da chave SSH e de uma mudança pequena no script, hoje fixo em produção |
+| B. GitHub Actions agendado | Nenhum no GitHub; mesmo tráfego | O mesmo, sem depender do computador | O repositório é público: a cópia teria de sair cifrada, e uma credencial do banco ficaria no GitHub |
+| C. Cópia dentro do mesmo PostgreSQL, antes de cada mudança | Centavos de volume | Migração ruim e exclusão | Não protege contra perda do volume |
+| D. Backup do volume ou recuperação por instante, no Railway | Centavos por mês, cobrados | Tudo, e é automático | Depende de o plano aceitar. A recuperação por instante cria um bucket e republica o banco |
+
+**Recomendação: A**, antes de ligar a chave e antes de cada migração. Os dados da homologação são de teste, então a cópia por evento basta. Nada foi criado nem ativado.

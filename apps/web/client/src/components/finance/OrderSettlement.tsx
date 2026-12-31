@@ -79,14 +79,12 @@ const linkLabel = { OPEN: "Link de pagamento aberto", CLOSING: "Link de pagament
 
 /**
  * Comercial · Lote A — o dinheiro do pedido no Financeiro: o que falta fazer, os valores, cada pagamento e cada reembolso.
- * Tudo vem calculado da API. `onChanged` atualiza a carteira depois de uma gravação.
+ * Tudo vem calculado da API. Depois de uma gravação, `onChanged` relê a carteira e este quadro.
  */
 export function OrderSettlementPanel({ orderId, currency, onChanged }: { orderId: string; currency: string; onChanged: () => void }) {
   const { timezone } = useOrganizationLocale();
-  const utils = trpc.useUtils();
   const adjust = trpc.finance.reconcileCharge.useMutation();
   const query = trpc.finance.orderSettlement.useQuery({ orderId }, transientReadOptions);
-  const saved = () => { void query.refetch(); void utils.finance.suspendedCharges.invalidate(); void utils.commerce.salesOrder.invalidate(); void utils.commerce.salesOrders.invalidate(); onChanged(); };
   if (query.isLoading || (query.isFetching && query.isError)) return <AppPageLoadingState title="Consultando os valores do pedido" />;
   if (!query.data) return <AppPageErrorState title="Valores do pedido indisponíveis" description="A cobrança continua registrada. Tente novamente." actionLabel="Tentar novamente" onAction={() => void query.refetch()} />;
   const { money, payments, link, manualRefundsEnabled } = query.data, charge = money.charge;
@@ -95,11 +93,11 @@ export function OrderSettlementPanel({ orderId, currency, onChanged }: { orderId
   const alert = charge?.suspended ? {
     title: "Cobrança suspensa",
     detail: `${money.netCents ? `O pedido agora vale ${value(money.netCents)}` : "O pedido não tem mais valor a cobrar"}, e a cobrança está em ${value(charge.amountCents)}. Lembrete, link e recebimento ficam parados até o ajuste.`,
-    action: <AdjustChargeButton charge={charge} currency={currency} adjust={adjust.mutateAsync} onSaved={saved} />,
+    action: <AdjustChargeButton charge={charge} currency={currency} adjust={adjust.mutateAsync} onSaved={onChanged} />,
   } : money.toReturnCents ? {
     title: manual ? `Devolver ${value(money.toReturnCents)} ao cliente` : `Devolver ${value(money.toReturnCents)} pelo Stripe`,
     detail: manual ? "O cliente pagou mais do que o pedido vale agora." : "O pagamento veio pelo Stripe. Faça o reembolso lá, e ele aparece aqui sozinho.",
-    action: manual && manualRefundsEnabled ? <RefundButton payments={payments} limitCents={money.toReturnCents} currency={currency} onSaved={saved} /> : null,
+    action: manual && manualRefundsEnabled ? <RefundButton payments={payments} limitCents={money.toReturnCents} currency={currency} onSaved={onChanged} /> : null,
   } : null;
   return (
     <section aria-label="Dinheiro do pedido" className="min-w-0 space-y-3 text-sm [&_h4]:text-sm [&_h4]:font-semibold">
@@ -130,7 +128,7 @@ export function OrderSettlementPanel({ orderId, currency, onChanged }: { orderId
                       {refund.reversedAt ? <span className="block text-[13px]">Desfeito em {date(refund.reversedAt)}{refund.reversedBy ? ` por ${refund.reversedBy}` : ""}{refund.reversalReason ? `: ${refund.reversalReason}` : ""}</span> : null}
                     </span>
                     <span className="flex items-center gap-2"><span className={cn("whitespace-nowrap tabular-nums", refund.reversedAt && "line-through")}>{refund.reversedAt ? "" : "−"}{value(refund.amountCents)}</span>
-                      {refund.source === "MANUAL" && !refund.reversedAt && manualRefundsEnabled ? <UndoRefundButton refund={refund} currency={currency} onSaved={saved} /> : null}</span>
+                      {refund.source === "MANUAL" && !refund.reversedAt && manualRefundsEnabled ? <UndoRefundButton refund={refund} currency={currency} onSaved={onChanged} /> : null}</span>
                   </div>
                 ))}
               </li>

@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/trpc", () => ({
   trpc: {
+    useUtils: () => ({}),
     finance: {
       charges: {
         getById: {
