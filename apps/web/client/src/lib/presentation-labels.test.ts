@@ -21,6 +21,9 @@ describe("labels preserve technical contracts", () => {
     expect(audited.filter(code => !PRESENTATION_LABELS[code])).toEqual([]);
     expect(presentationLabel("CashRegisterSession")).toBe("Caixa");
   });
+  it("names membership, session and stock events seen in the audit list", () => {
+    for (const code of ["EXECUTION_STARTED", "QUOTE_UPDATED", "ORGANIZATION_MEMBER_ACCESS_UPDATED", "INVITE_ACCEPTED", "SERVICE_CATALOG_CHANGED", "SESSION_REVOKED", "INVENTORY_PRODUCT_UPDATED"]) expect(presentationLabel(code)).not.toContain("Não reconhecido");
+  });
   it("keeps unknown values readable and accepts absent metadata", () => {
     expect(presentationLabel("NEW_EVENT")).toBe("Não reconhecido (NEW_EVENT)");
     expect(presentationLabel(null)).toBe("Não informado");

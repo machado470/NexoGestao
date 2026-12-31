@@ -2,10 +2,10 @@ import { ArrowRight, Copy, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { auditChanges, auditFieldLabel, auditRecordRoute, auditValue } from "@/lib/audit-evidence";
+import { auditChanges, auditFieldLabel, auditFieldValue, auditRecordRoute } from "@/lib/audit-evidence";
 
 /** Antes e depois do registro. Sem os dois lados gravados, diz isso em vez de reconstruir. */
-export function AuditChanges({ metadata }: { metadata: unknown }) {
+export function AuditChanges({ metadata, currency }: { metadata: unknown; currency?: string }) {
   const changes = auditChanges(metadata);
   if (!changes.length) return null;
   return (
@@ -16,9 +16,9 @@ export function AuditChanges({ metadata }: { metadata: unknown }) {
           <li key={change.field} className="min-w-0 rounded-xl border border-[var(--border-subtle)] p-3">
             <p className="text-xs text-[var(--text-muted)]">{auditFieldLabel(change.field)}</p>
             <div className="mt-1 grid min-w-0 items-center gap-1 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3">
-              <p className="min-w-0 break-words text-[var(--text-secondary)]"><span className="sr-only">Antes: </span>{auditValue(change.before)}</p>
+              <p className="min-w-0 break-words text-[var(--text-secondary)]"><span className="sr-only">Antes: </span>{auditFieldValue(change.field, change.before, currency)}</p>
               <ArrowRight aria-hidden="true" className="size-4 shrink-0 rotate-90 text-[var(--nx-brand-text,var(--accent-primary))] sm:rotate-0" />
-              <p className="min-w-0 break-words font-semibold text-[var(--text-primary)]"><span className="sr-only">Depois: </span>{auditValue(change.after)}</p>
+              <p className="min-w-0 break-words font-semibold text-[var(--text-primary)]"><span className="sr-only">Depois: </span>{auditFieldValue(change.field, change.after, currency)}</p>
             </div>
           </li>
         ))}

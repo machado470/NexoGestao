@@ -1,3 +1,7 @@
+import { paymentMethodLabel } from "@/components/pos/pos-rules";
+import { formatRecordedMoney } from "@/lib/organization-locale";
+import { getRoleLabel } from "@/lib/rbac";
+
 const SENSITIVE = /(token|secret|password|senha|credential|authorization|cookie|api.?key|hash)/i;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 type Scalar = string | number | boolean | null;
@@ -37,11 +41,27 @@ export function auditChanges(metadata: unknown): AuditChange[] {
 
 const FIELD_LABELS: Record<string, string> = {
   name: "Nome", email: "E-mail", phone: "Telefone", status: "Situação", role: "Papel", active: "Ativo", notes: "Observações",
-  timezone: "Fuso horário", currency: "Moeda", priority: "Prioridade", amountCents: "Valor (centavos)", dueDate: "Vencimento",
+  timezone: "Fuso horário", currency: "Moeda", priority: "Prioridade", amountCents: "Valor", dueDate: "Vencimento",
   startsAt: "Início", endsAt: "Fim", assignedToPersonId: "Responsável", title: "Título", description: "Descrição", address: "Endereço", valor: "Valor",
+  reason: "Motivo", method: "Forma de pagamento", forAnother: "Caixa de outra pessoa", operatorUserId: "Operador do caixa (identificador)",
+  openingCashCents: "Dinheiro na abertura", countedCashCents: "Dinheiro contado", expectedCashCents: "Dinheiro esperado", differenceCents: "Diferença", totalCents: "Total", creditCents: "Valor devolvido",
+  units: "Unidades", damagedUnits: "Unidades com avaria", originalKind: "Tipo do lançamento", rows: "Linhas", format: "Formato",
+  sessionId: "Identificador do caixa", refundId: "Identificador do reembolso", salesReturnId: "Identificador da devolução", movementId: "Identificador do lançamento", reversalId: "Identificador do estorno",
 };
 export const auditFieldLabel = (field: string) =>
   Object.prototype.hasOwnProperty.call(FIELD_LABELS, field) ? FIELD_LABELS[field] : field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ");
+
+const CODES: Record<string, Record<string, string>> = {
+  role: Object.fromEntries((["ADMIN", "MANAGER", "STAFF", "VIEWER", "CONTRACTOR"] as const).map(role => [role, getRoleLabel(role)])),
+  method: paymentMethodLabel,
+  originalKind: { SUPPLY: "Entrada de dinheiro", WITHDRAWAL: "Retirada de dinheiro" },
+};
+/** O valor como a pessoa lê: centavos em dinheiro e códigos conhecidos por nome. Código desconhecido aparece como foi gravado. */
+export function auditFieldValue(field: string, value: Scalar | undefined, currency?: string): string {
+  if (/Cents$/.test(field) && typeof value === "number") return formatRecordedMoney(value, currency, `${value} centavos`);
+  const names = Object.prototype.hasOwnProperty.call(CODES, field) ? CODES[field] : null;
+  return names && typeof value === "string" && Object.prototype.hasOwnProperty.call(names, value) ? names[value] : auditValue(value);
+}
 
 export function auditValue(value: Scalar | undefined): string {
   if (value === undefined) return "Não registrado";
