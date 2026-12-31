@@ -430,6 +430,7 @@ export const salesOrdersSchema = z.object({
     /** Lote A: valor sem o que foi cancelado ou devolvido, e a cobrança que espera ajuste. */
     netCents: cents.optional(),
     toChargeCents: cents.optional(),
+    toReturnCents: cents.default(0),
     chargeSuspended: z.boolean().default(false),
   })),
   /** Pedidos por situação: seguem a busca e a cobrança, nunca a situação escolhida (opcional: APIs antigas não enviam). */

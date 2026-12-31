@@ -281,6 +281,7 @@ export function Editor({
   form,
   title,
   submitLabel,
+  dismissLabel = "Cancelar",
   children,
 }: {
   form: {
@@ -292,6 +293,8 @@ export function Editor({
   };
   title: string;
   submitLabel: string;
+  /** Quando a própria ação é cancelar algo, "Cancelar" ficaria ambíguo ao lado dela. */
+  dismissLabel?: string;
   children: ReactNode;
 }) {
   const id = title.replace(/\s/g, "-");
@@ -313,7 +316,7 @@ export function Editor({
               disabled={form.busy}
               onClick={form.guard.requestClose}
             >
-              Cancelar
+              {dismissLabel}
             </Button>
             <Button type="submit" form={id} disabled={form.busy}>
               {form.busy ? "Salvando…" : submitLabel}
@@ -731,7 +734,7 @@ function SalesOrderDetail({
               {journey ? <SalesJourney steps={journey} /> : <p className="font-semibold text-[var(--danger)]">Pedido cancelado</p>}
               {next ? (
                 <div data-next-step={next.kind} role="note" className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm", next.kind === "overdue" ? "border-[var(--danger)]" : next.kind === "adjust-charge" || next.kind === "refund" ? "border-[var(--warning)]" : next.kind === "done" ? "border-[var(--border-subtle)]" : "border-[var(--accent-primary)] bg-[var(--accent-soft)]")}>
-                  <span className="min-w-0"><strong className="block">Próxima ação: {next.label.toLocaleLowerCase("pt-BR")}</strong><span className="text-[var(--text-secondary)]">{next.detail}</span></span>
+                  <span className="min-w-0"><strong className="block">Próxima ação: {next.label.charAt(0).toLocaleLowerCase("pt-BR") + next.label.slice(1)}</strong><span className="text-[var(--text-secondary)]">{next.detail}</span></span>
                   {next.kind === "pick" || next.kind === "ship-rest" ? <Button asChild className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Abrir na separação</Link></Button>
                     : next.kind === "await-payment" || next.kind === "overdue" ? <Button asChild variant="outline" className="min-h-11"><Link href={financeLink}>Abrir o Financeiro</Link></Button>
                     : next.kind === "adjust-charge" ? <AdjustChargeButton charge={order.money!.charge!} currency={order.currency} onSaved={saved} />

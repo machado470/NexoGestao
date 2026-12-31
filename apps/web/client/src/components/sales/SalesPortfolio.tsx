@@ -78,6 +78,7 @@ function situation(order: SalesOrderListItem, timezone: string | undefined, mone
   const facts: Fact[] = [];
   if (order.status === "OPEN" && order.pendingUnits)
     facts.push({ tone: "strong", text: <><strong className="font-semibold">{order.partiallyShipped ? "Enviar o restante" : "Separar e enviar"}</strong>, {order.pendingUnits} un. reservada(s)</> });
+  if (order.toReturnCents) facts.push({ tone: "strong", text: <><strong className="font-semibold">Devolver {money(order.toReturnCents, order.currency)}</strong> ao cliente</> });
   // A cobrança pode ser gerada antes do envio: aparece em qualquer situação do pedido.
   if (order.chargeSuspended) facts.push({ tone: "strong", text: <><strong className="font-semibold">Ajustar a cobrança</strong>, suspensa até o ajuste</> });
   else if (order.charge?.status === "PAID") facts.push({ text: <>Cobrança paga, {money(order.charge.amountCents, order.currency)}</> });

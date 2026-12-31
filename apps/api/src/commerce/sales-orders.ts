@@ -495,6 +495,7 @@ export class SalesOrdersService {
         chargeSuspended: money.get(item.id)?.charge?.suspended ?? false,
         netCents: money.get(item.id)?.netCents ?? item.totalCents,
         toChargeCents: money.get(item.id)?.toChargeCents ?? 0,
+        toReturnCents: money.get(item.id)?.toReturnCents ?? 0,
         pendingUnits: item.status === "OPEN" ? lines.reduce((sum, line) => sum + line.pendingQuantity, 0) : 0,
         partiallyShipped: item.status === "OPEN" && lines.some((line) => line.shippedQuantity > 0),
       })),

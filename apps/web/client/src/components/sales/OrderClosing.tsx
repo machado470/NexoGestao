@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { SearchPicker, withChosen } from "@/components/commerce/SearchPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { normalizeArrayPayload } from "@/lib/query-helpers";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { trpc } from "@/lib/trpc";
 import { Editor, Field, money, muted, text, useCommerceForm } from "@/pages/CommercePages";
-import type { SalesOrder } from "@shared/commerce";
+import type { ClosingPreview, SalesOrder } from "@shared/commerce";
 import { OrderFacts } from "./OrderFacts";
 
 type Props = { order: SalesOrder; disabled: boolean; onSaved: () => void };
@@ -40,27 +40,26 @@ export function ClosingButton({ order, action, label, disabled, onSaved }: Props
         charge: suspends ? { adjustCharge, ...(adjustCharge ? { expectedChargeCents: effect.after.charge!.correctCents } : {}) } : { adjustCharge: false },
       };
     },
-    ({ reason, choice: chosen, charge }, entryKey) => action === "CANCEL"
+    ({ reason, choice: chosen, charge }, entryKey) => (action === "CANCEL"
       ? cancel.mutateAsync({ id: order.id, entryKey, reason, lines: previewLines(chosen), ...charge })
-      : giveBack.mutateAsync({ id: order.id, entryKey, reason, lines: returnLines(chosen), ...charge }),
+      : giveBack.mutateAsync({ id: order.id, entryKey, reason, lines: returnLines(chosen), ...charge })
+    // Recusada porque algo mudou: a tela refaz a conta e mostra o valor novo antes de outra confirmação.
+    ).catch(error => { void preview.refetch(); onSaved(); throw error; }),
     onSaved
   );
   const rows: ClosingRows = JSON.parse(form.values.rows);
   const choice = readRows(action, open, rows);
   const asked = JSON.stringify(choice.valid ? previewLines(choice) : []), settled = useDebouncedValue(asked, 250);
-  const ready = form.open && settled !== "[]";
+  const ready: boolean = form.open && settled !== "[]";
   const preview = trpc.commerce.closingPreview.useQuery({ id: order.id, action, lines: JSON.parse(settled) }, { ...transientReadOptions, enabled: ready, staleTime: 0 });
-  const effect = ready && settled === asked && preview.isSuccess && !preview.isFetching ? preview.data : null;
-  const suspends = Boolean(effect?.after.charge?.suspended);
-  const { refetch } = preview;
-  // Recusada porque algo mudou: a tela refaz a conta e mostra o valor novo antes de outra confirmação.
-  useEffect(() => { if (form.error && ready) void refetch(); }, [form.error, ready, refetch]);
+  const effect: ClosingPreview | null = ready && settled === asked && preview.isSuccess && !preview.isFetching ? preview.data : null;
+  const suspends: boolean = Boolean(effect?.after.charge?.suspended);
   const set = (id: string, patch: Partial<ClosingRows[string]>) => form.edit("rows", JSON.stringify({ ...rows, [id]: { ...(rows[id] ?? { units: "", damaged: "" }), ...patch } }));
   const words = copy[action], value = (cents: number) => money(cents, order.currency);
   return (
     <>
       <Button variant="outline" className="min-h-11" disabled={disabled} onClick={() => { adjust.current = true; form.start(blank); }}>{label}</Button>
-      <Editor form={form} title={words.title} submitLabel={closingLabel(action, choice, effect)}>
+      <Editor form={form} title={words.title} submitLabel={closingLabel(action, choice, effect)} dismissLabel="Voltar">
         <ul className="divide-y divide-[var(--border-subtle)]" aria-label="Itens">
           {open.map(line => {
             const problem = choice.problems[line.id], problemId = `closing-${line.id}`;
@@ -85,7 +84,7 @@ export function ClosingButton({ order, action, label, disabled, onSaved }: Props
         <Field label="Motivo" required minLength={3} maxLength={500} value={form.values.reason} onChange={event => form.edit("reason", event.target.value)} />
         <div role="status" className="min-w-0">
           {effect ? <div className="rounded-xl bg-[var(--surface-elevated)] px-3 py-2"><OrderFacts label="O que vai acontecer" facts={closingEffect(action, choice, effect, value)} /></div>
-            : ready && preview.isError ? <p className={muted}>Não foi possível calcular agora. <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>Tentar novamente</Button></p>
+            : ready && preview.isError ? <p className={muted}>Não foi possível calcular agora. <Button type="button" variant="outline" size="sm" onClick={() => void preview.refetch()}>Tentar novamente</Button></p>
             : choice.valid && choice.units ? <p className={muted}>Calculando…</p> : null}
         </div>
         {suspends ? (
@@ -106,7 +105,7 @@ export function CancelWholeOrderButton({ order, disabled, onSaved }: Props) {
   return (
     <>
       <Button variant="outline" className="min-h-11" disabled={disabled} onClick={() => form.start()}>Cancelar pedido</Button>
-      <Editor form={form} title="Cancelar pedido" submitLabel="Cancelar e liberar estoque">
+      <Editor form={form} title="Cancelar pedido" submitLabel="Cancelar e liberar estoque" dismissLabel="Voltar">
         <p className={muted}>As reservas deste pedido serão liberadas uma única vez.</p>
         <Field label="Motivo do cancelamento" required minLength={3} maxLength={500} value={form.values.reason} onChange={event => form.edit("reason", event.target.value)} />
       </Editor>
