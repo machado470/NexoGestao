@@ -17,3 +17,8 @@ export function refreshPurchases(utils: ReturnType<typeof trpc.useUtils>) {
   const { purchaseOrders, purchaseOrder, supplierDirectory, supplier, supplierProducts } = utils.commerce;
   return Promise.all([refreshStock(utils), ...[purchaseOrders, purchaseOrder, supplierDirectory, supplier, supplierProducts].map(query => query.invalidate())]);
 }
+
+/** Um recebimento, um ajuste, um cancelamento de cobrança ou um reembolso muda o dinheiro do pedido, no Financeiro e em Pedidos. */
+export function refreshOrderMoney(utils: ReturnType<typeof trpc.useUtils>) {
+  return Promise.all([utils.finance.orderSettlement, utils.commerce.salesOrder, utils.commerce.salesOrders].map(query => query.invalidate()));
+}

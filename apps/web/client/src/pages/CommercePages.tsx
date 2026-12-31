@@ -1406,7 +1406,7 @@ export function SalesOrdersPage() {
           </ReadState>
         </section>
         <BesideDetail record={record} title="Detalhes do pedido" description="Itens, reservas, expedição, cobrança e devoluções" icon={<ShoppingCart />}>
-          {detail ? <SalesOrderDetail key={detail.id} id={detail.id} onChanged={refresh} /> : null}
+          {detail ? <SalesOrderDetail key={detail.id} id={detail.id} onChanged={() => { setNotice(""); refresh(); }} /> : null}
         </BesideDetail>
       </div>
       <Editor

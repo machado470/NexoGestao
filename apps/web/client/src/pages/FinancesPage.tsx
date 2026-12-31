@@ -50,6 +50,7 @@ import { ReceivablesAgenda } from "./ReceivablesAgenda";
 import { TreasurySection } from "./TreasurySection";
 import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
 import { OrderSettlementPanel } from "@/components/finance/OrderSettlement";
+import { refreshOrderMoney } from "@/lib/stock-refresh";
 import { AdjustChargeButton } from "@/components/sales/AdjustChargeButton";
 import { FinanceNextActions, financeNextActions, type NextActionCharge } from "@/components/finance/FinanceNextActions";
 import { useAuth } from "@/contexts/AuthContext";
@@ -297,7 +298,9 @@ export default function FinancesPage() {
   }, [charges, search, term, status, customerId, onlyPartial]);
 
   const detailCharge = chargesAvailable && chargesQuery.isSuccess && !chargesQuery.isError ? charges.find(charge => String(charge.id) === detailId) : undefined;
+  const utils = trpc.useUtils();
   const refresh = async () => {
+    void refreshOrderMoney(utils);
     const results = await Promise.allSettled([
       ...(chargesAvailable ? [chargesQuery.refetch(), ...(filtered || portfolioPage > 1 ? [portfolioQuery.refetch()] : [])] : []),
       ...(focusedChargeIdAvailable ? [focusedQuery.refetch()] : []),
