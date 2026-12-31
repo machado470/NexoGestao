@@ -122,7 +122,7 @@ export class PaymentRefundsService {
       throw error
     })
     await saved?.()
-    return charge.id
+    return orderId
   }
 
   /** Desfaz um reembolso manual lançado por engano, com motivo. O registro continua no histórico. Repetir não muda nada. */
@@ -155,7 +155,7 @@ export class PaymentRefundsService {
       return this.publish(tx, timelineInput, refund.paymentId, input.actorUserId)
     })
     await saved?.()
-    return charge.id
+    return orderId
   }
 
   /** Histórico do cliente e Auditoria na mesma transação; o aviso externo sai depois de gravar. */

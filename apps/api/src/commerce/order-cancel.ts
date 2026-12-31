@@ -19,7 +19,7 @@ export function checkReason(value: string, message: string) {
 /** Os valores que a Auditoria guarda antes e depois de cada operação. */
 export const auditedMoney = (money: OrderMoney | null) => money && {
   netCents: money.netCents, receivedCents: money.receivedCents, refundedCents: money.refundedCents, toChargeCents: money.toChargeCents, toReturnCents: money.toReturnCents,
-  charge: money.charge && { id: money.charge.id, status: money.charge.status, amountCents: money.charge.amountCents },
+  chargeStatus: money.charge?.status ?? null, chargeAmountCents: money.charge?.amountCents ?? null,
 };
 
 /**
@@ -115,7 +115,7 @@ export async function cancelInTx(
     orgId, actorUserId, action: left === 0 && !shipped ? "SALES_ORDER_CANCELED" : "SALES_ORDER_ITEMS_CANCELED", entityType: "SalesOrder", entityId: orderId,
     context: left === 0 && !shipped ? "Pedido cancelado" : "Itens do pedido cancelados",
     metadata: {
-      reason, lines: wanted.map((line) => ({ sku: byId.get(line.orderLineId)!.sku, name: byId.get(line.orderLineId)!.name, quantity: line.quantity })),
+      reason, items: wanted.map((line) => `${line.quantity} × ${byId.get(line.orderLineId)!.name}`).join(", "),
       valueCents, chargeAdjusted: announce !== null, before: auditedMoney(before), after: auditedMoney(announce ? await readOrderMoney(tx, orgId, orderId) : after),
     },
   });

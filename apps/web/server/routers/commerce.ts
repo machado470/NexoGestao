@@ -24,6 +24,10 @@ import {
   healthSchema,
   salesOrderInput,
   salesOrderChargeInput,
+  salesOrderCustomerInput,
+  cancelItemsInput,
+  closingPreviewInput,
+  closingPreviewSchema,
   salesReturnInput,
   costHistorySchema,
   productUpdateInput,
@@ -301,6 +305,22 @@ export const commerceRouter = router({
     .input(salesReturnInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/returns`, input))
+    ),
+  /** Lote A: como o pedido e a cobrança ficam depois de cancelar ou devolver, com a mesma conta do registro. */
+  closingPreview: adminProcedure
+    .input(closingPreviewInput)
+    .query(async ({ ctx, input: { id, ...input } }) =>
+      closingPreviewSchema.parse(await write(ctx, `sales-orders/${id}/closing-preview`, input))
+    ),
+  cancelSalesOrderItems: adminProcedure
+    .input(cancelItemsInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/cancellations`, input))
+    ),
+  setSalesOrderCustomer: adminProcedure
+    .input(salesOrderCustomerInput)
+    .mutation(async ({ ctx, input: { id, ...input } }) =>
+      salesOrderSchema.parse(await patch(ctx, `sales-orders/${id}/customer`, input))
     ),
   /** TEMPORÁRIO: só as abas anteriores à PR #1446 chamam. Remoção: Plano Mestre, seção 22.2. */
   suppliers: adminProcedure

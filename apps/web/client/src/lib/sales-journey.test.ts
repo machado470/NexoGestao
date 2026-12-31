@@ -28,4 +28,18 @@ describe("jornada do pedido", () => {
     expect(next({ status: "FULFILLED", channel: "POS" })).toBe("done");
     expect(next({ status: "CANCELED" })).toBeUndefined();
   });
+  it("põe o dinheiro do cliente antes da próxima etapa, até em pedido cancelado (Lote A)", () => {
+    const money = { netCents: 11800, toReturnCents: 0, toChargeCents: 11800, charge: null };
+    const next = (values: Record<string, unknown>) => salesNextStep(order({ currency: "BRL", customer: { id: "c", name: "C" }, ...values }));
+    expect(next({ status: "CANCELED", money: { ...money, netCents: 0, charge: { suspended: true, amountCents: 19000 } } })).toMatchObject({ kind: "adjust-charge", detail: expect.stringContaining("não tem mais valor a cobrar") });
+    expect(next({ status: "CANCELED", money: { ...money, toReturnCents: 7200 } })).toMatchObject({ kind: "refund", label: expect.stringContaining("72,00") });
+    expect(next({ status: "FULFILLED", money })).toMatchObject({ kind: "charge", label: expect.stringContaining("118,00") });
+    expect(next({ status: "FULFILLED", money: { ...money, toChargeCents: 0 } })?.kind).toBe("done");
+  });
+  it("não conta peça cancelada como pendente nem como parte do envio", () => {
+    const lines = [{ quantity: 10, shippedQuantity: 4, returnedQuantity: 0, canceledQuantity: 3 }];
+    expect(salesNextStep(order({ lines }))?.detail).toMatch(/^3 un\./);
+    expect(salesJourney(order({ lines }))?.[1].detail).toBe("4 de 7 un.");
+    expect(view({ money: { charge: { suspended: true } }, charges: [{ status: "PENDING" }] })).toEqual(["Registrado:done", "Enviado:current", "Cobrança suspensa:alert"]);
+  });
 });

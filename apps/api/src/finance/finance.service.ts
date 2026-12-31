@@ -493,7 +493,6 @@ export class FinanceService {
     ])
 
     const evaluatedAt = new Date()
-    const ordersMoney = await readOrdersMoney(this.prisma, orgId, items.flatMap((charge) => charge.salesOrderId ?? []))
     return {
       items: items.map((charge) => {
         const paidAmountCents = charge.payments.reduce((total, payment) => total + payment.amountCents, 0)
@@ -507,8 +506,6 @@ export class FinanceService {
           balanceCents: Math.max(0, charge.amountCents - paidAmountCents),
           daysOverdue,
           evaluatedAt,
-          suspended: this.isSuspended(ordersMoney, charge),
-          orderMoney: (charge.salesOrderId && ordersMoney.get(charge.salesOrderId)) || null,
         }
       }),
       meta: {
@@ -523,50 +520,89 @@ export class FinanceService {
   async getCharge(orgId: string, id: string) {
     const charge = await this.prisma.charge.findFirst({
       where: { id, orgId },
-      include: {
-        customer: true, serviceOrder: true,
-        payments: {
-          include: {
-            refunds: {
-              orderBy: [{ refundedAt: 'desc' }, { id: 'desc' }],
-              select: {
-                id: true, amountCents: true, source: true, refundedAt: true, createdAt: true, reason: true, actorUserId: true,
-                reversedAt: true, reversalReason: true, reversedByUserId: true,
-              },
-            },
-            disputes: { select: { status: true, amountCents: true } },
-          },
-        },
-      },
+      include: { customer: true, serviceOrder: true, payments: { include: { refunds: { select: { amountCents: true, reversedAt: true } } } } },
     })
 
     if (!charge) throw new NotFoundException('Charge não encontrada')
     const paidAmountCents = charge.payments.reduce((total, payment) => total + payment.amountCents, 0)
-    const refundedOf = (payment: (typeof charge.payments)[number]) => (payment.refunds ?? []).reduce((value, refund) => value + (refund.reversedAt ? 0 : refund.amountCents), 0)
-    const refundedAmountCents = charge.payments.reduce((sum, payment) => sum + refundedOf(payment), 0)
+    const refundedAmountCents = charge.payments.reduce((sum, payment) => sum + (payment.refunds ?? []).reduce((value, refund) => value + (refund.reversedAt ? 0 : refund.amountCents), 0), 0)
     const evaluatedAt = new Date()
-    const orderMoney = charge.salesOrderId ? await readOrderMoney(this.prisma, orgId, charge.salesOrderId) : null
-    const authors = await authorNames(this.prisma, orgId, charge.payments.flatMap((payment) => (payment.refunds ?? []).flatMap((refund) => [refund.actorUserId, refund.reversedByUserId])))
     return {
       ...charge,
-      payments: charge.payments.map((payment) => ({
-        ...payment,
-        refunds: (payment.refunds ?? []).map(({ actorUserId, reversedByUserId, ...refund }) => ({
-          ...refund, author: authors.get(actorUserId ?? '') ?? null, reversedBy: authors.get(reversedByUserId ?? '') ?? null,
-        })),
-        /** Quanto ainda pode ser devolvido deste pagamento por registro manual. O do provedor é reembolsado no provedor. */
-        refundableCents: orderMoney && !payment.externalRef ? Math.min(orderMoney.toReturnCents, payment.amountCents - refundedOf(payment)) : 0,
-      })),
       paidAmountCents,
       refundedAmountCents,
       netReceivedAmountCents: paidAmountCents - refundedAmountCents,
       balanceCents: Math.max(0, charge.amountCents - paidAmountCents),
       daysOverdue: charge.status === 'OVERDUE' ? daysBetweenUtc(charge.dueDate, evaluatedAt) : null,
       evaluatedAt,
-      orderMoney,
-      suspended: orderMoney?.charge?.id === charge.id && orderMoney.charge.suspended,
-      manualRefundsEnabled: closingWritesEnabled(),
     }
+  }
+
+  /**
+   * Lote A — o dinheiro de um pedido de venda: os seis valores, os pagamentos de todas as cobranças dele, os reembolsos e o
+   * último link. Leitura própria: a carteira e o detalhe da cobrança continuam com o contrato que as telas já validam.
+   */
+  async orderSettlement(orgId: string, orderId: string) {
+    const money = await readOrderMoney(this.prisma, orgId, orderId)
+    if (!money) throw new NotFoundException('Pedido não encontrado nesta empresa.')
+    const [payments, link] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: { orgId, charge: { orgId, salesOrderId: orderId } },
+        orderBy: [{ paidAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true, chargeId: true, amountCents: true, method: true, paidAt: true, externalRef: true,
+          disputes: { where: { closedAt: null }, select: { id: true } },
+          refunds: {
+            orderBy: [{ refundedAt: 'desc' }, { id: 'desc' }],
+            select: {
+              id: true, amountCents: true, source: true, refundedAt: true, reason: true, actorUserId: true,
+              reversedAt: true, reversalReason: true, reversedByUserId: true,
+            },
+          },
+        },
+      }),
+      this.prisma.chargePaymentLink.findFirst({
+        where: { orgId, charge: { orgId, salesOrderId: orderId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { status: true, amountCents: true, expiresAt: true },
+      }),
+    ])
+    const authors = await authorNames(this.prisma, orgId, payments.flatMap((payment) => payment.refunds.flatMap((refund) => [refund.actorUserId, refund.reversedByUserId])))
+    return {
+      orderId, money, link, manualRefundsEnabled: closingWritesEnabled(),
+      payments: payments.map(({ externalRef, disputes, refunds, ...payment }) => {
+        const refunded = refunds.reduce((sum, refund) => sum + (refund.reversedAt ? 0 : refund.amountCents), 0)
+        return {
+          ...payment,
+          /** Recebido pelo Stripe: é reembolsado lá, e o aviso dele registra aqui. */
+          provider: externalRef !== null,
+          /** Contestação aberta no cartão: o cliente pode receber por ela. */
+          disputed: disputes.length > 0,
+          /** Quanto ainda cabe num reembolso manual deste pagamento. */
+          refundableCents: externalRef === null ? Math.max(0, Math.min(money.toReturnCents, payment.amountCents - refunded)) : 0,
+          refunds: refunds.map(({ actorUserId, reversedByUserId, ...refund }) => ({
+            ...refund, author: authors.get(actorUserId ?? '') ?? null, reversedBy: authors.get(reversedByUserId ?? '') ?? null,
+          })),
+        }
+      }),
+    }
+  }
+
+  /** Lote A — cobranças abertas acima do que o pedido permite cobrar, com o valor correto de cada uma. */
+  async suspendedCharges(orgId: string) {
+    const candidates = await this.prisma.charge.findMany({
+      where: {
+        orgId, status: { in: ['PENDING', 'OVERDUE'] },
+        // Só estes fatos deixam uma cobrança acima do correto: assim a leitura não percorre a carteira inteira.
+        salesOrder: {
+          is: { OR: [{ status: 'CANCELED' }, { returns: { some: {} } }, { cancellations: { some: {} } }, { charges: { some: { status: 'CANCELED', payments: { some: {} } } } }] },
+        },
+      },
+      select: { id: true, salesOrderId: true, amountCents: true, currency: true },
+    })
+    const orders = await readOrdersMoney(this.prisma, orgId, candidates.flatMap((charge) => charge.salesOrderId ?? []))
+    return candidates.flatMap((charge) => this.isSuspended(orders, charge)
+      ? [{ chargeId: charge.id, orderId: charge.salesOrderId!, amountCents: charge.amountCents, correctCents: orders.get(charge.salesOrderId!)!.charge!.correctCents, currency: charge.currency }]
+      : [])
   }
 
   async getPayment(orgId: string, id: string) {
@@ -821,7 +857,7 @@ export class FinanceService {
       })
     })
     await adjusted?.announce()
-    return this.getCharge(input.orgId, input.id)
+    return this.orderSettlement(input.orgId, orderId)
   }
 
   /** Para o Comercial, dentro da transação do cancelamento ou da devolução, com o pedido travado. */

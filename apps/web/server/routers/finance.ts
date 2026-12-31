@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { receivedByOriginSchema } from "../../shared/pos";
+import { orderSettlementSchema, suspendedChargeSchema } from "../../shared/order-settlement";
 import { financeReaderProcedure, router } from "../_core/trpc";
 import { nexoFetch } from "../_core/nexoClient";
 import { unwrapNexoApiResponse } from "../_core/nexoEnvelope";
@@ -344,7 +345,37 @@ function toPublicCharge<T extends UpstreamChargeRelations>(charge: T) {
   };
 }
 
+/** Lote A: as três gravações devolvem os valores do pedido já atualizados. */
+async function settle(ctx: Parameters<typeof nexoFetch>[0], path: string, body: object) {
+  return orderSettlementSchema.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, `/finance/${path}`, { method: "POST", body: JSON.stringify(body) })));
+}
+
 export const financeRouter = router({
+  /** Lote A — dinheiro do pedido de venda: valores, pagamentos, reembolsos e link. A API restringe a ADMIN e MANAGER. */
+  orderSettlement: financeReaderProcedure
+    .input(z.object({ orderId: z.string().uuid() }))
+    .query(async ({ input, ctx }) =>
+      orderSettlementSchema.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, `/finance/order-settlements/${input.orderId}`, { method: "GET" })))
+    ),
+  suspendedCharges: financeReaderProcedure.query(async ({ ctx }) =>
+    z.array(suspendedChargeSchema).parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/finance/charges/suspended", { method: "GET" })))
+  ),
+  reconcileCharge: financeReaderProcedure
+    .input(z.object({ chargeId: z.string().min(1), expectedChargeCents: z.number().int().min(0) }))
+    .mutation(({ input: { chargeId, ...body }, ctx }) => settle(ctx, `charges/${encodeURIComponent(chargeId)}/reconcile`, body)),
+  registerRefund: financeReaderProcedure
+    .input(z.object({
+      paymentId: z.string().min(1),
+      entryKey: z.string().min(8).max(100),
+      amountCents: z.number().int().min(1).max(2_147_483_647),
+      refundedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      reason: z.string().trim().min(3).max(500),
+    }))
+    .mutation(({ input: { paymentId, ...body }, ctx }) => settle(ctx, `payments/${encodeURIComponent(paymentId)}/refunds`, body)),
+  undoRefund: financeReaderProcedure
+    .input(z.object({ refundId: z.string().min(1), reason: z.string().trim().min(3).max(500) }))
+    .mutation(({ input: { refundId, ...body }, ctx }) => settle(ctx, `refunds/${encodeURIComponent(refundId)}/reverse`, body)),
+
   payments: router({
     getById: financeReaderProcedure
       .input(

@@ -49,6 +49,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     (await http(method, path, role, tenant).send(body).expect(status)).body;
   const detail = async (id: string) => (await http("get", `commerce/sales-orders/${id}`).expect(200)).body;
   const charge = async (id: string) => (await http("get", `finance/charges/${id}`).expect(200)).body.data;
+  const settlement = async (orderId: string, tenant = org) => (await http("get", `finance/order-settlements/${orderId}`, "MANAGER", tenant).expect(200)).body.data;
   const stock = (id: string) => db.inventoryProduct.findUniqueOrThrow({ where: { id }, select: { onHand: true, reservedQuantity: true, damagedQuantity: true } });
 
   const sell = (extra: object = {}, lines: object[] = [{ productId: item.id, quantity: 10, unitPriceCents: 2000 }]) =>
@@ -268,7 +269,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await giveBack(order, 3); // a Web anterior não informa a escolha
     const held = await expectMoney(order.id, { net: 13600, charge: open(O), toCharge: 13600, toReturn: 0 });
     expect(held.money.charge).toMatchObject({ suspended: true, correctCents: 13600 });
-    expect(await charge(order.chargeId)).toMatchObject({ suspended: true, orderMoney: { toChargeCents: 13600 } });
+    const waiting = async () => (await http("get", "finance/charges/suspended", "MANAGER").expect(200)).body.data.find((entry: any) => entry.chargeId === order.chargeId);
+    expect(await waiting()).toEqual({ chargeId: order.chargeId, orderId: order.id, amountCents: O, correctCents: 13600, currency: "BRL" });
     // Sem recebimento manual, lembrete, link ou aumento de valor.
     expect((await pay(order.chargeId, 1000, 400)).code).toBe("CHARGE_SUSPENDED");
     messages.length = 0;
@@ -284,6 +286,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(stale).toMatchObject({ code: "CHARGE_VALUE_CHANGED", details: { correctCents: 13600 } });
     for (const _ of [1, 2]) await send("post", `finance/charges/${order.chargeId}/reconcile`, { expectedChargeCents: 13600 }, 201, "MANAGER");
     await expectMoney(order.id, { net: 13600, charge: open(13600), toCharge: 13600, toReturn: 0 });
+    expect(await waiting()).toBeUndefined();
     expect(await db.auditEvent.count({ where: { orgId: org, action: "CHARGE_ADJUSTED", entityId: order.chargeId } })).toBe(1);
     expect(messages).toEqual([]); // ajustar não avisa o cliente
     await pay(order.chargeId, 13600);
@@ -292,7 +295,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   it("cenário 20: três devoluções e reembolsos parciais", async () => {
     const order = await start({ shipped: 10, paid: [O] });
-    const [{ id: payment }] = (await charge(order.chargeId)).payments;
+    const [{ id: payment }] = (await settlement(order.id)).payments;
     const step = (net: number, refunded: number, toReturn: number) => expectMoney(order.id, { net, received: O, refunded, toCharge: 0, toReturn });
     await giveBack(order, 3); await step(13600, 0, 5400);
     await refund(payment, 5400); await step(13600, 5400, 0);
@@ -314,7 +317,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   it("cenário 22: dois pagamentos, cancelamento e devolução, cada reembolso no seu pagamento", async () => {
     const order = await start({ shipped: 6, paid: [10000, 5000] });
-    const [first, second] = [...(await charge(order.chargeId)).payments].sort((a: any, b: any) => b.amountCents - a.amountCents);
+    const [first, second] = [...(await settlement(order.id)).payments].sort((a: any, b: any) => b.amountCents - a.amountCents);
     const step = (net: number, refunded: number, toReturn: number) => expectMoney(order.id, { net, received: 15000, refunded, toCharge: 0, toReturn });
     await cancel(order, 4, true); await step(11800, 0, 3200);
     await refund(first.id, 3200); await step(11800, 3200, 0);
@@ -324,13 +327,13 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   it("cenário 23: desfaz um reembolso com motivo e registra de novo em partes", async () => {
     const order = await start({ shipped: 10, paid: [O] });
-    const [{ id: payment }] = (await charge(order.chargeId)).payments;
+    const [{ id: payment }] = (await settlement(order.id)).payments;
     await giveBack(order, 3);
     const saved = (await refund(payment, 5400, 201, {}, "MANAGER")).data.payments[0].refunds[0];
     expect(saved).toMatchObject({ source: "MANUAL", reason: "Devolvido no Pix", author: "Marina", reversedAt: null });
     await send("post", `finance/refunds/${saved.id}/reverse`, { reason: " " }, 400);
     for (const _ of [1, 2]) await send("post", `finance/refunds/${saved.id}/reverse`, { reason: "Lançado no pedido errado" });
-    const undone = (await charge(order.chargeId)).payments[0].refunds[0];
+    const undone = (await settlement(order.id)).payments[0].refunds[0];
     expect(undone).toMatchObject({ id: saved.id, reversalReason: "Lançado no pedido errado", reversedBy: "Marina" });
     expect(undone.reversedAt).not.toBeNull();
     await expectMoney(order.id, { net: 13600, received: O, refunded: 0, toCharge: 0, toReturn: 5400 });
@@ -354,7 +357,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(await drain()).toBe(0);
     expect(await linkStatus(session)).toBe("PAID");
     // Reembolso manual de pagamento do Stripe: recusado (cenário 30).
-    const [payment] = (await charge(order.chargeId)).payments;
+    const [payment] = (await settlement(order.id)).payments;
     expect(payment.refundableCents).toBe(0);
     expect((await refund(payment.id, 5400, 400)).code).toBe("REFUND_AT_PROVIDER");
   });
@@ -387,7 +390,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await paidLink(session, order.chargeId, O);
     await expectMoney(order.id, { net: O, received: 38000, refunded: 0, toCharge: 0, toReturn: O });
     // O Pix devolve o que couber nele; o resto do saldo só existe no pagamento do provedor.
-    const pix = (await charge(order.chargeId)).payments.find((payment: any) => payment.method === "PIX");
+    const pix = (await settlement(order.id)).payments.find((payment: any) => payment.method === "PIX");
     expect(pix.refundableCents).toBe(O);
     await refund(pix.id, O);
     await expectMoney(order.id, { net: O, received: 38000, refunded: O, toCharge: 0, toReturn: 0 });
@@ -416,7 +419,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   it("cenário 29: reembolso acima do limite ou fora do intervalo é recusado e mostra o limite", async () => {
     const order = await start({ shipped: 10, paid: [O] });
-    const [{ id: payment }] = (await charge(order.chargeId)).payments;
+    const [{ id: payment }] = (await settlement(order.id)).payments;
     expect((await refund(payment, 1, 400)).details).toEqual({ limitCents: 0 });
     await giveBack(order, 3);
     const above = await refund(payment, 5401, 400);
@@ -604,7 +607,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       expect(replies.map((reply) => reply.status)).toEqual([201, 201, 201]);
       expect((await detail(order.id)).cancellations).toHaveLength(1);
       await cancel(order, 3, false, 409, { entryKey });
-      const [{ id: payment }] = (await charge(order.chargeId)).payments;
+      const [{ id: payment }] = (await settlement(order.id)).payments;
       const key = "rf-" + uuid();
       const twice = await Promise.all([1, 2, 3].map(() => http("post", `finance/payments/${payment}/refunds`).send({ entryKey: key, amountCents: 7200, refundedOn: today(), reason: "Pix devolvido" })));
       expect(twice.map((reply) => reply.status)).toEqual([201, 201, 201]);
@@ -615,7 +618,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     it("dois reembolsos ao mesmo tempo nunca passam do saldo a devolver", async () => {
       const order = await start({ paid: [O] });
       await cancel(order, 4);
-      const [{ id: payment }] = (await charge(order.chargeId)).payments;
+      const [{ id: payment }] = (await settlement(order.id)).payments;
       const race = await Promise.all([1, 2, 3, 4].map(() => http("post", `finance/payments/${payment}/refunds`).send({ entryKey: "rf-" + uuid(), amountCents: 7200, refundedOn: today(), reason: "Corrida" })));
       expect(race.map((reply) => reply.status).sort()).toEqual([201, 400, 400, 400]);
       await expectMoney(order.id, { net: 11800, received: O, refunded: 7200, toCharge: 0, toReturn: 0 });
@@ -673,7 +676,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const order = await start({ shipped: 6, paid: [O] });
     const lines = [{ orderLineId: order.lines[0].id, quantity: 1 }];
     await giveBack(order, 1);
-    const [payment] = (await charge(order.chargeId)).payments;
+    const [payment] = (await settlement(order.id)).payments;
     const saved = (await refund(payment.id, 100)).data.payments[0].refunds[0].id;
     const routes: Array<["post" | "patch", string, object, "ADMIN" | "BOTH"]> = [
       ["post", `commerce/sales-orders/${order.id}/closing-preview`, { action: "CANCEL", lines }, "ADMIN"],
@@ -685,6 +688,9 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       ["post", `finance/refunds/${saved}/reverse`, { reason: "Papel" }, "BOTH"],
     ];
     const snapshot = JSON.stringify(await detail(order.id));
+    await http("get", `finance/order-settlements/${order.id}`, "ADMIN", foreign).expect(404);
+    expect((await http("get", "finance/charges/suspended", "ADMIN", foreign).expect(200)).body.data).toEqual([]);
+    for (const path of [`finance/order-settlements/${order.id}`, "finance/charges/suspended"]) await http("get", path, "STAFF").expect(403);
     for (const [method, path, body, roles] of routes) {
       await send(method, path, body, 404, "ADMIN", foreign);
       for (const role of ["STAFF", "VIEWER", ...(roles === "ADMIN" ? ["MANAGER"] : [])]) await send(method, path, body, 403, role);
@@ -700,7 +706,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const [canceled] = (await audit.listEvents({ orgId: org, entityId: order.id })).data;
     expect(canceled).toMatchObject({
       action: "SALES_ORDER_ITEMS_CANCELED", actorName: "Marina",
-      metadata: { reason: "Cliente desistiu", valueCents: 7200, chargeAdjusted: true, lines: [{ sku: "PECA", quantity: 4 }], before: { netCents: O, charge: { amountCents: O } }, after: { netCents: 11800, charge: { amountCents: 11800 } } },
+      metadata: { reason: "Cliente desistiu", valueCents: 7200, chargeAdjusted: true, items: "4 × PECA", before: { netCents: O, chargeAmountCents: O }, after: { netCents: 11800, chargeAmountCents: 11800 } },
     });
     const [adjusted] = (await audit.listEvents({ orgId: org, entityId: order.chargeId })).data;
     expect(adjusted).toMatchObject({ action: "CHARGE_ADJUSTED", actorName: "Marina", metadata: { reason: "Cliente desistiu", before: { amountCents: O }, after: { amountCents: 11800 } } });
@@ -729,7 +735,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     it("com a gravação desligada, lê o que foi registrado, protege a cobrança e recusa o novo", async () => {
       const order = await start({ shipped: 6, paid: [7000] });
       await cancel(order, 2);
-      const [payment] = (await charge(order.chargeId)).payments;
+      const [payment] = (await settlement(order.id)).payments;
       const before = (await detail(order.id)).money;
       await off(async () => {
         const seen = await detail(order.id);

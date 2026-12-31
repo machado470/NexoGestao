@@ -79,11 +79,12 @@ function situation(order: SalesOrderListItem, timezone: string | undefined, mone
   if (order.status === "OPEN" && order.pendingUnits)
     facts.push({ tone: "strong", text: <><strong className="font-semibold">{order.partiallyShipped ? "Enviar o restante" : "Separar e enviar"}</strong>, {order.pendingUnits} un. reservada(s)</> });
   // A cobrança pode ser gerada antes do envio: aparece em qualquer situação do pedido.
-  if (order.charge?.status === "PAID") facts.push({ text: <>Cobrança paga, {money(order.charge.amountCents, order.currency)}</> });
+  if (order.chargeSuspended) facts.push({ tone: "strong", text: <><strong className="font-semibold">Ajustar a cobrança</strong>, suspensa até o ajuste</> });
+  else if (order.charge?.status === "PAID") facts.push({ text: <>Cobrança paga, {money(order.charge.amountCents, order.currency)}</> });
   else if (order.charge?.status === "OVERDUE") facts.push({ tone: "danger", text: <><strong className="font-semibold">Cobrança vencida</strong> em {date(order.charge.dueDate)}</> });
   else if (order.charge) facts.push({ text: <>A receber, vence em {date(order.charge.dueDate)}</> });
   else if (order.status === "FULFILLED" && order.channel === "POS") facts.push({ text: "Recebido no caixa do PDV" });
-  else if (order.status === "FULFILLED" && order.charge === null)
+  else if (order.status === "FULFILLED" && order.charge === null && order.toChargeCents !== 0)
     facts.push({ tone: "strong", text: <><strong className="font-semibold">Sem cobrança</strong>{order.customer ? ", gere a cobrança no detalhe" : ", sem cliente identificado"}</> });
   return facts;
 }
@@ -127,7 +128,7 @@ export function SalesOrderRow({ order, selected, timezone, money, onOpen }: {
         </p>
       </div>
       <div className="self-start justify-self-end @3xl:order-2 @3xl:self-center">
-        <strong className="block text-right text-base font-semibold tabular-nums">{money(order.totalCents, order.currency)}</strong>
+        <strong className="block text-right text-base font-semibold tabular-nums">{money(order.netCents ?? order.totalCents, order.currency)}</strong>
         <span className="mt-0.5 flex justify-end @3xl:hidden"><SalesStatusBadge status={order.status} /></span>
       </div>
       <span className="hidden @3xl:block"><SalesStatusBadge status={order.status} /></span>

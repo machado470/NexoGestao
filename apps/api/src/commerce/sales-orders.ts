@@ -494,6 +494,7 @@ export class SalesOrdersService {
         charge: charges[0] ?? null,
         chargeSuspended: money.get(item.id)?.charge?.suspended ?? false,
         netCents: money.get(item.id)?.netCents ?? item.totalCents,
+        toChargeCents: money.get(item.id)?.toChargeCents ?? 0,
         pendingUnits: item.status === "OPEN" ? lines.reduce((sum, line) => sum + line.pendingQuantity, 0) : 0,
         partiallyShipped: item.status === "OPEN" && lines.some((line) => line.shippedQuantity > 0),
       })),
@@ -1135,7 +1136,7 @@ export class SalesOrdersService {
             orgId, actorUserId, action: "SALES_ORDER_RETURNED", entityType: "SalesOrder", entityId: id, context: "Devolução registrada",
             metadata: {
               reason, salesReturnId: created.id, valueCents: creditCents, chargeAdjusted: announce !== null,
-              lines: lines.map((l) => ({ sku: byLine.get(l.orderLineId)!.sku, name: byLine.get(l.orderLineId)!.name, quantity: l.quantity, condition: l.condition })),
+              items: lines.map((l) => `${l.quantity} × ${byLine.get(l.orderLineId)!.name}${l.condition === "DAMAGED" ? " (avariado)" : ""}`).join(", "),
               before: auditedMoney(before), after: auditedMoney(announce ? await readOrderMoney(tx, orgId, id) : after),
             },
           });
