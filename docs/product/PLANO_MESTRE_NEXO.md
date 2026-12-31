@@ -4116,7 +4116,7 @@ Não há migração de volta: o retorno é pela chave e pela versão mínima (27
 | Responsividade | 160 telas, de 320 a 1.920 px, nos temas claro e escuro, sem estouro |
 | Dashboard antes e depois, com os mesmos dados | Idêntico, pixel a pixel, em 1.440 e 390 px, claro e escuro |
 
-As imagens ficam só no Notion.
+As imagens foram entregues ao William em privado, fora do repositório.
 
 ### 27.9. Compatibilidade temporária
 
