@@ -4196,3 +4196,20 @@ As duas telas foram conferidas no navegador com API e banco locais, em 1.440 e 3
 | D. Backup do volume ou recuperação por instante, no Railway | Centavos por mês, cobrados | Tudo, e é automático | Depende de o plano aceitar. A recuperação por instante cria um bucket e republica o banco |
 
 **Recomendação: A**, antes de ligar a chave e antes de cada migração. Os dados da homologação são de teste, então a cópia por evento basta. Nada foi criado nem ativado.
+
+### 27.14. Alternativa A implementada (31/12/2026)
+
+William autorizou a alternativa A. O motor passou a ser `scripts/db/nexo-db.sh`, com o ambiente obrigatório no primeiro argumento. `production-db.sh` continua com os mesmos comandos e só chama o motor com `producao`. Uso em `docs/operations/backup-homologacao.md`.
+
+| Requisito | Como ficou |
+|---|---|
+| Ambiente explícito | Sem ele, nada começa. O alvo é conferido no Railway antes de ler o endereço do banco |
+| Destinos separados | `~/nexo-backup` e `~/nexo-backup-homologacao`; cada pasta recusa o outro ambiente |
+| SHA-256 e restauração isolada | O mesmo `backup-and-prove.sh`: restaura sem rede e compara todas as tabelas |
+| Retenção | Homologação: 3 cópias completas, só depois de um backup provado. Produção: 7 dias, sob comando |
+| Produção preservada | Os 20 testes anteriores passam sem mudança nas verificações |
+| Credenciais | Endereço só na memória; testes conferem tela, chamadas e relatórios |
+
+**Diferenças na produção:** o relatório ganha a linha `Ambiente`, existe o comando `prune` e o fim do backup avisa sobre cópias com mais de 7 dias.
+
+**Como é provado:** testes com ferramentas simuladas no CI principal e `rehearse-staging-backup.sh`, com Docker e PostgreSQL 18 de verdade, no ensaio de promoção. O primeiro backup real depende do William. Não há volta automática por cima da homologação.
