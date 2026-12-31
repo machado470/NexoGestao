@@ -24,7 +24,9 @@ function run({ args = ['backup'], prepare, input = '', target = 'production/@nex
     *"alvo="*) echo "Connecting..."; echo "alvo=${target}" ;;
     *DATABASE_URL*) printf 'postgresql://nexo:${SECRET}@${host}:5432/railway?schema=public\\r\\n' ;;
   esac`)
-  tool('docker', `case "$*" in
+  tool('docker', `for part in "$@"; do case "$part" in *:/volta) echo "\${part%:/volta}" > "${home}/volta" ;; esac; done
+  case "$*" in
+    *timeline-restore-export.sql*) cd "$(cat "${home}/volta")" || exit 1; echo '-- FIM horas=0 linhas=0' > roteiro.sql; sha256sum roteiro.sql > roteiro.sha256 ;;
     *"--network host"*pg_isready*) exit 1 ;;
     *confirm=*) echo "VOLTA: lidas=${missing} devolvidas=${missing} ja_existiam=0 empresa_removida=0 sem_cliente=0" ;;
     *"exec psql"*"-At -F,"*) printf 'livre,50\\n2026-12-27T10,empresa-1,${missing},0,limpa\\n' ;;
