@@ -206,7 +206,7 @@ describe('FinanceService hardening', () => {
 
     expect(prisma.charge.findFirst).toHaveBeenCalledWith({
       where: { id: 'ch-1', orgId: 'org-forged' },
-      select: { id: true },
+      select: { id: true, salesOrderId: true },
     })
     expect(idempotency.begin).not.toHaveBeenCalled()
     expect(prisma.$transaction).not.toHaveBeenCalled()

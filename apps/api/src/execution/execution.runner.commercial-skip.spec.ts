@@ -45,6 +45,18 @@ describe('ExecutionRunner: envio pulado por falta do módulo não é sucesso', (
       .resolves.toEqual({ outcome: 'success' })
   })
 
+  it('cobrança suspensa não envia, não conta como sucesso e é um bloqueio esperado', async () => {
+    const skipped = jest.fn(async () => ({ status: 'skipped', reason: 'charge_suspended' }))
+    const { runner } = build({ sendPaymentReminderWhatsApp: skipped, sendChargeWhatsApp: skipped })
+    for (const [action, reason] of [
+      ['action-send-overdue-charge-reminder', 'charge_not_eligible_for_overdue_reminder'],
+      ['action-send-whatsapp-payment-link', 'charge_not_eligible_for_payment_link'],
+    ]) {
+      await expect(runner.executeCandidate(candidate(action), context)).rejects.toThrow(reason)
+      expect(runner.mapExpectedReasonFromError(new Error(reason))).not.toBeNull()
+    }
+  })
+
   it('o motivo comercial é mapeado para bloqueio esperado (não falha inesperada)', () => {
     const { runner } = build({})
     expect(runner.mapExpectedReasonFromError(new Error('commercial_module_not_included'))).toBe('commercial_module_not_included')

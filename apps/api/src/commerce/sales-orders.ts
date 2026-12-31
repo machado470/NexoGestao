@@ -22,6 +22,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -46,6 +47,12 @@ import { zonedMonthBounds } from "../common/zoned-month";
 import { classifyAbc, validateAbcThresholds } from "./abc-curve";
 import { buildAbcTree, treeReconciles, type AbcTreeNode, type TreeOwn } from "./abc-tree";
 import { FinanceService } from "../finance/finance.service";
+import { lockSalesOrder } from "../finance/order-charges";
+import { authorNames, writeAudit } from "../common/commercial/authorship";
+import { closingWritesEnabled } from "../common/commercial/closing-writes";
+import { readOrderMoney, readOrdersMoney } from "../common/finance/order-money";
+import { auditedMoney, cancelInTx, checkReason, settleCharge } from "./order-cancel";
+import { returnCredits } from "./order-credits";
 import { csvCell } from "./product-catalog";
 
 const INT_MAX = 2147483647;
@@ -93,7 +100,13 @@ export class ShipmentDto {
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }
 
-export class CancelSalesOrderDto {
+/** Lote A: a escolha sobre a cobrança e o valor correto que a tela mostrou. Se ele mudou, nada é registrado. */
+export class ChargeChoiceDto {
+  @IsOptional() @IsBoolean() adjustCharge?: boolean;
+  @IsOptional() @IsInt() @Min(0) @Max(INT_MAX) expectedChargeCents?: number;
+}
+
+export class CancelSalesOrderDto extends ChargeChoiceDto {
   @IsString() @MinLength(3) @MaxLength(500) reason!: string;
 }
 
@@ -108,7 +121,7 @@ export class ReturnLineDto {
   @IsIn(["SELLABLE", "DAMAGED"]) condition!: "SELLABLE" | "DAMAGED";
 }
 
-export class SalesReturnDto {
+export class SalesReturnDto extends ChargeChoiceDto {
   @IsString() @MinLength(8) @MaxLength(100) entryKey!: string;
   @IsString() @MinLength(3) @MaxLength(500) reason!: string;
   @IsArray()
@@ -117,42 +130,6 @@ export class SalesReturnDto {
   @ValidateNested({ each: true })
   @Type(() => ReturnLineDto)
   lines!: ReturnLineDto[];
-}
-
-/**
- * Crédito sugerido de uma devolução: preço × quantidade com rateio proporcional do desconto
- * do pedido, arredondado para baixo (nunca restitui mais do que foi cobrado). Frete não é rateado.
- */
-export function returnCreditCents(unitPriceCents: number, quantity: number, subtotalCents: number, discountCents: number) {
-  if (subtotalCents <= 0) return 0;
-  const gross = BigInt(unitPriceCents) * BigInt(quantity);
-  return Number((gross * BigInt(subtotalCents - discountCents)) / BigInt(subtotalCents));
-}
-
-/**
- * §29: o crédito é acumulado por item (unidades devolvidas até aqui, arredondado uma vez): devolver em partes nunca perde
- * centavos. Quando o pedido inteiro voltou, a última parte recebe o resto, e a soma é o que foi cobrado (itens − desconto).
- * Uma só conta para registrar a devolução e para mostrar o valor antes de confirmar.
- */
-export function returnCredits(
-  order: { subtotalCents: number; discountCents: number },
-  orderLines: Array<{ id: string; quantity: number; returnedQuantity: number; unitPriceCents: number }>,
-  previousCreditCents: number,
-  lines: Array<{ orderLineId: string; quantity: number }>,
-) {
-  const byId = new Map(orderLines.map((l) => [l.id, l]));
-  const returned = new Map(orderLines.map((l) => [l.id, l.returnedQuantity]));
-  const credits = lines.map((l) => {
-    const line = byId.get(l.orderLineId)!, before = returned.get(line.id)!;
-    returned.set(line.id, before + l.quantity);
-    const upTo = (units: number) => returnCreditCents(line.unitPriceCents, units, order.subtotalCents, order.discountCents);
-    return upTo(before + l.quantity) - upTo(before);
-  });
-  if (credits.length && orderLines.every((l) => returned.get(l.id)! >= l.quantity)) {
-    const remainder = order.subtotalCents - order.discountCents - previousCreditCents - credits.reduce((sum, cents) => sum + cents, 0);
-    if (remainder > 0) credits[credits.length - 1] += remainder;
-  }
-  return credits;
 }
 
 /** Lote 7: partes do PDV que entram na transação da devolução. */
@@ -200,7 +177,7 @@ export const pickingSelect = {
   lines: {
     orderBy: { sku: "asc" },
     select: {
-      id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true,
+      id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true, canceledQuantity: true, pendingQuantity: true,
       // ECOM-03: the composition recorded on the sale line is what must be picked.
       kitRevision: {
         select: {
@@ -241,13 +218,15 @@ export function pickingLines(lines: PickingRow["lines"]) {
   const physical = (p: { weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null }) => ({
     weightGrams: p.weightGrams, lengthMm: p.lengthMm, widthMm: p.widthMm, heightMm: p.heightMm,
   });
-  return lines.map(({ product, kitRevision, ...line }) => ({
+  return lines.map(({ product, kitRevision, canceledQuantity, pendingQuantity, ...line }) => ({
     ...line,
+    /** Só o que ainda vale: quem separa não vê peça cancelada. */
+    quantity: line.quantity - canceledQuantity,
     barcode: product.barcode,
     kind: product.kind,
     binLocation: product.binLocation,
     ...physical(product),
-    pending: line.quantity - line.shippedQuantity,
+    pending: pendingQuantity,
     components: product.kind === "KIT"
       ? (kitRevision?.components ?? product.kitComponents).map((c) => ({
           productId: c.component.id, sku: c.component.sku, name: c.component.name,
@@ -259,11 +238,11 @@ export function pickingLines(lines: PickingRow["lines"]) {
 }
 
 /** Open orders with units still to ship. */
-export const pendingOrders = (db: PrismaService, orgId: string): Prisma.SalesOrderWhereInput =>
-  ({ orgId, status: "OPEN", lines: { some: { orgId, shippedQuantity: { lt: db.salesOrderLine.fields.quantity } } } });
+export const pendingOrders = (orgId: string): Prisma.SalesOrderWhereInput =>
+  ({ orgId, status: "OPEN", lines: { some: { orgId, pendingQuantity: { gt: 0 } } } });
 
 /** Pending orders found by customer, product, SKU, barcode or a component that will be collected. */
-export function pendingOrdersMatching(db: PrismaService, orgId: string, term: string): Prisma.SalesOrderWhereInput[] {
+export function pendingOrdersMatching(orgId: string, term: string): Prisma.SalesOrderWhereInput[] {
   const contains = { contains: term, mode: "insensitive" as const };
   const component = { some: { orgId, component: { OR: [{ name: contains }, { sku: contains }, { barcode: contains }] } } };
   return [
@@ -272,7 +251,7 @@ export function pendingOrdersMatching(db: PrismaService, orgId: string, term: st
       lines: {
         some: {
           orgId,
-          shippedQuantity: { lt: db.salesOrderLine.fields.quantity },
+          pendingQuantity: { gt: 0 },
           OR: [
             { name: contains }, { sku: contains }, { product: { barcode: contains } },
             // A kit is found by the components that will be collected (the composition sold, when recorded).
@@ -380,10 +359,15 @@ const orderInclude = {
       lines: { select: { orderLineId: true, quantity: true } },
     },
   },
+  cancellations: {
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true, reason: true, valueCents: true, createdAt: true, actorUserId: true, lines: { select: { orderLineId: true, quantity: true } } },
+  },
   returns: {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: {
       id: true,
+      actorUserId: true,
       reason: true,
       creditCents: true,
       currency: true,
@@ -486,7 +470,7 @@ export class SalesOrdersService {
         take: PAGE_SIZE,
         include: {
           customer: { select: { id: true, name: true } },
-          lines: { select: { quantity: true, shippedQuantity: true } },
+          lines: { select: { shippedQuantity: true, pendingQuantity: true } },
           // F2 · Lote 7: situação da cobrança na lista. Uma consulta a mais por página (IN dos ≤30 pedidos,
           // índice Charge[salesOrderId, orgId]); sem N+1. Mesma regra do detalhe: a cobrança não cancelada mais recente.
           charges: {
@@ -501,13 +485,18 @@ export class SalesOrdersService {
     ]);
     const totals = { OPEN: 0, FULFILLED: 0, CANCELED: 0 };
     for (const row of byStatus) totals[row.status] = row._count._all;
+    const money = await readOrdersMoney(this.db, orgId, items.map((item) => item.id));
     const total = status ? totals[status as keyof typeof totals] : totals.OPEN + totals.FULFILLED + totals.CANCELED;
     return {
       items: items.map(({ lines, charges, ...item }) => ({
         ...item,
         lineCount: lines.length,
         charge: charges[0] ?? null,
-        pendingUnits: item.status === "OPEN" ? lines.reduce((sum, line) => sum + line.quantity - line.shippedQuantity, 0) : 0,
+        chargeSuspended: money.get(item.id)?.charge?.suspended ?? false,
+        netCents: money.get(item.id)?.netCents ?? item.totalCents,
+        toChargeCents: money.get(item.id)?.toChargeCents ?? 0,
+        toReturnCents: money.get(item.id)?.toReturnCents ?? 0,
+        pendingUnits: item.status === "OPEN" ? lines.reduce((sum, line) => sum + line.pendingQuantity, 0) : 0,
         partiallyShipped: item.status === "OPEN" && lines.some((line) => line.shippedQuantity > 0),
       })),
       totals,
@@ -523,7 +512,18 @@ export class SalesOrdersService {
       include: orderInclude,
     });
     if (!order) throw new NotFoundException("Pedido não encontrado nesta empresa.");
-    return order;
+    const [money, authors] = await Promise.all([
+      readOrderMoney(this.db, orgId, id),
+      authorNames(this.db, orgId, [...order.cancellations, ...order.returns].map((item) => item.actorUserId)),
+    ]);
+    const signed = <T extends { actorUserId: string }>({ actorUserId, ...item }: T) => ({ ...item, author: authors.get(actorUserId) ?? null });
+    return {
+      ...order, cancellations: order.cancellations.map(signed), returns: order.returns.map(signed),
+      /** Os seis valores do pedido; nulo na venda do PDV. */
+      money,
+      /** Se cancelar itens e informar o cliente depois estão liberados neste ambiente. */
+      closingEnabled: closingWritesEnabled(),
+    };
   }
 
   /**
@@ -719,11 +719,9 @@ export class SalesOrdersService {
   }
 
   private async lockOrder(tx: Tx, orgId: string, id: string) {
-    const [order] = await tx.$queryRaw<Array<{ status: string }>>`
-      SELECT status FROM "SalesOrder" WHERE id = ${id} AND "orgId" = ${orgId} FOR UPDATE
-    `;
-    if (!order) throw new NotFoundException("Pedido não encontrado nesta empresa.");
-    return order.status as "OPEN" | "FULFILLED" | "CANCELED";
+    const status = await lockSalesOrder(tx, orgId, id);
+    if (!status) throw new NotFoundException("Pedido não encontrado nesta empresa.");
+    return status;
   }
 
   /**
@@ -773,7 +771,7 @@ export class SalesOrdersService {
       const quantity = quantityOf.get(line.id)!;
       const changed = await tx.$executeRaw`
         UPDATE "SalesOrderLine" SET "shippedQuantity" = "shippedQuantity" + ${quantity}::integer
-        WHERE id = ${line.id} AND "orgId" = ${orgId} AND "shippedQuantity" + ${quantity}::integer <= quantity
+        WHERE id = ${line.id} AND "orgId" = ${orgId} AND "shippedQuantity" + ${quantity}::integer <= quantity - "canceledQuantity"
       `;
       if (!changed) throw new ConflictException(`O envio de ${line.sku} excede o saldo a enviar. Nada foi registrado.`);
       const parts = partsOf({ productId: line.productId, kind: line.product.kind, kitRevisionId: line.kitRevisionId }, quantity);
@@ -833,7 +831,7 @@ export class SalesOrdersService {
       if (remaining) throw new ConflictException("A reserva do pedido não cobre este envio. Nada foi registrado.");
     }
     const pending = await tx.salesOrderLine.count({
-      where: { orgId, salesOrderId: id, shippedQuantity: { lt: tx.salesOrderLine.fields.quantity } },
+      where: { orgId, salesOrderId: id, pendingQuantity: { gt: 0 } },
     });
     if (!pending) {
       await tx.salesOrder.update({
@@ -888,10 +886,10 @@ export class SalesOrdersService {
       if (status === "FULFILLED") return;
       if (status === "CANCELED") throw new ConflictException("O pedido foi cancelado.");
       const pending = await tx.salesOrderLine.findMany({
-        where: { orgId, salesOrderId: id, shippedQuantity: { lt: tx.salesOrderLine.fields.quantity } },
-        select: { id: true, quantity: true, shippedQuantity: true },
+        where: { orgId, salesOrderId: id, pendingQuantity: { gt: 0 } },
+        select: { id: true, pendingQuantity: true },
       });
-      const lines = pending.map((l) => ({ orderLineId: l.id, quantity: l.quantity - l.shippedQuantity }));
+      const lines = pending.map((l) => ({ orderLineId: l.id, quantity: l.pendingQuantity }));
       await this.shipInTx(tx, orgId, actorUserId, id, `fulfill:${id}`, this.shipmentHash(id, { lines }), lines, {
         carrier: null, trackingCode: null, notes: null,
       });
@@ -919,8 +917,8 @@ export class SalesOrdersService {
     if (!Number.isInteger(page) || page < 1) throw new BadRequestException("Página inválida");
     const term = q.trim();
     if (term.length > 120) throw new BadRequestException("Busca inválida: use até 120 caracteres.");
-    const queue = pendingOrders(this.db, orgId);
-    const where: Prisma.SalesOrderWhereInput = !term ? queue : { AND: [queue, { OR: pendingOrdersMatching(this.db, orgId, term) }] };
+    const queue = pendingOrders(orgId);
+    const where: Prisma.SalesOrderWhereInput = !term ? queue : { AND: [queue, { OR: pendingOrdersMatching(orgId, term) }] };
     const [rows, orders, matches, partiallyShipped, units] = await Promise.all([
       this.db.salesOrder.findMany({
         where, orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: (page - 1) * PICKING_PAGE_SIZE, take: PICKING_PAGE_SIZE, select: pickingSelect,
@@ -928,7 +926,7 @@ export class SalesOrdersService {
       this.db.salesOrder.count({ where: queue }),
       term ? this.db.salesOrder.count({ where }) : null,
       this.db.salesOrder.count({ where: { AND: [queue, { shipments: { some: { orgId } } }] } }),
-      this.db.salesOrderLine.aggregate({ where: { orgId, salesOrder: { orgId, status: "OPEN" } }, _sum: { quantity: true, shippedQuantity: true } }),
+      this.db.salesOrderLine.aggregate({ where: { orgId, salesOrder: { orgId, status: "OPEN" } }, _sum: { pendingQuantity: true } }),
     ]);
     const total = matches ?? orders;
     return {
@@ -936,7 +934,7 @@ export class SalesOrdersService {
       total,
       page,
       pages: Math.max(1, Math.ceil(total / PICKING_PAGE_SIZE)),
-      summary: { orders, partiallyShipped, pendingUnits: (units._sum.quantity ?? 0) - (units._sum.shippedQuantity ?? 0) },
+      summary: { orders, partiallyShipped, pendingUnits: units._sum.pendingQuantity ?? 0 },
     };
   }
 
@@ -944,69 +942,49 @@ export class SalesOrdersService {
   async pickingOrder(orgId: string, id: string) {
     const row = await this.db.salesOrder.findFirst({ where: { id, orgId }, select: pickingSelect });
     if (!row) throw new NotFoundException("Pedido não encontrado nesta empresa.");
-    const pending = row.status === "OPEN" && row.lines.some((line) => line.shippedQuantity < line.quantity);
+    const pending = row.status === "OPEN" && row.lines.some((line) => line.pendingQuantity > 0);
     return { id: row.id, status: row.status, order: pending ? this.pickingEntry(row) : null };
   }
 
-  /** Releases reservations exactly once. Fulfilled orders require a return flow instead. */
+  /**
+   * Cancela o pedido inteiro, enquanto nada foi enviado. Com cobrança, só com a escolha de quem cancela: ajustar (`true`)
+   * ou deixá-la suspensa (`false`). A Web anterior não informa e recebe a orientação de sempre.
+   */
   async cancel(orgId: string, actorUserId: string, id: string, input: CancelSalesOrderDto) {
-    const reason = input.reason.trim();
-    if (reason.length < 3) throw new BadRequestException("Informe o motivo do cancelamento.");
-    await this.db.$transaction(async (tx) => {
+    const reason = checkReason(input.reason, "Informe o motivo do cancelamento.");
+    const writes = closingWritesEnabled();
+    const announce = await this.db.$transaction(async (tx) => {
       const status = await this.lockOrder(tx, orgId, id);
-      if (status === "CANCELED") return;
-      if (status === "FULFILLED") {
-        throw new ConflictException("Pedido já expedido. Registre uma devolução em vez de cancelar.");
-      }
+      if (status === "CANCELED") return null;
       const shipped = await tx.salesOrderLine.count({ where: { orgId, salesOrderId: id, shippedQuantity: { gt: 0 } } });
-      if (shipped) {
-        throw new ConflictException("O pedido já teve envio parcial. Registre a devolução do que foi enviado em vez de cancelar.");
+      if (status === "OPEN" && shipped) {
+        throw new ConflictException(writes
+          ? "O pedido já teve envio. Cancele só os itens que faltam enviar."
+          : "O pedido já teve envio parcial. Registre a devolução do que foi enviado em vez de cancelar.");
       }
-      const charged = await tx.charge.findFirst({
-        where: { orgId, salesOrderId: id, status: { not: "CANCELED" } },
-        select: { id: true },
-      });
-      if (charged) {
+      const charged = await tx.charge.count({ where: { orgId, salesOrderId: id, status: { not: "CANCELED" } } });
+      if (charged && (!writes || input.adjustCharge === undefined)) {
         throw new ConflictException("Cancele a cobrança do pedido no Financeiro antes de cancelar o pedido.");
       }
-      const active = await tx.stockReservation.findMany({
-        where: { orgId, salesOrderId: id, releasedAt: null, consumedAt: null },
-        orderBy: { productId: "asc" },
-      });
-      const now = new Date();
-      for (const reservation of active) {
-        const changed = await tx.stockReservation.updateMany({
-          where: { id: reservation.id, orgId, releasedAt: null, consumedAt: null },
-          data: { releasedAt: now, releasedByUserId: actorUserId },
-        });
-        if (!changed.count) continue;
-        await tx.inventoryProduct.update({
-          where: { id_orgId: { id: reservation.productId, orgId } },
-          data: { reservedQuantity: { decrement: reservation.quantity } },
-        });
-      }
-      await tx.salesOrder.update({
-        where: { id_orgId: { id, orgId } },
-        data: {
-          status: "CANCELED",
-          canceledAt: now,
-          canceledByUserId: actorUserId,
-          cancelReason: reason,
-        },
+      return cancelInTx(tx, this.finance, {
+        orgId, actorUserId, orderId: id, status, reason, lines: "ALL", adjustCharge: input.adjustCharge ?? false, expectedChargeCents: input.expectedChargeCents,
+        record: writes ? { entryKey: `cancel:${id}`, requestHash: id } : null,
       });
     });
+    await announce?.();
     return this.get(orgId, id);
   }
 
   /**
    * ECOM-13: gera a cobrança do pedido pela autoridade financeira existente (FinanceService),
    * herdando idempotência, timeline e outbox. Garantias: no máximo uma cobrança não cancelada
-   * por pedido (lock do pedido + índice parcial único), valor e moeda do pedido, cliente obrigatório.
+   * por pedido (lock do pedido + índice parcial único), cliente obrigatório, moeda do pedido e só o que falta cobrar dele
+   * (Lote A: sem o cancelado, o devolvido e o que já foi recebido, inclusive em cobranças canceladas).
    */
   async createCharge(orgId: string, actorUserId: string, id: string, input: SalesOrderChargeDto) {
     const order = await this.db.salesOrder.findFirst({
       where: { id, orgId },
-      select: { id: true, status: true, customerId: true, totalCents: true, currency: true, channel: true },
+      select: { id: true, status: true, customerId: true, currency: true, channel: true },
     });
     if (!order) throw new NotFoundException("Pedido não encontrado nesta empresa.");
     // §26: a POS sale was already received at the counter (PosPayment); a charge would count the revenue twice.
@@ -1016,16 +994,19 @@ export class SalesOrdersService {
     if (!order.customerId) {
       throw new BadRequestException("Identifique o cliente do pedido antes de gerar a cobrança.");
     }
-    if (order.totalCents < 1) throw new BadRequestException("Pedido sem valor a cobrar.");
     const dueDate = new Date(input.dueDate);
     if (Number.isNaN(dueDate.getTime())) throw new BadRequestException("Vencimento inválido.");
     // Charge.idempotencyKey is globally unique: namespace by organization and order.
     const idempotencyKey = `sales-order-charge:${orgId}:${id}:${input.entryKey}`;
+    // Repetição: o valor é o da cobrança já gerada com esta chave, não o que falta agora.
+    const generated = await this.db.charge.findFirst({ where: { orgId, salesOrderId: id, idempotencyKey }, select: { amountCents: true } });
+    const amountCents = generated?.amountCents ?? (await readOrderMoney(this.db, orgId, id))?.toChargeCents ?? 0;
+    if (order.status !== "CANCELED" && amountCents < 1) throw new BadRequestException("Pedido sem valor a cobrar.");
     try {
       await this.finance.createCharge({
         orgId,
         customerId: order.customerId,
-        amountCents: order.totalCents,
+        amountCents,
         currency: order.currency,
         dueDate,
         actorUserId,
@@ -1040,6 +1021,9 @@ export class SalesOrdersService {
             select: { id: true },
           });
           if (active) throw new ConflictException("Este pedido já possui uma cobrança ativa.");
+          if ((await readOrderMoney(tx, orgId, id))?.toChargeCents !== amountCents) {
+            throw new ConflictException("O valor a cobrar mudou. Atualize o pedido e confira antes de gerar a cobrança.");
+          }
         },
       });
     } catch (error) {
@@ -1056,16 +1040,15 @@ export class SalesOrdersService {
    * - Unidades devolvidas por linha nunca excedem as vendidas (incremento condicional + CHECK).
    * - Itens VENDÁVEIS voltam ao saldo vendável; AVARIADOS entram no saldo de avariados (ECOM-04),
    *   que nunca é reservado nem vendido. Kit devolve seus componentes.
-   * - O crédito sugerido é registrado; o reembolso segue o fluxo financeiro existente (sem
-   *   movimentação financeira automática).
+   * - O valor devolvido sai do pedido. A cobrança só muda se quem devolve escolher ajustá-la; senão fica suspensa. O
+   *   reembolso é registrado à parte, no Financeiro.
    *
    * `pos` (Comercial · Lote 7): venda do PDV só volta com o registro do reembolso, na MESMA transação. `verify` roda com
    * a venda travada e antes de tocar no estoque (o caixa é travado antes dos produtos, como na venda); `settle` grava os
    * reembolsos. Se qualquer parte falhar, nada fica gravado.
    */
   async returnOrder(orgId: string, actorUserId: string, id: string, input: SalesReturnDto, pos?: PosReturnHooks) {
-    const reason = input.reason.trim();
-    if (reason.length < 3) throw new BadRequestException("Informe o motivo da devolução.");
+    const reason = checkReason(input.reason, "Informe o motivo da devolução.");
     const pairs = input.lines.map((l) => `${l.orderLineId}:${l.condition}`);
     if (new Set(pairs).size !== pairs.length) {
       throw new BadRequestException("Agrupe a quantidade de cada item por condição.");
@@ -1089,6 +1072,7 @@ export class SalesOrdersService {
       return true;
     };
     if (await replay()) return this.get(orgId, id);
+    let announce: Awaited<ReturnType<typeof settleCharge>> = null;
     try {
       await this.db.$transaction(async (tx) => {
         const status = await this.lockOrder(tx, orgId, id);
@@ -1113,8 +1097,12 @@ export class SalesOrdersService {
         if (orderLines.length !== lineIds.length) throw new BadRequestException("Há itens que não pertencem a este pedido.");
         const excess = orderLines.find((line) => line.returnedQuantity + input.lines.filter((l) => l.orderLineId === line.id).reduce((sum, l) => sum + l.quantity, 0) > line.shippedQuantity);
         if (excess) throw new ConflictException(`A devolução de ${excess.sku} excede as unidades enviadas. Nada foi registrado.`);
-        const previous = await tx.salesReturn.aggregate({ where: { orgId, salesOrderId: id }, _sum: { creditCents: true } });
-        const credits = returnCredits(order, every, previous._sum.creditCents ?? 0, input.lines);
+        const before = pos ? null : await readOrderMoney(tx, orgId, id);
+        const [previous, canceled] = await Promise.all([
+          tx.salesReturn.aggregate({ where: { orgId, salesOrderId: id }, _sum: { creditCents: true } }),
+          tx.salesOrderCancellation.aggregate({ where: { orgId, salesOrderId: id }, _sum: { valueCents: true } }),
+        ]);
+        const credits = returnCredits(order, every, (previous._sum.creditCents ?? 0) + (canceled._sum.valueCents ?? 0), input.lines);
         const creditCents = credits.reduce((sum, cents) => sum + cents, 0);
         await pos?.verify(tx, creditCents);
         // ECOM-03: a returned kit gives back the components of the revision actually sold and shipped.
@@ -1139,6 +1127,21 @@ export class SalesOrdersService {
           data: { orgId, salesOrderId: id, entryKey: input.entryKey, reason, creditCents, currency: order.currency, actorUserId },
         });
         await tx.salesReturnLine.createMany({ data: lines.map((l) => ({ ...l, returnId: created.id })) });
+        // A cobrança antes dos produtos: a mesma ordem de travas do cancelamento. A venda do PDV é reembolsada no caixa.
+        if (!pos) {
+          const after = await readOrderMoney(tx, orgId, id);
+          announce = await settleCharge(tx, this.finance, after, {
+            orgId, actorUserId, orderId: id, reason, adjustCharge: input.adjustCharge, expectedChargeCents: input.expectedChargeCents,
+          });
+          await writeAudit(tx, {
+            orgId, actorUserId, action: "SALES_ORDER_RETURNED", entityType: "SalesOrder", entityId: id, context: "Devolução registrada",
+            metadata: {
+              reason, salesReturnId: created.id, valueCents: creditCents, chargeAdjusted: announce !== null,
+              items: lines.map((l) => `${l.quantity} × ${byLine.get(l.orderLineId)!.name}${l.condition === "DAMAGED" ? " (avariado)" : ""}`).join(", "),
+              before: auditedMoney(before), after: auditedMoney(announce ? await readOrderMoney(tx, orgId, id) : after),
+            },
+          });
+        }
         // ECOM-04: sellable units return to onHand; damaged units go to damagedQuantity (never reservable).
         const restock = new Map<string, number>();
         for (const l of lines) {
@@ -1182,6 +1185,7 @@ export class SalesOrdersService {
       if ((error as { code?: string }).code === "P2002" && (await replay())) return this.get(orgId, id);
       throw error;
     }
+    await announce?.();
     if (!(await replay())) throw new ConflictException("A devolução não foi confirmada. Confira o pedido antes de tentar novamente.");
     return this.get(orgId, id);
   }
@@ -1290,11 +1294,11 @@ export class SalesOrdersService {
         ? await this.db.$queryRaw<Array<{ key: string; label: string; sku: string; orders: bigint; quantity: bigint; revenue: bigint; margin: bigint; unknown_lines: bigint; unknown_revenue: bigint }>>`
             SELECT l."productId" AS key, MAX(l.name) AS label, MIN(l.sku) AS sku,
                    COUNT(DISTINCT o.id) AS orders,
-                   SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
-                   SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
-                   SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity") ELSE 0 END)::bigint AS margin,
-                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" > 0) AS unknown_lines,
-                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity") END)::bigint AS unknown_revenue
+                   SUM(l.quantity - l."returnedQuantity" - l."canceledQuantity")::bigint AS quantity,
+                   SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity"))::bigint AS revenue,
+                   SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity") ELSE 0 END)::bigint AS margin,
+                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" - l."canceledQuantity" > 0) AS unknown_lines,
+                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity") END)::bigint AS unknown_revenue
             FROM "SalesOrder" o
             JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
             WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
@@ -1305,11 +1309,11 @@ export class SalesOrdersService {
             FROM (
               SELECT o."customerId" AS key,
                      COUNT(DISTINCT o.id) AS orders,
-                     SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
-                     SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
-                     SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity") ELSE 0 END)::bigint AS margin,
-                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" > 0) AS unknown_lines,
-                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity") END)::bigint AS unknown_revenue
+                     SUM(l.quantity - l."returnedQuantity" - l."canceledQuantity")::bigint AS quantity,
+                     SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity"))::bigint AS revenue,
+                     SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity") ELSE 0 END)::bigint AS margin,
+                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" - l."canceledQuantity" > 0) AS unknown_lines,
+                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity") END)::bigint AS unknown_revenue
               FROM "SalesOrder" o
               JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
               WHERE o."orgId" = ${orgId} AND o.status = 'FULFILLED' AND o."fulfilledAt" >= ${start} AND o."fulfilledAt" < ${end}
@@ -1344,11 +1348,11 @@ export class SalesOrdersService {
         SELECT l."categoryCaptured" AS captured,
                CASE WHEN l."categoryCaptured" THEN l."categoryId" ELSE COALESCE(p."categoryId", pp."categoryId") END AS key,
                COUNT(DISTINCT o.id) AS orders,
-               SUM(l.quantity - l."returnedQuantity")::bigint AS quantity,
-               SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity"))::bigint AS revenue,
-               SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity") ELSE 0 END)::bigint AS margin,
-                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" > 0) AS unknown_lines,
-                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity") END)::bigint AS unknown_revenue
+               SUM(l.quantity - l."returnedQuantity" - l."canceledQuantity")::bigint AS quantity,
+               SUM(l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity"))::bigint AS revenue,
+               SUM(CASE WHEN l."unitCostKnown" THEN (l."unitPriceCents" - l."unitCostCents")::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity") ELSE 0 END)::bigint AS margin,
+                   COUNT(*) FILTER (WHERE NOT l."unitCostKnown" AND l.quantity - l."returnedQuantity" - l."canceledQuantity" > 0) AS unknown_lines,
+                   SUM(CASE WHEN l."unitCostKnown" THEN 0 ELSE l."unitPriceCents"::bigint * (l.quantity - l."returnedQuantity" - l."canceledQuantity") END)::bigint AS unknown_revenue
         FROM "SalesOrder" o
         JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id
         JOIN "InventoryProduct" p ON p.id = l."productId"

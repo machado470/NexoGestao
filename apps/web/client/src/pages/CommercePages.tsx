@@ -57,6 +57,10 @@ import { orderCode, SalesOrderRow, SalesStatusFilter } from "@/components/sales/
 import { salesJourney, salesNextStep } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { SalesOrderEditButton } from "./SalesOrderEditor";
+import { AdjustChargeButton } from "@/components/sales/AdjustChargeButton";
+import { CancelWholeOrderButton, ClosingButton, InformCustomerButton } from "@/components/sales/OrderClosing";
+import { OrderFacts } from "@/components/sales/OrderFacts";
+import { lineFacts, moneyFacts, valueParts } from "@/lib/order-closing";
 import { AbcCategoryTree } from "./AbcCategoryTree";
 import {
   type Product,
@@ -277,6 +281,7 @@ export function Editor({
   form,
   title,
   submitLabel,
+  dismissLabel = "Cancelar",
   children,
 }: {
   form: {
@@ -288,6 +293,8 @@ export function Editor({
   };
   title: string;
   submitLabel: string;
+  /** Quando a própria ação é cancelar algo, "Cancelar" ficaria ambíguo ao lado dela. */
+  dismissLabel?: string;
   children: ReactNode;
 }) {
   const id = title.replace(/\s/g, "-");
@@ -309,7 +316,7 @@ export function Editor({
               disabled={form.busy}
               onClick={form.guard.requestClose}
             >
-              Cancelar
+              {dismissLabel}
             </Button>
             <Button type="submit" form={id} disabled={form.busy}>
               {form.busy ? "Salvando…" : submitLabel}
@@ -686,37 +693,8 @@ function SalesOrderDetail({
     { id },
     transientReadOptions
   );
-  const cancel = trpc.commerce.cancelSalesOrder.useMutation();
   const charge = trpc.commerce.chargeSalesOrder.useMutation();
-  const giveBack = trpc.commerce.returnSalesOrder.useMutation();
-  const returnForm = useCommerceForm(
-    { reason: "", quantities: "{}" },
-    v => {
-      const rows: Record<string, { sellable: string; damaged: string }> = JSON.parse(v.quantities);
-      const current = detail.data;
-      const lines = (current?.lines ?? []).flatMap(line => {
-        const row = rows[line.id] ?? { sellable: "", damaged: "" };
-        const sellable = row.sellable.trim() ? integer(row.sellable, 0) : 0;
-        const damaged = row.damaged.trim() ? integer(row.damaged, 0) : 0;
-        if (sellable + damaged > line.shippedQuantity - line.returnedQuantity)
-          throw new Error(`${line.sku}: a devolução excede as unidades enviadas e ainda não devolvidas.`);
-        return [
-          ...(sellable ? [{ orderLineId: line.id, quantity: sellable, condition: "SELLABLE" as const }] : []),
-          ...(damaged ? [{ orderLineId: line.id, quantity: damaged, condition: "DAMAGED" as const }] : []),
-        ];
-      });
-      if (!lines.length) throw new Error("Informe a quantidade devolvida de pelo menos um item.");
-      return { reason: text(v.reason, 3, "Motivo"), lines };
-    },
-    (payload, entryKey) => giveBack.mutateAsync({ id, entryKey, ...payload }),
-    () => {
-      void detail.refetch();
-      onChanged();
-    }
-  );
-  const returnRows: Record<string, { sellable: string; damaged: string }> = JSON.parse(
-    returnForm.values.quantities
-  );
+  const adjustCharge = trpc.commerce.adjustSalesOrderCharge.useMutation();
   const chargeForm = useCommerceForm(
     { due: "" },
     v => {
@@ -730,45 +708,18 @@ function SalesOrderDetail({
       onChanged();
     }
   );
-  const cancelForm = useCommerceForm(
-    { reason: "" },
-    v => ({ reason: text(v.reason, 3, "Motivo") }),
-    payload => cancel.mutateAsync({ id, ...payload }),
-    () => {
-      void detail.refetch();
-      onChanged();
-    }
-  );
   const order = detail.data;
-  const busy = cancel.isPending || charge.isPending || giveBack.isPending;
+  const busy = charge.isPending;
   const journey = order ? salesJourney(order) : null;
   const next = order ? salesNextStep(order) : null;
   const activeCharge = order?.charges.find(c => c.status !== "CANCELED");
-  const financeLink = activeCharge ? `/finances?chargeId=${encodeURIComponent(activeCharge.id)}` : "/finances";
-  const openActions = order ? (
-    <>
-          {/* O envio é feito só na bancada: o atalho está na próxima ação, acima. */}
-          {order.status === "OPEN" ? (
-              <div className="flex flex-wrap gap-2">
-                {order.lines.some(line => line.shippedQuantity > 0) ? (
-                  <p className={`${muted} w-full`}>
-                    Já houve envio: o pedido não pode ser cancelado. Use devolução para o que foi enviado.
-                  </p>
-                ) : (
-                  <>
-                    {/* ECOM-07: editable while open, before any shipment and without an active charge. */}
-                    {!order.charges.some(c => c.status !== "CANCELED") ? (
-                      <SalesOrderEditButton order={order} onSaved={() => { void detail.refetch(); onChanged(); }} />
-                    ) : null}
-                    <Button variant="outline" disabled={busy} onClick={() => cancelForm.start()}>
-                      Cancelar pedido
-                    </Button>
-                  </>
-                )}
-              </div>
-          ) : null}
-    </>
-  ) : null;
+  // Sem cobrança ativa, a última: é nela que está o pagamento a devolver.
+  const financeCharge = activeCharge ?? order?.charges[0];
+  const financeLink = financeCharge ? `/finances?chargeId=${encodeURIComponent(financeCharge.id)}` : "/finances";
+  const saved = () => { void detail.refetch(); onChanged(); };
+  const facts = (cents: number) => money(cents, order?.currency ?? "");
+  const wasShipped = Boolean(order?.lines.some(line => line.shippedQuantity > 0));
+  const chargeable = order?.money?.toChargeCents ?? order?.totalCents ?? 0;
   return (
     <ReadState query={detail}>
       {order ? (
@@ -779,18 +730,29 @@ function SalesOrderDetail({
                   <h2 className="break-words text-xl font-bold leading-tight">{order.customer?.name ?? "Venda sem cliente identificado"}</h2>
                   <p className={muted}><span className="font-medium tabular-nums text-[var(--text-secondary)]">{orderCode(order.id)}</span>, {formatOrganizationDate(order.createdAt, timezone, "Data indisponível", { dateStyle: "short", timeStyle: "short" })}{order.channel === "POS" ? ", PDV" : ""}</p>
                 </div>
-                <strong className="text-2xl font-bold tabular-nums">{money(order.totalCents, order.currency)}</strong>
+                <div className="text-right"><strong className="block text-2xl font-bold tabular-nums">{facts(order.money?.netCents ?? order.totalCents)}</strong>{order.money && order.money.netCents !== order.money.originalCents ? <span className={muted}>Valor líquido</span> : null}</div>
               </div>
               {journey ? <SalesJourney steps={journey} /> : <p className="font-semibold text-[var(--danger)]">Pedido cancelado</p>}
               {next ? (
-                <div data-next-step={next.kind} role="note" className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm", next.kind === "overdue" ? "border-[var(--danger)]" : next.kind === "done" ? "border-[var(--border-subtle)]" : "border-[var(--accent-primary)] bg-[var(--accent-soft)]")}>
-                  <span className="min-w-0"><strong className="block">Próxima ação: {next.label.toLocaleLowerCase("pt-BR")}</strong><span className="text-[var(--text-secondary)]">{next.detail}</span></span>
+                <div data-next-step={next.kind} role="note" className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm", next.kind === "overdue" ? "border-[var(--danger)]" : next.kind === "adjust-charge" || next.kind === "refund" ? "border-[var(--warning)]" : next.kind === "done" ? "border-[var(--border-subtle)]" : "border-[var(--accent-primary)] bg-[var(--accent-soft)]")}>
+                  <span className="min-w-0"><strong className="block">Próxima ação: {next.label.charAt(0).toLocaleLowerCase("pt-BR") + next.label.slice(1)}</strong><span className="text-[var(--text-secondary)]">{next.detail}</span></span>
                   {next.kind === "pick" || next.kind === "ship-rest" ? <Button asChild className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Abrir na separação</Link></Button>
                     : next.kind === "await-payment" || next.kind === "overdue" ? <Button asChild variant="outline" className="min-h-11"><Link href={financeLink}>Abrir o Financeiro</Link></Button>
+                    : next.kind === "adjust-charge" ? <AdjustChargeButton charge={order.money!.charge!} currency={order.currency} adjust={input => adjustCharge.mutateAsync({ id: order.id, ...input })} onSaved={saved} />
+                    : next.kind === "refund" ? <Button asChild className="nexo-brand-action min-h-11"><Link href={financeLink}>Abrir o Financeiro</Link></Button>
+                    : next.kind === "identify-customer" && order.closingEnabled ? <InformCustomerButton order={order} disabled={busy} onSaved={saved} />
                     : next.kind === "charge" ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => chargeForm.start()}>Gerar cobrança</Button> : null}
                 </div>
               ) : null}
-              {openActions}
+              <div className="flex flex-wrap gap-2 empty:hidden">
+                {/* ECOM-07: editable while open, before any shipment, cancellation or active charge. */}
+                {order.status === "OPEN" && !wasShipped && !activeCharge && !order.cancellations.length ? <SalesOrderEditButton order={order} onSaved={saved} /> : null}
+                {order.status === "OPEN" && order.closingEnabled ? <ClosingButton order={order} action="CANCEL" label={wasShipped ? "Cancelar o restante" : "Cancelar pedido ou itens"} disabled={busy} onSaved={saved} />
+                  : order.status === "OPEN" && !wasShipped ? <CancelWholeOrderButton order={order} disabled={busy} onSaved={saved} /> : null}
+                {/* Venda do PDV: a devolução e o reembolso são um registro só, no PDV. */}
+                {order.channel === "POS" ? <Button asChild variant="outline" className="min-h-11"><Link href={`/pos?view=sales&sale=${order.id}`}>Ver no PDV</Link></Button>
+                  : order.money && order.status !== "CANCELED" && order.lines.some(line => line.returnedQuantity < line.shippedQuantity) ? <ClosingButton order={order} action="RETURN" label="Registrar devolução" disabled={busy} onSaved={saved} /> : null}
+              </div>
             </div>
           <section aria-label="Itens e valores" className="space-y-3 rounded-xl bg-[var(--surface-elevated)] p-4">
           <h3>Itens</h3>
@@ -803,36 +765,19 @@ function SalesOrderDetail({
                 <span className="min-w-0 break-words">
                   {line.quantity} × {line.name}{" "}
                   <span className="text-[var(--text-muted)]">({line.sku})</span>
-                  {order.status !== "CANCELED" ? (
-                    <span className="block text-[var(--text-muted)]">
-                      {line.shippedQuantity} de {line.quantity} enviada(s)
-                      {line.returnedQuantity ? ` · ${line.returnedQuantity} devolvida(s)` : ""}
-                    </span>
-                  ) : null}
+                  <span className="block text-[var(--text-muted)]">
+                    {lineFacts(line, order.status, order.returns.flatMap(entry => entry.lines).filter(entry => entry.orderLineId === line.id && entry.condition === "DAMAGED").reduce((sum, entry) => sum + entry.quantity, 0))}
+                  </span>
                 </span>
                 <span className="tabular-nums">{money(line.totalCents, order.currency)}</span>
               </li>
             ))}
           </ul>
-          <dl className="grid grid-cols-2 gap-1 border-t border-[var(--border-subtle)] pt-3 text-sm tabular-nums">
-            <dt className="text-[var(--text-muted)]">Itens</dt>
-            <dd className="text-right">
-              {money(order.subtotalCents, order.currency)}
-            </dd>
-            <dt className="text-[var(--text-muted)]">Desconto</dt>
-            <dd className="text-right">
-              − {money(order.discountCents, order.currency)}
-            </dd>
-            <dt className="text-[var(--text-muted)]">Frete</dt>
-            <dd className="text-right">
-              {money(order.shippingCents, order.currency)}
-            </dd>
-            <dt className="font-semibold">Total</dt>
-            <dd className="text-right font-semibold">
-              {money(order.totalCents, order.currency)}
-            </dd>
-          </dl>
+          <OrderFacts label="Valores do pedido" facts={valueParts(order, facts)} />
           </section>
+          {order.money ? (
+            <section aria-label="Dinheiro do pedido" className="rounded-xl bg-[var(--surface-elevated)] p-4"><h3>Dinheiro do pedido</h3><OrderFacts facts={moneyFacts(order.money, facts)} /></section>
+          ) : null}
           <details className="text-sm">
             <summary className="min-h-11 cursor-pointer py-2">
               Reservas de estoque ({order.reservations.length})
@@ -879,82 +824,35 @@ function SalesOrderDetail({
               .
             </p>
           ) : null}
+          {order.cancellations.length ? (
+            <section aria-label="Cancelamentos do pedido" className="space-y-1 text-sm">
+              <h3>Itens cancelados</h3>
+              <ul className="space-y-1">
+                {order.cancellations.map(entry => (
+                  <li key={entry.id} className={cn(muted, "break-words")}>
+                    {formatOrganizationDate(entry.createdAt, timezone, "data indisponível", { dateStyle: "short" })}, {entry.lines.reduce((sum, line) => sum + line.quantity, 0)} un., {facts(entry.valueCents)}{entry.author ? `, por ${entry.author}` : ""}. Motivo: {entry.reason}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {order.returns.length ? (
             <section aria-label="Devoluções do pedido" className="space-y-1 text-sm">
               <h3>Devoluções</h3>
               <ul className="space-y-1">
-                {order.returns.map(r => (
-                  <li key={r.id} className={muted}>
-                    {formatOrganizationDate(r.createdAt, timezone, "data indisponível", { dateStyle: "short" })}
-                    {" · "}
-                    {r.lines.reduce((sum, l) => sum + l.quantity, 0)} un. ({r.lines
-                      .filter(l => l.condition === "SELLABLE")
-                      .reduce((sum, l) => sum + l.quantity, 0)} de volta ao estoque) · crédito sugerido{" "}
-                    {money(r.creditCents, r.currency)} · {r.reason}
+                {order.returns.map(entry => (
+                  <li key={entry.id} className={cn(muted, "break-words")}>
+                    {formatOrganizationDate(entry.createdAt, timezone, "data indisponível", { dateStyle: "short" })}, {entry.lines.reduce((sum, line) => sum + line.quantity, 0)} un. ({entry.lines
+                      .filter(line => line.condition === "SELLABLE")
+                      .reduce((sum, line) => sum + line.quantity, 0)} de volta ao estoque), {facts(entry.creditCents)}{entry.author ? `, por ${entry.author}` : ""}. Motivo: {entry.reason}
                   </li>
                 ))}
               </ul>
               <p className={muted}>
-                {order.channel === "POS" ? "O reembolso e a confirmação dele ficam na venda, no PDV." : "O reembolso, quando houver, é feito no Financeiro. Nenhum valor foi movimentado automaticamente."}
+                {order.channel === "POS" ? "O reembolso e a confirmação dele ficam na venda, no PDV." : "O reembolso, quando houver, é registrado no Financeiro. Nenhum valor é movimentado automaticamente."}
               </p>
             </section>
           ) : null}
-          {/* Venda do PDV: a devolução e o reembolso são um registro só, no PDV. */}
-          {order.channel === "POS" ? (
-            <Button asChild variant="outline" className="min-h-11"><Link href={`/pos?view=sales&sale=${order.id}`}>Ver no PDV</Link></Button>
-          ) : order.status !== "CANCELED" &&
-          order.lines.some(line => line.returnedQuantity < line.shippedQuantity) ? (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => returnForm.start({ reason: "", quantities: "{}" })}
-            >
-              Registrar devolução
-            </Button>
-          ) : null}
-          <Editor form={returnForm} title="Registrar devolução" submitLabel="Registrar devolução">
-            <p className={muted}>
-              Itens vendáveis voltam ao estoque (kits devolvem seus componentes). Itens avariados ficam
-              registrados sem entrada no estoque.
-            </p>
-            {order.lines
-              .filter(line => line.returnedQuantity < line.shippedQuantity)
-              .map(line => {
-                const row = returnRows[line.id] ?? { sellable: "", damaged: "" };
-                const set = (patch: Partial<typeof row>) =>
-                  returnForm.edit(
-                    "quantities",
-                    JSON.stringify({ ...returnRows, [line.id]: { ...row, ...patch } })
-                  );
-                return (
-                  <fieldset key={line.id} className="grid min-w-0 gap-2 rounded-xl border border-[var(--border-subtle)] p-3 sm:grid-cols-2">
-                    <legend className="px-1 text-sm font-medium">
-                      {line.sku} · até {line.shippedQuantity - line.returnedQuantity} un.
-                    </legend>
-                    <Field
-                      label="Vendável"
-                      inputMode="numeric"
-                      value={row.sellable}
-                      onChange={e => set({ sellable: e.target.value })}
-                    />
-                    <Field
-                      label="Avariado"
-                      inputMode="numeric"
-                      value={row.damaged}
-                      onChange={e => set({ damaged: e.target.value })}
-                    />
-                  </fieldset>
-                );
-              })}
-            <Field
-              label="Motivo da devolução"
-              required
-              minLength={3}
-              maxLength={500}
-              value={returnForm.values.reason}
-              onChange={e => returnForm.edit("reason", e.target.value)}
-            />
-          </Editor>
           {order.shipments.length ? (
             <section aria-label="Envios do pedido" className="space-y-1 text-sm">
               <h3>Envios</h3>
@@ -977,7 +875,7 @@ function SalesOrderDetail({
                 {order.charges.map(c => (
                   <li key={c.id} className="flex flex-wrap justify-between gap-2">
                     <span>
-                      Cobrança {chargeStatusLabel[c.status]} · vence{" "}
+                      Cobrança {order.money?.charge?.id === c.id && order.money.charge.suspended ? "suspensa" : chargeStatusLabel[c.status]} · vence{" "}
                       {formatOrganizationDate(c.dueDate, timezone, "data indisponível", { dateStyle: "short" })}
                     </span>
                     <span>{money(c.amountCents, c.currency)}</span>
@@ -993,7 +891,7 @@ function SalesOrderDetail({
               </Link>
             ) : order.channel === "POS" ? (
               <p className={muted}>Venda do PDV: recebida no caixa. Não gera cobrança no Financeiro.</p>
-            ) : order.status !== "CANCELED" ? (
+            ) : order.status !== "CANCELED" && chargeable ? (
               order.customer ? (
                 <Button variant="outline" disabled={busy} onClick={() => chargeForm.start()}>
                   Gerar cobrança
@@ -1005,7 +903,7 @@ function SalesOrderDetail({
           </section>
           <Editor form={chargeForm} title="Gerar cobrança do pedido" submitLabel="Gerar cobrança">
             <p className={muted}>
-              Valor do pedido: {money(order.totalCents, order.currency)}. A cobrança é registrada no Financeiro;
+              Valor a cobrar: {facts(chargeable)}. A cobrança é registrada no Financeiro;
               nenhum pagamento é processado automaticamente.
             </p>
             <Field
@@ -1014,23 +912,6 @@ function SalesOrderDetail({
               required
               value={chargeForm.values.due}
               onChange={e => chargeForm.edit("due", e.target.value)}
-            />
-          </Editor>
-          <Editor
-            form={cancelForm}
-            title="Cancelar pedido"
-            submitLabel="Cancelar e liberar estoque"
-          >
-            <p className={muted}>
-              As reservas deste pedido serão liberadas uma única vez.
-            </p>
-            <Field
-              label="Motivo do cancelamento"
-              required
-              minLength={3}
-              maxLength={500}
-              value={cancelForm.values.reason}
-              onChange={e => cancelForm.edit("reason", e.target.value)}
             />
           </Editor>
         </div>

@@ -73,6 +73,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
 
   afterAll(async () => {
     const where = { orgId: { in: [org, foreign] } };
+    await db.auditEvent.deleteMany({ where });
     for (const table of ["charge", "stockMovement", "productCostRevision", "purchaseReceiptLine", "purchaseReceipt", "purchaseOrderLine", "purchaseOrder", "supplierProduct", "supplier", "shipmentLine", "shipment", "stockReservation", "salesOrderLine", "salesOrder", "kitCompositionRevisionComponent", "kitCompositionRevision", "inventoryKitComponent"])
       await (db as any)[table].deleteMany({ where });
     await db.inventoryProduct.deleteMany({ where: { ...where, parentId: { not: null } } });
@@ -106,7 +107,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(large.result.items.length).toBeGreaterThan(small.result.items.length);
     expect(large.queries).toBe(small.queries);
     const list = await count(() => sales.list(org, 1));
-    expect(list.queries).toBeLessThanOrEqual(5);
+    expect(list.queries).toBeLessThanOrEqual(6); // Lote A: os valores dos pedidos da página somam uma consulta, para qualquer página
     console.log(`consultas SQL: fila=${large.queries} lista de pedidos=${list.queries} lista de compras=${(await count(() => purchases.list(org, 1))).queries}`);
   });
 
@@ -194,7 +195,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     // The second company sells the same SKU and never sees these orders.
     expect((await sales.list(foreign, 1, undefined, "PRD-001")).items.map((item) => item.id)).toEqual([foreignOrder.id]);
     await expect(sales.list(org, 1, undefined, "x".repeat(121))).rejects.toThrow("Busca inválida");
-    expect((await count(() => sales.list(org, 1, undefined, "ateliê"))).queries).toBeLessThanOrEqual(5);
+    expect((await count(() => sales.list(org, 1, undefined, "ateliê"))).queries).toBeLessThanOrEqual(6);
   });
 
   it("finds an order by the identifier shown on the list, on the charge note and on the counter receipt", async () => {

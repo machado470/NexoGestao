@@ -251,6 +251,34 @@ export const healthSchema = z.object({
 });
 export type Product = z.infer<typeof productSchema>;
 
+// Comercial · Lote A — os seis valores do pedido, calculados só pela API. A Web mostra, nunca recalcula.
+export const orderMoneySchema = z.object({
+  originalCents: cents,
+  canceledCents: cents,
+  returnedCents: cents,
+  netCents: cents,
+  receivedCents: cents,
+  refundedCents: cents,
+  toChargeCents: cents,
+  toReturnCents: cents,
+  refundToCheckCents: cents,
+  charge: z.object({
+    id: z.string(),
+    status: z.enum(["PENDING", "PAID", "OVERDUE", "CANCELED"]),
+    amountCents: cents,
+    paidCents: cents,
+    correctCents: cents,
+    suspended: z.boolean(),
+  }).nullable(),
+});
+export type OrderMoney = z.infer<typeof orderMoneySchema>;
+/** A escolha sobre a cobrança e o valor correto que a tela mostrou. */
+const chargeChoice = { adjustCharge: z.boolean().optional(), expectedChargeCents: cents.optional() };
+const closingLines = z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().min(1).max(1000000) })).min(1).max(100);
+export const closingPreviewInput = z.object({ id: z.string().uuid(), action: z.enum(["CANCEL", "RETURN"]), lines: closingLines });
+export const closingPreviewSchema = z.object({ valueCents: cents, status: z.enum(["OPEN", "FULFILLED", "CANCELED"]), before: orderMoneySchema, after: orderMoneySchema });
+export type ClosingPreview = z.infer<typeof closingPreviewSchema>;
+
 // ECOM-07 — pedidos de venda de mercadorias.
 export const salesOrderStatus = z.enum(["OPEN", "FULFILLED", "CANCELED"]);
 export const salesOrderInput = z.object({
@@ -319,8 +347,25 @@ export const salesOrderSchema = salesOrderBase.extend({
       totalCents: cents,
       returnedQuantity: z.number().int().min(0).default(0),
       shippedQuantity: z.number().int().min(0).default(0),
+      canceledQuantity: z.number().int().min(0).default(0),
     })
   ),
+  /** Lote A. Nulo na venda do PDV, que é recebida e reembolsada no caixa. */
+  money: orderMoneySchema.nullable().default(null),
+  /** Se cancelar itens e informar o cliente depois estão liberados neste ambiente. */
+  closingEnabled: z.boolean().default(false),
+  cancellations: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        reason: z.string(),
+        valueCents: cents,
+        createdAt: z.string(),
+        author: z.string().nullable().optional(),
+        lines: z.array(z.object({ orderLineId: z.string().uuid(), quantity: z.number().int().positive() })),
+      })
+    )
+    .default([]),
   shipments: z
     .array(
       z.object({
@@ -341,6 +386,7 @@ export const salesOrderSchema = salesOrderBase.extend({
         creditCents: cents,
         currency,
         createdAt: z.string(),
+        author: z.string().nullable().optional(),
         lines: z.array(
           z.object({
             orderLineId: z.string().uuid(),
@@ -381,6 +427,11 @@ export const salesOrdersSchema = z.object({
     /** Comercial · Lote 1: unidades ainda reservadas para envio e se já houve envio (opcional: APIs antigas não enviam). */
     pendingUnits: z.number().int().min(0).optional(),
     partiallyShipped: z.boolean().optional(),
+    /** Lote A: valor sem o que foi cancelado ou devolvido, e a cobrança que espera ajuste. */
+    netCents: cents.optional(),
+    toChargeCents: cents.optional(),
+    toReturnCents: cents.default(0),
+    chargeSuspended: z.boolean().default(false),
   })),
   /** Pedidos por situação: seguem a busca e a cobrança, nunca a situação escolhida (opcional: APIs antigas não enviam). */
   totals: z.object({ OPEN: count, FULFILLED: count, CANCELED: count }).optional(),
@@ -714,7 +765,18 @@ export const salesReturnInput = z.object({
     )
     .min(1)
     .max(100),
+  ...chargeChoice,
 });
+export const cancelItemsInput = z.object({
+  id: z.string().uuid(),
+  entryKey: key,
+  reason: z.string().trim().min(3).max(500),
+  lines: closingLines,
+  ...chargeChoice,
+  adjustCharge: z.boolean(),
+});
+export const adjustOrderChargeInput = z.object({ id: z.string().uuid(), chargeId: z.string().uuid(), expectedChargeCents: z.number().int().min(0) });
+export const salesOrderCustomerInput = z.object({ id: z.string().uuid(), customerId: z.string().uuid(), expectedVersion: z.number().int().min(0) });
 
 // ECOM-14 — monitor de vendas do dia.
 const monitorSummary = z.object({
@@ -958,6 +1020,7 @@ export const salesIndicatorOrderSchema = z.object({
   discountCents: money,
   shippingCents: money,
   totalCents: money,
+  canceledCents: money.default(0),
   customer: z.object({ id: z.string().uuid(), name: z.string() }).nullable(),
   units: z.number().int().min(0),
   pendingUnits: z.number().int().min(0),

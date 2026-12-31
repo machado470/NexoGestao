@@ -61,7 +61,7 @@ export function listText(metric: SalesIndicator, list: { records: number; refund
 }
 
 /** A conta de um registro, linha por linha. A última é o que entra no número. */
-export function calculation(order: Pick<SalesIndicatorOrder, "subtotalCents" | "discountCents" | "shippingCents" | "pos">, entry: Pick<Entry, "metric" | "kind" | "cents" | "grossCents" | "method">, money: (cents: number) => string) {
+export function calculation(order: Pick<SalesIndicatorOrder, "subtotalCents" | "discountCents" | "shippingCents" | "canceledCents" | "pos">, entry: Pick<Entry, "metric" | "kind" | "cents" | "grossCents" | "method">, money: (cents: number) => string) {
   const discount = entry.grossCents - entry.cents;
   const total = (label: string) => ({ label, value: money(entry.cents), total: true });
   const line = (label: string, value: string) => ({ label, value, total: false });
@@ -70,6 +70,7 @@ export function calculation(order: Pick<SalesIndicatorOrder, "subtotalCents" | "
       line("Itens", money(order.subtotalCents)),
       ...(order.discountCents ? [line("Desconto", money(-order.discountCents))] : []),
       ...(order.shippingCents ? [line("Frete", money(order.shippingCents))] : []),
+      ...(order.canceledCents ? [line("Itens cancelados", money(-order.canceledCents))] : []),
       total("Conta em Registradas"),
     ];
   if (entry.metric === "shipped")

@@ -4,11 +4,12 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { formatRecordedMoney } from "@/lib/organization-locale";
 import { cn } from "@/lib/utils";
+import type { SuspendedCharge } from "@shared/order-settlement";
 
 /** Cobrança no formato da carteira: só os campos usados aqui. */
 export type NextActionCharge = { status?: unknown; dueDate?: unknown; balanceCents?: unknown; paidAmountCents?: unknown; currency?: unknown };
 export type NextActionPayable = { balanceCents: number; dueDate: string; currency: string };
-export type NextActionOrder = { status: string; channel: string; customer: unknown; charge?: unknown };
+export type NextActionOrder = { status: string; channel: string; customer: unknown; charge?: unknown; toChargeCents?: number };
 
 export type FinanceNextAction = { key: string; tone: "danger" | "warning" | "neutral"; title: string; detail: string; action?: { label: string; onClick?: () => void; href?: string } };
 
@@ -27,6 +28,8 @@ export function financeNextActions(input: {
   overdue?: { count?: number; amountCents?: number } | null;
   /** Carteira inteira carregada (uma página); sem ela, vencimentos próximos e parciais não são contados. */
   portfolio?: NextActionCharge[];
+  /** Lote A: cobranças acima do que o pedido permite cobrar, à espera de ajuste. */
+  suspended?: SuspendedCharge[];
   /** Últimos pedidos enviados (uma página da API). `undefined` = sem permissão ou API sem o campo de cobrança. */
   shippedOrders?: NextActionOrder[];
   /** Primeira página de contas a pagar; `complete` = não há outras páginas. */
@@ -61,8 +64,12 @@ export function financeNextActions(input: {
     const partial = open.filter(charge => cents(charge.paidAmountCents) > 0 && cents(charge.balanceCents) > 0);
     if (partial.length) list.push({ key: "partial", tone: "warning", title: `${partial.length} ${partial.length === 1 ? "cobrança paga em parte" : "cobranças pagas em parte"}`, detail: `Falta receber ${totals(partial, charge => cents(charge.balanceCents), charge => charge.currency)}.`, action: { label: "Ver parciais", onClick: input.onPartial } });
   }
+  if (input.suspended?.length) {
+    const [first] = input.suspended, many = input.suspended.length > 1;
+    list.push({ key: "suspended", tone: "warning", title: many ? `${input.suspended.length} cobranças suspensas` : "1 cobrança suspensa", detail: "O pedido mudou e a cobrança está acima do valor atual. Ajuste antes de receber ou lembrar.", action: { label: many ? "Ver a primeira" : "Ver cobrança", href: `/finances?chargeId=${encodeURIComponent(first.chargeId)}` } });
+  }
   if (input.shippedOrders) {
-    const uncharged = input.shippedOrders.filter(order => order.status === "FULFILLED" && order.channel !== "POS" && order.charge === null && Boolean(order.customer));
+    const uncharged = input.shippedOrders.filter(order => order.status === "FULFILLED" && order.channel !== "POS" && order.charge === null && order.toChargeCents !== 0 && Boolean(order.customer));
     if (uncharged.length) list.push({ key: "uncharged", tone: "warning", title: `${uncharged.length} ${uncharged.length === 1 ? "venda enviada sem cobrança" : "vendas enviadas sem cobrança"}`, detail: "Entre os últimos pedidos enviados. Gere a cobrança no pedido.", action: { label: "Abrir pedidos", href: "/sales-orders?status=FULFILLED" } });
   }
   if (input.payables) {
@@ -76,7 +83,7 @@ export function financeNextActions(input: {
 }
 
 const icons: Record<string, ReactNode> = {
-  overdue: <TriangleAlert />, "due-soon": <CalendarClock />, partial: <CircleDollarSign />, uncharged: <ReceiptText />, "payables-late": <AlarmClock />, "payables-soon": <CalendarClock />,
+  overdue: <TriangleAlert />, suspended: <TriangleAlert />, "due-soon": <CalendarClock />, partial: <CircleDollarSign />, uncharged: <ReceiptText />, "payables-late": <AlarmClock />, "payables-soon": <CalendarClock />,
 };
 
 /**

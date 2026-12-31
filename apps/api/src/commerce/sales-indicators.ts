@@ -43,24 +43,34 @@ const localDay = (at: Prisma.Sql, timezone: string) => Prisma.sql`to_char((${at}
 const ofChannel = (channel: IndicatorsMonthDto["channel"]) =>
   channel === "pos" ? Prisma.sql`AND o.channel = 'POS'` : channel === "orders" ? Prisma.sql`AND o.channel <> 'POS'` : Prisma.empty;
 
+/** Itens cancelados por pedido: quanto saiu do valor e quanto eles valiam pelo preço, antes do desconto. */
+const canceled = (orgId: string) => Prisma.sql`
+  SELECT c."salesOrderId" AS "orderId", sum(cl."valueCents")::numeric AS cents, sum(cl.quantity::numeric * l."unitPriceCents") AS gross
+  FROM "SalesOrderCancellation" c
+  JOIN "SalesOrderCancellationLine" cl ON cl."cancellationId" = c.id AND cl."orgId" = c."orgId"
+  JOIN "SalesOrderLine" l ON l.id = cl."orderLineId" AND l."orgId" = c."orgId"
+  WHERE c."orgId" = ${orgId} GROUP BY c."salesOrderId"`;
+
 /**
- * Peças que saíram, com a parte do desconto que cabe a cada uma. O desconto é acumulado na ordem em que as peças saíram
- * e arredondado uma vez por passo: a última recebe os centavos restantes, e a soma é sempre itens − desconto.
+ * Peças que saíram, cada uma com a sua parte do valor dos itens (itens − desconto − cancelado). O valor é acumulado na
+ * ordem em que as peças saíram e arredondado uma vez por passo: a última recebe os centavos restantes, e a soma fecha.
  * Um pedido concluído sem registro de envio (anterior a 02/12/2026) entra pela data de conclusão, com ele mesmo como origem.
  */
 function pieces({ orgId, currency }: Tenant, scope: Scope) {
   return Prisma.sql`
     SELECT q.kind, q.id, q."orderId", q.at, q."productId", q.quantity, q.gross,
-           q.gross - CASE WHEN q.goods > 0
-             THEN div(2 * q.discount * q.upto + q.goods, 2 * q.goods) - div(2 * q.discount * (q.upto - q.gross) + q.goods, 2 * q.goods)
+           CASE WHEN q.goods > 0
+             THEN div(2 * q.net * q.upto + q.goods - 1, 2 * q.goods) - div(2 * q.net * (q.upto - q.gross) + q.goods - 1, 2 * q.goods)
              ELSE 0 END AS cents
     FROM (
       SELECT p.*, sum(p.gross) OVER (PARTITION BY p."orderId" ORDER BY p.at, p.id, p.piece ROWS UNBOUNDED PRECEDING) AS upto
       FROM (
         SELECT 'SHIPMENT' AS kind, s.id, s."salesOrderId" AS "orderId", s."shippedAt" AS at, sl.id AS piece, l."productId", sl.quantity,
-               sl.quantity::numeric * l."unitPriceCents" AS gross, o."discountCents"::numeric AS discount, o."subtotalCents"::numeric AS goods
+               sl.quantity::numeric * l."unitPriceCents" AS gross, o."subtotalCents" - COALESCE(x.gross, 0) AS goods,
+               o."subtotalCents"::numeric - o."discountCents" - COALESCE(x.cents, 0) AS net
         FROM "Shipment" s
         JOIN "SalesOrder" o ON o.id = s."salesOrderId" AND o."orgId" = s."orgId" AND o.currency = ${currency}
+        LEFT JOIN (${canceled(orgId)}) x ON x."orderId" = o.id
         JOIN "ShipmentLine" sl ON sl."shipmentId" = s.id AND sl."orgId" = s."orgId"
         JOIN "SalesOrderLine" l ON l.id = sl."orderLineId" AND l."orgId" = s."orgId"
         WHERE s."orgId" = ${orgId} AND s."salesOrderId" IN (
@@ -68,7 +78,7 @@ function pieces({ orgId, currency }: Tenant, scope: Scope) {
         )
         UNION ALL
         SELECT CASE WHEN o.channel = 'POS' THEN 'POS_SALE' ELSE 'ORDER' END, o.id, o.id, o."fulfilledAt", l.id, l."productId", l.quantity,
-               l.quantity::numeric * l."unitPriceCents", o."discountCents"::numeric, o."subtotalCents"::numeric
+               l.quantity::numeric * l."unitPriceCents", o."subtotalCents"::numeric, o."subtotalCents"::numeric - o."discountCents"
         FROM "SalesOrder" o
         JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id AND l."orgId" = o."orgId"
         WHERE o."orgId" = ${orgId} AND o.currency = ${currency} AND o.status = 'FULFILLED' AND ${within(scope, Prisma.sql`o."fulfilledAt"`, Prisma.sql`o.id`)}
@@ -84,8 +94,8 @@ function entries(tenant: Tenant, metric: Indicator, scope: Scope): Prisma.Sql {
   if (metric === "registered")
     return Prisma.sql`
       SELECT 'registered' AS metric, CASE WHEN o.channel = 'POS' THEN 'POS_SALE' ELSE 'ORDER' END AS kind, o.id, o.id AS "orderId", o."createdAt" AS at,
-             o."totalCents"::bigint AS cents, o."subtotalCents"::bigint AS gross, NULL::int AS units, NULL::text AS method, NULL::text AS "chargeId"
-      FROM "SalesOrder" o
+             (o."totalCents" - COALESCE(x.cents, 0))::bigint AS cents, (o."subtotalCents" - COALESCE(x.gross, 0))::bigint AS gross, NULL::int AS units, NULL::text AS method, NULL::text AS "chargeId"
+      FROM "SalesOrder" o LEFT JOIN (${canceled(orgId)}) x ON x."orderId" = o.id
       WHERE o."orgId" = ${orgId} AND o.currency = ${currency} AND o.status <> 'CANCELED' AND ${within(scope, Prisma.sql`o."createdAt"`, Prisma.sql`o.id`)}`;
   if (metric === "shipped")
     return Prisma.sql`
@@ -243,7 +253,7 @@ export class SalesIndicatorsService {
     const pages = pagesOf(total, PAGE_SIZE), page = Math.min(query.page, pages);
     const rows = !total ? [] : await this.db.$queryRaw<Array<Entry & { channel: string; customer: string | null; orderUnits: number; returnedUnits: number | null; damagedUnits: number | null }>>`
       SELECT r.*, c.name AS customer,
-             (SELECT sum(l.quantity)::int FROM "SalesOrderLine" l WHERE l."salesOrderId" = r."orderId" AND l."orgId" = ${orgId}) AS "orderUnits",
+             (SELECT sum(l.quantity - l."canceledQuantity")::int FROM "SalesOrderLine" l WHERE l."salesOrderId" = r."orderId" AND l."orgId" = ${orgId}) AS "orderUnits",
              (SELECT sum(l.quantity)::int FROM "SalesReturnLine" l WHERE r.kind = 'RETURN' AND l."returnId" = r.id AND l."orgId" = ${orgId}) AS "returnedUnits",
              (SELECT sum(l.quantity)::int FROM "SalesReturnLine" l WHERE r.kind = 'RETURN' AND l."returnId" = r.id AND l."orgId" = ${orgId} AND l.condition = 'DAMAGED') AS "damagedUnits"
       FROM (SELECT e.*, o.channel, o."customerId" ${matching} ORDER BY e.at DESC, e.id DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}) r
@@ -268,26 +278,30 @@ export class SalesIndicatorsService {
       where: { id, orgId, currency: tenant.currency },
       select: {
         id: true, channel: true, status: true, createdAt: true, subtotalCents: true, discountCents: true, shippingCents: true, totalCents: true, customer: { select: { id: true, name: true } },
-        lines: { orderBy: [{ sku: "asc" }, { id: "asc" }], select: { id: true, productId: true, sku: true, name: true, quantity: true, shippedQuantity: true, unitPriceCents: true } },
+        lines: { orderBy: [{ sku: "asc" }, { id: "asc" }], select: { id: true, productId: true, sku: true, name: true, quantity: true, canceledQuantity: true, pendingQuantity: true, unitPriceCents: true } },
+        cancellations: { select: { valueCents: true } },
         shipments: { select: { id: true, lines: { select: { orderLineId: true, quantity: true } } } },
         returns: { select: { id: true, createdAt: true, lines: { select: { orderLineId: true, quantity: true, condition: true } } } },
         posRefunds: { where: { status: { not: "CANCELED" } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, status: true, salesReturnId: true, createdAt: true, amountCents: true, method: true } },
       },
     });
     if (!order) throw new NotFoundException("Pedido não encontrado nesta empresa.");
-    const { lines, shipments, returns, posRefunds, channel, createdAt, ...facts } = order;
+    const { lines: ordered, cancellations, shipments, returns, posRefunds, channel, createdAt, ...facts } = order;
     const returnedAt = (refundId: string) => returns.find((item) => item.id === posRefunds.find((refund) => refund.id === refundId)?.salesReturnId)?.createdAt;
     const history = inOrder(await this.db.$queryRaw<Entry[]>`${every(tenant, { orderId: id })}`, { pos: channel === "POS", createdAt }, returnedAt);
-    const line = new Map(lines.map((item) => [item.id, item]));
+    // Só o que ainda vale: peça cancelada não foi vendida.
+    const lines = ordered.map((item) => ({ ...item, quantity: item.quantity - item.canceledQuantity })).filter((item) => item.quantity > 0);
+    const line = new Map(ordered.map((item) => [item.id, item]));
     const moved = new Map([...shipments, ...returns].map((record) => [record.id, record.lines as Array<{ orderLineId: string; quantity: number; condition?: string }>]));
-    const ordered = lines.map((item) => ({ orderLineId: item.id, quantity: item.quantity }));
+    const kept = lines.map((item) => ({ orderLineId: item.id, quantity: item.quantity }));
     return {
       ...facts, currency: tenant.currency, pos: channel === "POS",
+      canceledCents: cancellations.reduce((sum, item) => sum + item.valueCents, 0),
       units: lines.reduce((sum, item) => sum + item.quantity, 0),
-      pendingUnits: order.status === "OPEN" ? lines.reduce((sum, item) => sum + item.quantity - item.shippedQuantity, 0) : 0,
+      pendingUnits: order.status === "OPEN" ? lines.reduce((sum, item) => sum + item.pendingQuantity, 0) : 0,
       lines: lines.map(({ id: lineId, productId, sku, name, quantity }) => ({ id: lineId, productId, sku, name, quantity })),
       history: history.map((entry) => {
-        const pieces = entry.metric === "received" ? [] : moved.get(entry.id) ?? ordered;
+        const pieces = entry.metric === "received" ? [] : moved.get(entry.id) ?? kept;
         const gross = entry.metric === "returned" ? pieces.reduce((sum, item) => sum + item.quantity * (line.get(item.orderLineId)?.unitPriceCents ?? 0), 0) : Number(entry.gross);
         return {
           metric: entry.metric, kind: entry.kind, id: entry.id, at: entry.at, month: localDate(entry.at, tenant.timezone).slice(0, 7), cents: Number(entry.cents), grossCents: gross,

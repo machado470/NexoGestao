@@ -4,6 +4,7 @@ import request from 'supertest'
 import { JwtAuthGuard } from './jwt-auth.guard'
 import { RolesGuard } from './roles.guard'
 import { FinanceController } from '../../finance/finance.controller'
+import { PaymentRefundsService } from '../../finance/payment-refunds.service'
 import { ManualPaymentsService } from '../../finance/manual-payments.service'
 import { FinanceService } from '../../finance/finance.service'
 import { TenantOperationsService } from '../../common/tenant-ops/tenant-ops.service'
@@ -21,7 +22,7 @@ describe('canonical operational roles over HTTP', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [FinanceController, ServiceOrdersController],
-      providers: [RolesGuard, { provide: ManualPaymentsService, useValue: {} },
+      providers: [RolesGuard, { provide: ManualPaymentsService, useValue: {} }, { provide: PaymentRefundsService, useValue: {} },
         { provide: FinanceService, useValue: finance }, { provide: ServiceOrdersService, useValue: orders },
         { provide: TenantOperationsService, useValue: {} }, { provide: CommercialPolicyService, useValue: {} }, { provide: QuotasService, useValue: {} },
       ],

@@ -49,6 +49,8 @@ import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 import { ReceivablesAgenda } from "./ReceivablesAgenda";
 import { TreasurySection } from "./TreasurySection";
 import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
+import { OrderSettlementPanel } from "@/components/finance/OrderSettlement";
+import { AdjustChargeButton } from "@/components/sales/AdjustChargeButton";
 import { FinanceNextActions, financeNextActions, type NextActionCharge } from "@/components/finance/FinanceNextActions";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
@@ -234,6 +236,11 @@ export default function FinancesPage() {
     { limit: 50 },
     { ...transientReadOptions }
   );
+  // Lote A: cobranças de pedidos que esperam ajuste. Sem esta leitura, a API continua recusando receber e lembrar por elas.
+  const suspendedQuery = trpc.finance.suspendedCharges.useQuery(undefined, { ...transientReadOptions, enabled: chargesAvailable });
+  const adjustCharge = trpc.finance.reconcileCharge.useMutation();
+  const suspended = new Map((suspendedQuery.data ?? []).map(item => [item.chargeId, item] as const));
+  const chargeBadge = (charge: Charge) => suspended.has(String(charge.id)) ? { label: "Suspensa", tone: "warning" as const } : { label: statusLabel(charge.status), tone: statusTone(charge.status) };
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
   const pagination = chargesQuery.data?.pagination;
   const queueAll = normalizeArrayPayload<Charge>(queueQuery.data);
@@ -267,6 +274,7 @@ export default function FinancesPage() {
     portfolio: portfolioComplete ? (portfolio as NextActionCharge[]) : undefined,
     shippedOrders: shippedQuery.isSuccess && shippedQuery.data.items.every(item => item.charge !== undefined) ? shippedQuery.data.items : undefined,
     payables: treasuryQuery.isSuccess && treasuryQuery.data ? { items: treasuryQuery.data.payables.items, complete: treasuryQuery.data.payables.pages <= 1 } : undefined,
+    suspended: suspendedQuery.data,
     onOverdue: () => { setOnlyPartial(false); setStatus("OVERDUE"); scrollToPortfolio(); },
     onDueSoon: () => { setOnlyPartial(false); setStatus("PENDING"); scrollToPortfolio(); },
     onPartial: () => { setStatus("all"); setOnlyPartial(true); scrollToPortfolio(); },
@@ -296,6 +304,7 @@ export default function FinancesPage() {
       statsQuery.refetch(),
       originQuery.refetch(),
       queueQuery.refetch(),
+      ...(chargesAvailable ? [suspendedQuery.refetch()] : []),
     ]);
     return results.every(
       result => result.status === "fulfilled" && !result.value.isError
@@ -363,7 +372,11 @@ export default function FinancesPage() {
                       )}
     </>);
   };
-  const renderChargeActions = (charge: Charge) => (
+  const renderChargeActions = (charge: Charge) => {
+    const held = suspended.get(String(charge.id));
+    return held ? (
+      <AdjustChargeButton charge={{ id: held.chargeId, amountCents: held.amountCents, correctCents: held.correctCents, paidCents: Number(charge.paidAmountCents ?? 0) }} currency={held.currency} adjust={adjustCharge.mutateAsync} onSaved={() => void refresh()} />
+    ) : (
 <div className="flex flex-wrap gap-2">
                       {["PENDING", "OVERDUE"].includes(
                         String(charge.status)
@@ -385,7 +398,8 @@ export default function FinancesPage() {
                         premiumSkin ? null : <span>Sem ação disponível</span>
                       )}
                     </div>
-  );
+    );
+  };
 
   return (
     <AppPageShell data-finance={premiumSkin ? "premium" : undefined} className={cn("operational-mobile-page mobile-module-page min-w-0 gap-4", premiumSkin && "nexo-dash")} data-testid="finances-authoritative-page">
@@ -446,14 +460,15 @@ export default function FinancesPage() {
                   focusedCharge.customer?.name,
                   "Cliente não informado"
                 )}{" "}
-                · {statusLabel(focusedCharge.status)}
+                · {chargeBadge(focusedCharge).label}
               </p>
               <p>Saldo oficial: {money(focusedCharge.balanceCents, focusedCharge.currency)}</p>
-              {["PENDING", "OVERDUE"].includes(String(focusedCharge.status)) ? (
+              {["PENDING", "OVERDUE"].includes(String(focusedCharge.status)) && !suspended.has(String(focusedCharge.id)) ? (
                 <Button onClick={() => openPayment(focusedCharge)}>
                   Registrar pagamento
                 </Button>
               ) : null}
+              {focusedCharge.salesOrderId ? <OrderSettlementPanel orderId={String(focusedCharge.salesOrderId)} currency={String(focusedCharge.currency)} onChanged={() => void refresh()} /> : null}
             </div>
           )}
           <Button variant="outline" onClick={() => navigate("/finances")}>
@@ -618,7 +633,7 @@ export default function FinancesPage() {
           <>
           <div className={cardListClass} aria-label={premiumSkin ? "Cobranças em cartões" : "Cobranças no celular"}>
             {visibleCharges.map(charge => <article key={String(charge.id)} aria-label={`Cobrança de ${factualLabel(charge.customer?.name, "cliente não informado")}`} className="module-list-item min-w-0 space-y-3 rounded-xl border border-[var(--border-subtle)] p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(charge.status)} tone={statusTone(charge.status)} /></div>
+              <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 break-words font-semibold">{factualLabel(charge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge {...chargeBadge(charge)} /></div>
               {premiumSkin ? (() => { const origin = chargeOrigin(charge); return <p data-charge-origin className="break-words text-xs text-[var(--text-muted)]">{origin.href ? <a href={origin.href} className="font-medium text-[var(--nx-brand-text,var(--accent-primary))] underline-offset-4 hover:underline">{origin.label}</a> : origin.label} · Vence {date(charge.dueDate)}</p>; })() : <p className="break-words text-xs text-[var(--text-muted)]">O.S.: {serviceOrderLabel(charge)} · Vence {date(charge.dueDate)}</p>}
               {premiumSkin && Number(charge.paidAmountCents ?? 0) > 0 && Number(charge.balanceCents ?? 0) > 0 ? (
                 <div data-charge-partial className="space-y-1 text-sm">
@@ -667,8 +682,7 @@ export default function FinancesPage() {
                   </td>
                   <td>
                     <AppStatusBadge
-                      label={statusLabel(charge.status)}
-                      tone={statusTone(charge.status)}
+                      {...chargeBadge(charge)}
                     />
                   </td>
                   <td>
@@ -830,7 +844,7 @@ export default function FinancesPage() {
           {chosenMetric && <div className="space-y-3"><strong className="block break-words text-3xl font-bold tabular-nums">{metricValue(chosenMetric.metric)}</strong><p>{metricCount(chosenMetric.metric)}</p><p className="text-sm text-[var(--text-muted)]">Resumo oficial da organização, independente dos filtros da carteira. Avaliação: {date(stats?.evaluatedAt)}.</p>{Array.isArray(stats?.currencies) && stats.currencies.length > 1 && <p className="text-sm">Há moedas diferentes. Não é possível somá-las em um único valor.</p>}{statsQuery.isError && <Button variant="outline" onClick={() => void statsQuery.refetch()}>Tentar novamente</Button>}</div>}
         </DetailModal>
         <DetailModal open={Boolean(detailId && chargesAvailable)} onOpenChange={next => { if (!next) setDetailId(null); }} onCloseAutoFocus={event => restoreFocus(event, detailOrigin.current)} title="Detalhes da cobrança" description="Valores registrados, vencimento e pagamentos" icon={<Wallet />} size="lg">
-          {detailCharge ? <div className="space-y-3"><h3 className="break-words font-semibold">{factualLabel(detailCharge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge label={statusLabel(detailCharge.status)} tone={statusTone(detailCharge.status)} /><p className="break-words text-sm text-[var(--text-muted)]">O.S.: {serviceOrderLabel(detailCharge)} · Vence {date(detailCharge.dueDate)}</p><dl className="grid min-w-0 gap-3 sm:grid-cols-2 text-sm"><div><dt>Saldo</dt><dd className="break-words text-xl font-bold tabular-nums">{money(detailCharge.balanceCents, detailCharge.currency)}</dd></div><div><dt>Valor original</dt><dd className="break-words">{money(detailCharge.amountCents, detailCharge.currency)}</dd></div><div><dt>Pago</dt><dd className="break-words">{money(detailCharge.paidAmountCents, detailCharge.currency)}</dd></div><div><dt>Dias em atraso</dt><dd>{typeof detailCharge.daysOverdue === "number" ? `${detailCharge.daysOverdue} dia(s)` : "Atraso não calculado"}</dd></div></dl>{Number(detailCharge.refundedAmountCents ?? 0) > 0 && <p className="break-words text-sm">Estornado: {money(detailCharge.refundedAmountCents, detailCharge.currency)} · Recebido líquido: {money(detailCharge.netReceivedAmountCents, detailCharge.currency)}</p>}<h3 className="font-semibold">Pagamentos registrados</h3>{Array.isArray(detailCharge.payments) && detailCharge.payments.length ? <ul className="space-y-2 text-sm">{detailCharge.payments.map((payment: any, index: number) => <li key={index} className="break-words rounded-lg border border-[var(--border-subtle)] p-2">{money(payment.amountCents, detailCharge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</li>)}</ul> : <p className="text-sm text-[var(--text-muted)]">Pagamentos não informados neste período.</p>}<p className="text-sm text-[var(--text-muted)]">Para registrar pagamento ou cancelar, use as ações da carteira.</p></div> : chargesQuery.isFetching ? <AppPageLoadingState title="Consultando cobrança" /> : <AppEmptyState title="Cobrança indisponível agora" description="Feche a janela e consulte novamente." />}
+          {detailCharge ? <div className="space-y-3"><h3 className="break-words font-semibold">{factualLabel(detailCharge.customer?.name, "Cliente não informado")}</h3><AppStatusBadge {...chargeBadge(detailCharge)} /><p className="break-words text-sm text-[var(--text-muted)]">{chargeOrigin(detailCharge).label} · Vence {date(detailCharge.dueDate)}</p><dl className="grid min-w-0 gap-3 sm:grid-cols-2 text-sm"><div><dt>Saldo</dt><dd className="break-words text-xl font-bold tabular-nums">{money(detailCharge.balanceCents, detailCharge.currency)}</dd></div><div><dt>Valor original</dt><dd className="break-words">{money(detailCharge.amountCents, detailCharge.currency)}</dd></div><div><dt>Pago</dt><dd className="break-words">{money(detailCharge.paidAmountCents, detailCharge.currency)}</dd></div><div><dt>Dias em atraso</dt><dd>{typeof detailCharge.daysOverdue === "number" ? `${detailCharge.daysOverdue} dia(s)` : "Atraso não calculado"}</dd></div></dl>{detailCharge.salesOrderId ? <OrderSettlementPanel orderId={String(detailCharge.salesOrderId)} currency={String(detailCharge.currency)} onChanged={() => void refresh()} /> : <>{Number(detailCharge.refundedAmountCents ?? 0) > 0 && <p className="break-words text-sm">Estornado: {money(detailCharge.refundedAmountCents, detailCharge.currency)} · Recebido líquido: {money(detailCharge.netReceivedAmountCents, detailCharge.currency)}</p>}<h3 className="font-semibold">Pagamentos registrados</h3>{Array.isArray(detailCharge.payments) && detailCharge.payments.length ? <ul className="space-y-2 text-sm">{detailCharge.payments.map((payment: any, index: number) => <li key={index} className="break-words rounded-lg border border-[var(--border-subtle)] p-2">{money(payment.amountCents, detailCharge.currency)} · {date(payment.paidAt)} · {methodOptions.find(option => option.value === payment.method)?.label ?? factualLabel(payment.method, "Método não informado")}</li>)}</ul> : <p className="text-sm text-[var(--text-muted)]">Pagamentos não informados neste período.</p>}</>}<p className="text-sm text-[var(--text-muted)]">Para registrar pagamento ou cancelar, use as ações da carteira.</p></div> : chargesQuery.isFetching ? <AppPageLoadingState title="Consultando cobrança" /> : <AppEmptyState title="Cobrança indisponível agora" description="Feche a janela e consulte novamente." />}
         </DetailModal>
       </>}
       {settlement.dialogs}

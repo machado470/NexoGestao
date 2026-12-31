@@ -10,6 +10,7 @@ import { Org } from "../auth/decorators/org.decorator";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { RolesGuard } from "../auth/guards/roles.guard";
+import { authorNames, writeAudit } from "../common/commercial/authorship";
 import { shiftCivilDay } from "../common/equivalent-periods";
 import { PrismaService } from "../prisma/prisma.service";
 import { packageEstimate } from "./product-physical";
@@ -75,10 +76,10 @@ export class ShippingService {
     const term = query.q?.trim() ?? "";
     const checking = [...new Set(query.checking ?? [])];
     if (query.situation === "CHECKING" && !checking.length) throw new BadRequestException("Informe os pedidos em conferência.");
-    const and: Prisma.SalesOrderWhereInput[] = [pendingOrders(this.db, orgId)];
+    const and: Prisma.SalesOrderWhereInput[] = [pendingOrders(orgId)];
     if (term) {
       const identifier = orderIdentifier(term);
-      and.push({ OR: [...pendingOrdersMatching(this.db, orgId, term), ...(identifier ? [{ id: { startsWith: identifier } }] : [])] });
+      and.push({ OR: [...pendingOrdersMatching(orgId, term), ...(identifier ? [{ id: { startsWith: identifier } }] : [])] });
     }
     if (query.waitDays) {
       const org = await this.db.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });
@@ -98,7 +99,7 @@ export class ShippingService {
       this.db.salesOrder.count({ where: base }),
       this.db.salesOrder.count({ where: { AND: [base, partial] } }),
       checking.length ? this.db.salesOrder.count({ where: { AND: [base, situations.CHECKING] } }) : 0,
-      this.db.salesOrderLine.aggregate({ where: { orgId, salesOrder: where }, _sum: { quantity: true, shippedQuantity: true } }),
+      this.db.salesOrderLine.aggregate({ where: { orgId, salesOrder: where }, _sum: { pendingQuantity: true } }),
     ]);
     const totals = { ALL: all, NEW: all - partially, PARTIAL: partially, CHECKING: inChecking };
     const total = totals[query.situation ?? "ALL"];
@@ -112,7 +113,7 @@ export class ShippingService {
         select: {
           id: true, createdAt: true, notes: true,
           customer: { select: { id: true, name: true } },
-          lines: { select: { quantity: true, shippedQuantity: true } },
+          lines: { select: { quantity: true, shippedQuantity: true, canceledQuantity: true } },
           charges: activeCharge,
         },
       });
@@ -122,11 +123,12 @@ export class ShippingService {
           hasNotes: Boolean(notes?.trim()),
           charge: charges[0]?.status ?? null,
           lineCount: lines.length,
-          quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
+          /** O que ainda vale: peça cancelada não é separada nem falta. */
+          quantity: lines.reduce((sum, line) => sum + line.quantity - line.canceledQuantity, 0),
           shippedQuantity: lines.reduce((sum, line) => sum + line.shippedQuantity, 0),
         })),
         totals,
-        pendingUnits: (units._sum.quantity ?? 0) - (units._sum.shippedQuantity ?? 0),
+        pendingUnits: units._sum.pendingQuantity ?? 0,
         total, page, pages,
       };
     });
@@ -148,7 +150,7 @@ export class ShippingService {
       units: found.lines.reduce((sum, line) => sum + line.quantity, 0),
       toCharge: row.status === "FULFILLED" && Boolean(row.customer) && !row.charges.length,
     };
-    const pending = row.status === "OPEN" && row.lines.some((line) => line.shippedQuantity < line.quantity);
+    const pending = row.status === "OPEN" && row.lines.some((line) => line.pendingQuantity > 0);
     if (!pending) return { id: row.id, status: row.status, order: null, registered };
     const lines = pickingLines(row.lines);
     return {
@@ -228,16 +230,16 @@ export class ShippingService {
         select: {
           id: true, shippedAt: true, carrier: true, trackingCode: true, actorUserId: true,
           lines: { select: { quantity: true } },
-          salesOrder: { select: { id: true, customer: { select: { id: true, name: true } }, lines: { select: { quantity: true } } } },
+          salesOrder: { select: { id: true, customer: { select: { id: true, name: true } }, lines: { select: { quantity: true, canceledQuantity: true } } } },
         },
       });
-      const names = await this.authors(orgId, rows.map((row) => row.actorUserId));
+      const names = await authorNames(this.db, orgId, rows.map((row) => row.actorUserId));
       return {
         items: rows.map(({ actorUserId, lines, salesOrder: { lines: ordered, ...order }, carrier, trackingCode, ...row }) => {
           const units = lines.reduce((sum, line) => sum + line.quantity, 0);
           return {
             ...row, carrier: carrier || null, trackingCode: trackingCode || null, author: names.get(actorUserId) ?? null, order,
-            units, partial: units < ordered.reduce((sum, line) => sum + line.quantity, 0),
+            units, partial: units < ordered.reduce((sum, line) => sum + line.quantity - line.canceledQuantity, 0),
           };
         }),
         totals, total, page, pages,
@@ -254,7 +256,7 @@ export class ShippingService {
         salesOrder: {
           select: {
             id: true, status: true, customer: { select: { id: true, name: true } }, charges: activeCharge,
-            lines: { select: { quantity: true, shippedQuantity: true } },
+            lines: { select: { pendingQuantity: true } },
           },
         },
       },
@@ -266,7 +268,7 @@ export class ShippingService {
       take: 10,
       select: { id: true, createdAt: true, actorUserId: true, metadata: true },
     });
-    const names = await this.authors(orgId, [row.actorUserId, ...changes.map((change) => change.actorUserId)]);
+    const names = await authorNames(this.db, orgId, [row.actorUserId, ...changes.map((change) => change.actorUserId)]);
     const { actorUserId, lines, salesOrder: { lines: ordered, charges, ...order }, carrier, trackingCode, ...shipment } = row;
     return {
       ...shipment,
@@ -274,7 +276,7 @@ export class ShippingService {
       trackingCode: trackingCode || null,
       author: names.get(actorUserId) ?? null,
       lines: lines.map(({ orderLine, ...line }) => ({ ...line, ...orderLine })),
-      order: { ...order, charge: charges[0]?.status ?? null, pendingUnits: ordered.reduce((sum, line) => sum + line.quantity - line.shippedQuantity, 0) },
+      order: { ...order, charge: charges[0]?.status ?? null, pendingUnits: ordered.reduce((sum, line) => sum + line.pendingQuantity, 0) },
       changes: changes.map((change) => ({
         id: change.id, createdAt: change.createdAt, author: names.get(change.actorUserId ?? "") ?? null,
         before: (change.metadata as any)?.before ?? null,
@@ -303,24 +305,12 @@ export class ShippingService {
         throw new ConflictException("O rastreio foi alterado por outra pessoa. Confira o valor atual antes de corrigir.");
       }
       await tx.shipment.update({ where: { id_orgId: { id, orgId } }, data: after });
-      // A Auditoria mostra e filtra o autor pela pessoa da empresa, não pelo usuário.
-      const person = await tx.person.findFirst({ where: { orgId, userId: actorUserId }, select: { id: true } });
-      await tx.auditEvent.create({
-        data: {
-          orgId, actorUserId, personId: person?.id ?? null, actorPersonId: person?.id ?? null, action: "SHIPMENT_TRACKING_UPDATED", entityType: "Shipment", entityId: id,
-          context: "Transportadora e rastreio corrigidos", metadata: { salesOrderId: current.salesOrderId, before, after },
-        },
+      await writeAudit(tx, {
+        orgId, actorUserId, action: "SHIPMENT_TRACKING_UPDATED", entityType: "Shipment", entityId: id,
+        context: "Transportadora e rastreio corrigidos", metadata: { salesOrderId: current.salesOrderId, before, after },
       });
     });
     return this.shipment(orgId, id);
-  }
-
-  /** O nome vem do cadastro da própria empresa: um identificador de outra empresa nunca vira nome. */
-  private async authors(orgId: string, userIds: Array<string | null>) {
-    const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
-    if (!ids.length) return new Map<string, string>();
-    const people = await this.db.person.findMany({ where: { orgId, userId: { in: ids } }, select: { userId: true, name: true } });
-    return new Map(people.map((person) => [person.userId!, person.name]));
   }
 }
 
