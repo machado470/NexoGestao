@@ -10,6 +10,7 @@ import { PurchasesService } from "./purchases";
 import { CommerceService } from "./commerce.service";
 import { FinanceService } from "../finance/finance.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { AuditAdminService } from "../audit/audit-admin.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 
 /**
@@ -231,6 +232,20 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ actorUserId: manager, metadata: { forAnother: true, reason: "Saiu sem fechar", operatorUserId: staff2, differenceCents: -50 } });
     await call("post", `sessions/${id}/close`, body, manager, "MANAGER", foreign).expect(404);
+    // A Auditoria mostra o nome de quem fechou, só dentro da empresa, e o filtro por pessoa encontra o registro.
+    await db.user.create({ data: { id: manager, orgId: org, email: `${manager}@teste.local`, role: "MANAGER", active: true } });
+    const person = await db.person.create({ data: { orgId: org, userId: manager, name: "Gerente fictícia", role: "MANAGER" } });
+    try {
+      const audit = new AuditAdminService(db as any);
+      expect((await audit.listEvents({ orgId: org, entityId: id, action: "CASH_SESSION_CLOSED", actorPersonId: person.id })).data).toMatchObject([
+        { actorName: "Gerente fictícia", actorPersonId: person.id, context: "Fechamento do caixa de outra pessoa: Saiu sem fechar" },
+      ]);
+      expect((await audit.getSummary({ orgId: org })).byActor.find((item) => item.actorPersonId === person.id)).toMatchObject({ actorName: "Gerente fictícia" });
+      expect((await audit.listEvents({ orgId: foreign, actorPersonId: person.id })).data).toEqual([]);
+    } finally {
+      await db.person.delete({ where: { id: person.id } });
+      await db.user.delete({ where: { id: manager } });
+    }
   });
 
   it("shows the best sellers of the last 30 days first, and what is out of stock last (Lote 7)", async () => {

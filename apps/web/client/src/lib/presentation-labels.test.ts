@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { presentationLabel } from "./presentation-labels";
+import { readFileSync } from "node:fs";
+import { PRESENTATION_LABELS, presentationLabel } from "./presentation-labels";
 describe("labels preserve technical contracts", () => {
   it.each([
     ["UNKNOWN", "Não informado"],
@@ -12,6 +13,13 @@ describe("labels preserve technical contracts", () => {
     ["UNAVAILABLE_SOON", "Indisponível em breve"],
   ])("translates %s for display only", (code, label) => {
     expect(presentationLabel(code)).toBe(label);
+  });
+  it("names every audited PDV event (Comercial · Lote 7)", () => {
+    const source = ["pos", "pos-refunds", "pos-reports"].map(file => readFileSync(new URL(`../../../../api/src/commerce/${file}.ts`, import.meta.url), "utf8")).join("\n");
+    const audited = [...new Set([...source.matchAll(/action: ([^,\n]+(?:\? [^,\n]+)?),/g)].flatMap(match => [...match[1].matchAll(/"((?:POS|CASH)_[A-Z_]+)"/g)].map(code => code[1])))];
+    expect(audited).toEqual(expect.arrayContaining(["POS_SALE_COMPLETED", "POS_REFUND_CANCELED", "CASH_SESSION_CLOSED", "CASH_WITHDRAWAL_RECORDED", "CASH_REPORT_EXPORTED"]));
+    expect(audited.filter(code => !PRESENTATION_LABELS[code])).toEqual([]);
+    expect(presentationLabel("CashRegisterSession")).toBe("Caixa");
   });
   it("keeps unknown values readable and accepts absent metadata", () => {
     expect(presentationLabel("NEW_EVENT")).toBe("Não reconhecido (NEW_EVENT)");

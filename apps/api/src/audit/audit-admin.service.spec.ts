@@ -12,11 +12,21 @@ describe('Audit actor names include historical tenant actors', () => {
   it('enriches actor IDs without changing counts and without filtering out inactive people', async () => {
     const result = await new AuditAdminService(db as any).getSummary({ orgId: 'org' })
     expect(result.byActor).toEqual([{ actorPersonId: 'inactive-person', actorName: 'Ator histórico', count: 2 }, { actorPersonId: null, actorName: null, count: 1 }])
-    expect(db.person.findMany).toHaveBeenCalledWith({ where: { orgId: 'org', id: { in: ['inactive-person'] } }, select: { id: true, name: true } })
+    expect(db.person.findMany).toHaveBeenCalledWith({ where: { orgId: 'org', OR: [{ id: { in: ['inactive-person'] } }, { userId: { in: [] } }] }, select: { id: true, name: true, userId: true } })
   })
   it('does not fabricate a name for an actor absent from the tenant lookup', async () => {
     db.person.findMany.mockResolvedValue([])
     expect((await new AuditAdminService(db as any).getSummary({ orgId: 'org' })).byActor[0]).toMatchObject({ actorPersonId: 'inactive-person', actorName: null })
+  })
+  it('adds up the records of one person kept by person and by user, and leaves unknown users unnamed', async () => {
+    db.auditEvent.groupBy.mockImplementation(async ({ by }) => by[0] === 'action' ? [] : [
+      { actorPersonId: null, actorUserId: 'user-ana', _count: { id: 3 } }, { actorPersonId: 'ana', actorUserId: null, _count: { id: 2 } },
+      { actorPersonId: null, actorUserId: 'user-of-another-company', _count: { id: 1 } }, { actorPersonId: null, actorUserId: null, _count: { id: 1 } },
+    ])
+    db.person.findMany.mockResolvedValue([{ id: 'ana', name: 'Ana', userId: 'user-ana' }])
+    expect((await new AuditAdminService(db as any).getSummary({ orgId: 'org' })).byActor).toEqual([
+      { actorPersonId: 'ana', actorName: 'Ana', count: 5 }, { actorPersonId: null, actorName: null, count: 2 },
+    ])
   })
   it('does not query people for an empty audit summary', async () => {
     db.auditEvent.groupBy.mockResolvedValue([])
@@ -35,13 +45,32 @@ describe('Audit actor attribution', () => {
     ['system', { actorPersonId: null, actorUserId: null, person: null }, 'Sistema'],
   ])('preserves attribution for %s in list and detail', async (_label, actor, expected) => {
     const event = { id: 'event', orgId: 'org', ...actor }
-    const db = { auditEvent: { findMany: jest.fn().mockResolvedValue([event]), count: jest.fn().mockResolvedValue(1), findFirst: jest.fn().mockResolvedValue(event) } }
+    const db = { auditEvent: { findMany: jest.fn().mockResolvedValue([event]), count: jest.fn().mockResolvedValue(1), findFirst: jest.fn().mockResolvedValue(event) }, person: { findMany: jest.fn().mockResolvedValue([]) } }
     const service = new AuditAdminService(db as any)
     expect((await service.listEvents({ orgId: 'org' })).data[0]).toEqual({ ...event, actorName: expected })
     expect(await service.getEventDetail('org', 'event')).toEqual({ ...event, actorName: expected })
   })
 })
-
+describe('Audit actor kept only as a user (PDV, caixa)', () => {
+  const event = { id: 'event', orgId: 'org', createdAt: new Date(0), action: 'CASH_SESSION_CLOSED', actorPersonId: null, actorUserId: 'user-ana', person: null }
+  const db = () => ({
+    auditEvent: { findMany: jest.fn().mockResolvedValue([event]), count: jest.fn().mockResolvedValue(1), findFirst: jest.fn().mockResolvedValue(event) },
+    person: { findMany: jest.fn().mockResolvedValue([{ id: 'ana', name: 'Ana', userId: 'user-ana' }]), findFirst: jest.fn().mockResolvedValue({ userId: 'user-ana' }) },
+  })
+  it('names the person of the same company in list, detail and CSV', async () => {
+    const mock = db(), service = new AuditAdminService(mock as any)
+    expect((await service.listEvents({ orgId: 'org' })).data[0]).toMatchObject({ actorName: 'Ana', actorPersonId: 'ana' })
+    expect(await service.getEventDetail('org', 'event')).toMatchObject({ actorName: 'Ana', actorPersonId: 'ana' })
+    expect((await service.exportEvents({ orgId: 'org' })).csv).toContain('"Ana"')
+    for (const [query] of mock.person.findMany.mock.calls) expect(query.where.orgId).toBe('org')
+  })
+  it('filters by person including what was kept by user, resolved inside the company', async () => {
+    const mock = db()
+    await new AuditAdminService(mock as any).listEvents({ orgId: 'org', actorPersonId: 'ana' })
+    expect(mock.person.findFirst).toHaveBeenCalledWith({ where: { id: 'ana', orgId: 'org' }, select: { userId: true } })
+    expect(mock.auditEvent.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { orgId: 'org', OR: [{ actorPersonId: 'ana' }, { actorPersonId: null, actorUserId: 'user-ana' }] } }))
+  })
+})
 
 describe('Audit pagination validation', () => {
   it.each([
@@ -107,13 +136,13 @@ describe('Audit CSV export', () => {
       entityId: 'customer-id',
       person: { name: '  =SUM("test",1)' },
     }])
-    const service = new AuditAdminService({ auditEvent: { findMany } } as any)
+    const service = new AuditAdminService({ auditEvent: { findMany }, person: { findFirst: jest.fn().mockResolvedValue(null) } } as any)
     const result = await service.exportEvents({
       orgId: 'org-a', action: 'CUSTOMER_UPDATED', actorPersonId: 'actor-a', from: '2026-11-28T14:00:00Z',
     })
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
-        orgId: 'org-a', action: 'CUSTOMER_UPDATED', actorPersonId: 'actor-a',
+        orgId: 'org-a', action: 'CUSTOMER_UPDATED', OR: [{ actorPersonId: 'actor-a' }],
         createdAt: { gte: new Date('2026-11-28T14:00:00Z') },
       },
       select: expect.not.objectContaining({ metadata: true, context: true }),
