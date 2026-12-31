@@ -133,7 +133,7 @@ export function OrderSettlementPanel({ orderId, currency, onChanged }: { orderId
           <ul className="divide-y divide-[var(--border-subtle)]">
             {payments.map(payment => (
               <li key={payment.id} className="min-w-0 py-2.5">
-                <p className="flex min-w-0 justify-between gap-3"><span className="min-w-0 font-semibold">{payment.provider ? "Cartão pelo Stripe" : paymentMethodLabel[payment.method]}, {date(payment.paidAt)}</span><span className="tabular-nums">{value(payment.amountCents)}</span></p>
+                <p className="flex min-w-0 justify-between gap-3"><span className="min-w-0 font-semibold">{payment.provider ? "Cartão pelo Stripe" : paymentMethodLabel[payment.method]}, {date(payment.paidAt)}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{value(payment.amountCents)}</span></p>
                 {payment.disputed ? <p role="note" className="mt-2 rounded-xl border border-[var(--warning)] p-3 text-[var(--warning)]">Há uma contestação aberta neste cartão. O cliente pode receber por ela: confira no Stripe antes de devolver.</p> : null}
                 {payment.refunds.map(refund => (
                   <div key={refund.id} data-refund={refund.reversedAt ? "undone" : "active"} className="mt-1 flex min-w-0 flex-wrap items-center justify-between gap-2 text-[var(--text-secondary)]">
@@ -142,7 +142,7 @@ export function OrderSettlementPanel({ orderId, currency, onChanged }: { orderId
                       <span className="block text-[13px]">{[refund.reason ?? (refund.source === "PROVIDER" ? "Feito no Stripe" : ""), refund.author ? `por ${refund.author}` : ""].filter(Boolean).join(", ")}</span>
                       {refund.reversedAt ? <span className="block text-[13px]">Desfeito em {date(refund.reversedAt)}{refund.reversedBy ? ` por ${refund.reversedBy}` : ""}{refund.reversalReason ? `: ${refund.reversalReason}` : ""}</span> : null}
                     </span>
-                    <span className="flex items-center gap-2"><span className={cn("tabular-nums", refund.reversedAt && "line-through")}>{refund.reversedAt ? "" : "−"}{value(refund.amountCents)}</span>
+                    <span className="flex items-center gap-2"><span className={cn("whitespace-nowrap tabular-nums", refund.reversedAt && "line-through")}>{refund.reversedAt ? "" : "−"}{value(refund.amountCents)}</span>
                       {refund.source === "MANUAL" && !refund.reversedAt && manualRefundsEnabled ? <UndoRefundButton refund={refund} currency={currency} onSaved={saved} /> : null}</span>
                   </div>
                 ))}
