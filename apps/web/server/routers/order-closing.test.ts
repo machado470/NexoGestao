@@ -42,7 +42,7 @@ describe("Comercial · Lote A na BFF", () => {
     expect((await manager.reconcileCharge({ chargeId: "ch", expectedChargeCents: 11800 })).money.netCents).toBe(11800);
     await manager.registerRefund(refund);
     await manager.undoRefund({ refundId: "r1", reason: "Lançado errado" });
-    expect(fetch.mock.calls.map(call => call[1])).toEqual(["/finance/charges/ch/reconcile", "/finance/payments/p1/refunds", "/finance/refunds/r1/reverse"]);
+    expect(fetch.mock.calls.map(call => call[1])).toEqual(["/finance/charges/ch/reconcile", "/finance/payments/p1/refunds", "/finance/payments/refunds/r1/reverse"]);
     await expect(manager.registerRefund({ ...refund, refundedOn: "31/12/2026" })).rejects.toThrow();
   });
 

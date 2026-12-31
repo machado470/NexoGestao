@@ -49,7 +49,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     (await http(method, path, role, tenant).send(body).expect(status)).body;
   const detail = async (id: string) => (await http("get", `commerce/sales-orders/${id}`).expect(200)).body;
   const charge = async (id: string) => (await http("get", `finance/charges/${id}`).expect(200)).body.data;
-  const settlement = async (orderId: string, tenant = org) => (await http("get", `finance/order-settlements/${orderId}`, "MANAGER", tenant).expect(200)).body.data;
+  const settlement = async (orderId: string, tenant = org) => (await http("get", `finance/charges/order-settlements/${orderId}`, "MANAGER", tenant).expect(200)).body.data;
   const stock = (id: string) => db.inventoryProduct.findUniqueOrThrow({ where: { id }, select: { onHand: true, reservedQuantity: true, damagedQuantity: true } });
 
   const sell = (extra: object = {}, lines: object[] = [{ productId: item.id, quantity: 10, unitPriceCents: 2000 }]) =>
@@ -331,8 +331,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     await giveBack(order, 3);
     const saved = (await refund(payment, 5400, 201, {}, "MANAGER")).data.payments[0].refunds[0];
     expect(saved).toMatchObject({ source: "MANUAL", reason: "Devolvido no Pix", author: "Marina", reversedAt: null });
-    await send("post", `finance/refunds/${saved.id}/reverse`, { reason: " " }, 400);
-    for (const _ of [1, 2]) await send("post", `finance/refunds/${saved.id}/reverse`, { reason: "Lançado no pedido errado" });
+    await send("post", `finance/payments/refunds/${saved.id}/reverse`, { reason: " " }, 400);
+    for (const _ of [1, 2]) await send("post", `finance/payments/refunds/${saved.id}/reverse`, { reason: "Lançado no pedido errado" });
     const undone = (await settlement(order.id)).payments[0].refunds[0];
     expect(undone).toMatchObject({ id: saved.id, reversalReason: "Lançado no pedido errado", reversedBy: "Marina" });
     expect(undone.reversedAt).not.toBeNull();
@@ -685,12 +685,12 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       ["patch", `commerce/sales-orders/${order.id}/customer`, { customerId: customer.id, expectedVersion: 0 }, "ADMIN"],
       ["post", `finance/charges/${order.chargeId}/reconcile`, { expectedChargeCents: O }, "BOTH"],
       ["post", `finance/payments/${payment.id}/refunds`, { entryKey: "rf-" + uuid(), amountCents: 100, refundedOn: today(), reason: "Papel" }, "BOTH"],
-      ["post", `finance/refunds/${saved}/reverse`, { reason: "Papel" }, "BOTH"],
+      ["post", `finance/payments/refunds/${saved}/reverse`, { reason: "Papel" }, "BOTH"],
     ];
     const snapshot = JSON.stringify(await detail(order.id));
-    await http("get", `finance/order-settlements/${order.id}`, "ADMIN", foreign).expect(404);
+    await http("get", `finance/charges/order-settlements/${order.id}`, "ADMIN", foreign).expect(404);
     expect((await http("get", "finance/charges/suspended", "ADMIN", foreign).expect(200)).body.data).toEqual([]);
-    for (const path of [`finance/order-settlements/${order.id}`, "finance/charges/suspended"]) await http("get", path, "STAFF").expect(403);
+    for (const path of [`finance/charges/order-settlements/${order.id}`, "finance/charges/suspended"]) await http("get", path, "STAFF").expect(403);
     for (const [method, path, body, roles] of routes) {
       await send(method, path, body, 404, "ADMIN", foreign);
       for (const role of ["STAFF", "VIEWER", ...(roles === "ADMIN" ? ["MANAGER"] : [])]) await send(method, path, body, 403, role);

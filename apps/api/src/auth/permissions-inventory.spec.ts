@@ -217,13 +217,21 @@ describe('API permissions inventory (§35)', () => {
       'POST /finance/charges/:id/cancel',
       'POST /payments/charges/:chargeId/pay',
     ]
+    // Comercial · Lote A: rotas novas do mesmo ciclo. Nascem na mesma área da cobrança, para que ver, ajustar, reembolsar e desfazer andem juntos.
+    const ORDER_CLOSING = [
+      'GET /finance/charges/order-settlements/:orderId',
+      'GET /finance/charges/suspended',
+      'POST /finance/charges/:id/reconcile',
+      'POST /finance/payments/:id/refunds',
+      'POST /finance/payments/refunds/:id/reverse',
+    ]
 
     it('a diferença sobre TODAS as rotas reais é exatamente o ciclo aprovado (financeiro -> gestao_servicos)', () => {
       const changed = routes
         .filter((r) => classifyRoutePathWith(rulesBefore, r.path) !== classifyRoutePath(r.path))
         .map((r) => `${r.route}: ${classifyRoutePathWith(rulesBefore, r.path)} -> ${classifyRoutePath(r.path)}`)
         .sort()
-      expect(changed).toEqual(CYCLE.map((route) => `${route}: financeiro -> gestao_servicos`).sort())
+      expect(changed).toEqual([...CYCLE, ...ORDER_CLOSING].map((route) => `${route}: financeiro -> gestao_servicos`).sort())
     })
 
     it('papéis e guardas do ciclo continuam os mesmos (ADMIN/MANAGER; OperationalStateGuard onde já havia)', () => {

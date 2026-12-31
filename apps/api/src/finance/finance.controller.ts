@@ -139,7 +139,7 @@ export class FinanceController {
   }
 
   /** Lote A: valores, pagamentos, reembolsos e link de um pedido de venda. */
-  @Get('order-settlements/:orderId')
+  @Get('charges/order-settlements/:orderId')
   @Roles('ADMIN', 'MANAGER')
   async orderSettlement(@Org() orgId: string, @Param('orderId', ParseUUIDPipe) orderId: string) {
     return { ok: true, data: await this.finance.orderSettlement(orgId, orderId) }
@@ -301,7 +301,7 @@ export class FinanceController {
     return { ok: true, data: await this.finance.orderSettlement(orgId, orderId) }
   }
 
-  @Post('refunds/:id/reverse')
+  @Post('payments/refunds/:id/reverse')
   @Roles('ADMIN', 'MANAGER')
   async undoRefund(@Org() orgId: string, @User() user: AuthUser, @Param('id') id: string, @Body() body: UndoRefundDto) {
     const orderId = await this.refunds.undoManual({ orgId, refundId: id, reason: body.reason, actorUserId: requireActor(user) })

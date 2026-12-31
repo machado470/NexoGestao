@@ -355,7 +355,7 @@ export const financeRouter = router({
   orderSettlement: financeReaderProcedure
     .input(z.object({ orderId: z.string().uuid() }))
     .query(async ({ input, ctx }) =>
-      orderSettlementSchema.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, `/finance/order-settlements/${input.orderId}`, { method: "GET" })))
+      orderSettlementSchema.parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, `/finance/charges/order-settlements/${input.orderId}`, { method: "GET" })))
     ),
   suspendedCharges: financeReaderProcedure.query(async ({ ctx }) =>
     z.array(suspendedChargeSchema).parse(unwrapNexoApiResponse(await nexoFetch<unknown>(ctx, "/finance/charges/suspended", { method: "GET" })))
@@ -374,7 +374,7 @@ export const financeRouter = router({
     .mutation(({ input: { paymentId, ...body }, ctx }) => settle(ctx, `payments/${encodeURIComponent(paymentId)}/refunds`, body)),
   undoRefund: financeReaderProcedure
     .input(z.object({ refundId: z.string().min(1), reason: z.string().trim().min(3).max(500) }))
-    .mutation(({ input: { refundId, ...body }, ctx }) => settle(ctx, `refunds/${encodeURIComponent(refundId)}/reverse`, body)),
+    .mutation(({ input: { refundId, ...body }, ctx }) => settle(ctx, `payments/refunds/${encodeURIComponent(refundId)}/reverse`, body)),
 
   payments: router({
     getById: financeReaderProcedure
