@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { passwordChecks } from "@/components/PasswordInput";
 import { moduleScreens } from "@/components/billing/ModuleShelf";
 import { ACCESS_AREAS, ACCESS_ROLES, roleAccess } from "./access-matrix";
-import { auditChanges, auditRecordRoute, auditValue, groupAuditByDay } from "./audit-evidence";
+import { auditChanges, auditFieldLabel, auditFieldValue, auditRecordRoute, auditValue, groupAuditByDay } from "./audit-evidence";
 import { cockpitAttention } from "./cockpit-attention";
 import { shiftDay } from "./local-date-time";
 import { can } from "./rbac";
@@ -39,6 +39,12 @@ describe("Auditoria: evidência", () => {
     expect(auditChanges({ timezoneBefore: "UTC", timezoneAfter: "America/Sao_Paulo" })).toEqual([{ field: "timezone", before: "UTC", after: "America/Sao_Paulo" }]);
     expect(auditChanges({ previousStatus: "PENDING", status: "PAID" })).toEqual([{ field: "status", before: "PENDING", after: "PAID" }]);
     expect(auditChanges({ from: "STAFF", to: "ADMIN" })).toEqual([{ field: "valor", before: "STAFF", after: "ADMIN" }]);
+  });
+  it("shows a cash closing the way people read it, and unknown codes as they were recorded", () => {
+    expect(["countedCashCents", "expectedCashCents", "differenceCents", "forAnother", "reason"].map(auditFieldLabel)).toEqual(["Dinheiro contado", "Dinheiro esperado", "Diferença", "Caixa de outra pessoa", "Motivo"]);
+    expect(auditFieldValue("differenceCents", -100, "BRL").replace(/\s/g, " ")).toBe("-R$ 1,00");
+    expect(auditFieldValue("differenceCents", -100)).toBe("-100 centavos");
+    expect([auditFieldValue("forAnother", true), auditFieldValue("method", "PIX"), auditFieldValue("role", "STAFF"), auditFieldValue("role", "OTHER_ROLE"), auditFieldValue("reason", "ADMIN")]).toEqual(["Sim", "Pix", "Operador", "OTHER_ROLE", "ADMIN"]);
   });
   it("não reconstrói o que falta nem mostra segredo", () => {
     expect(auditChanges({ after: { name: "Novo" } })).toEqual([{ field: "name", after: "Novo" }]);

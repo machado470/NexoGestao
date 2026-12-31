@@ -3734,7 +3734,7 @@ Dados criados na homologação, todos identificados com `TESTE-L6`: um caixa, j�
 
 **Detalhe visual pendente:** na venda do PDV, a história mostra "Recebido" antes de "Registrado" (a lista segue o horário gravado em cada fato). Os valores não mudam. Corrigir junto com o Lote 7.
 
-## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; publicado na homologação pela PR #1453, `3445711`; encerramento pendente, ver 25.11)
+## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; publicado na homologação pelas PRs #1453 e #1454, `0e2d376`; **aberto**, ver 25.12)
 
 O PDV foi escolhido porque movimenta dinheiro todo dia. Notas fiscais dependem do contador e do provedor, e a emissão segue indisponível.
 
@@ -3855,3 +3855,40 @@ PR #1453 integrada em `3445711`, com CI verde, sem conflito e sem migração. AP
 **Correção.** Os eventos do PDV e do caixa ganharam nome. A Auditoria encontra a pessoa ligada ao usuário, só dentro da empresa, na lista, no detalhe, no resumo, no filtro e na planilha. Vale também para o que já foi gravado, sem migração. Usuário sem pessoa ligada continua "Ator não identificado".
 
 **Dados de teste** marcados "TESTE-L7" na homologação: um caixa fechado, 4 vendas, 1 devolução e 2 reembolsos.
+
+### 25.12. Auditoria conferida com login e cenário das validações pendentes (30/12/2026)
+
+PR #1454 integrada em `0e2d376`, com CI verde e sem conflito. API e Web na mesma versão. Produção segue em `c721fe0`.
+
+**Auditoria, com login de administrador**
+
+| Item | Resultado |
+|---|---|
+| Eventos do PDV gravados antes da correção | Aprovado: os 17 registros dos testes dos Lotes 6 e 7 mostram o nome do evento e quem agiu |
+| Resumo por pessoa | Aprovado: 34 e 10 registros, um total para cada acesso |
+| Filtro por pessoa | Aprovado: o segundo acesso traz só os 10 registros dele |
+| Detalhe do registro | Autor e motivo corretos; os campos apareciam em inglês e em centavos |
+| Eventos fora do PDV | 5 tipos ainda apareciam como "Não reconhecido", entre eles a troca de acesso de um membro |
+| Registro novo, gravado depois da correção | **Não conferido:** será o primeiro evento do roteiro abaixo |
+
+**Ajuste em PR de rascunho, sem integração.** Nomes em português para os demais eventos auditados e para os campos do PDV no detalhe, com valores em dinheiro ("Diferença: -R$ 1,00") e papéis por nome. Só apresentação: nada muda no que é gravado.
+
+**Cenário preparado**
+
+- Nenhum caixa aberto na homologação. Vendas, devoluções e caixas "TESTE-L6" e "TESTE-L7" preservados.
+- Operador do teste: `nexogestao@gmail.com`, hoje administrador. A troca para Operador depende de autorização e volta a administrador no fim.
+- Supervisor: `williammachado5525@gmail.com`, que segue administrador.
+
+**Roteiro no celular, como Operador**
+
+1. Entrar e abrir o PDV. Esperado: só "Vender", "Vendas" e "Meu caixa"; sem "Caixas da equipe".
+2. Abrir o caixa com R$ 50,00. Montar uma venda: não há campo "Desconto".
+3. Com a venda montada e o Pix escolhido, ligar o modo avião e tocar em "Finalizar venda". Esperado: "Não deu para confirmar a venda", com a venda preservada.
+4. Tocar em "Conferir esta venda" ainda sem internet. Esperado: "Ainda não deu para conferir".
+5. Desligar o modo avião e conferir de novo. Esperado: "Esta venda não tinha entrado", e então finalizar; ou "A venda já estava registrada". Nos dois casos, uma venda só.
+6. Em "Vendas", abrir a venda. Esperado: "Para devolver, chame um supervisor" e nenhuma venda de outra pessoa.
+7. Deixar o caixa aberto.
+
+**Depois, como supervisor:** conferir se a venda é única, fechar o caixa do operador sem motivo (deve recusar) e com motivo, e conferir na Auditoria quem fechou, o motivo e a diferença.
+
+O Lote 7 continua aberto até esse roteiro ser concluído.
