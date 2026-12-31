@@ -20,6 +20,9 @@ function csvCell(value: string | null) {
   return '"' + safe.replace(/"/g, '""') + '"'
 }
 
+type ActorRef = { actorPersonId?: string | null; actorUserId?: string | null; person?: { name: string } | null }
+type Actor = { id: string; name: string; userId: string | null }
+
 @Injectable()
 export class AuditAdminService {
   constructor(private readonly prisma: PrismaService) {}
@@ -36,23 +39,45 @@ export class AuditAdminService {
     return gte || lte ? { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) } : undefined
   }
 
-  private eventFilter(params: AuditEventFilters): Prisma.AuditEventWhereInput {
+  /**
+   * Muitos registros guardam só o usuário que agiu (`actorUserId`). O nome sai da pessoa ligada a ele na MESMA empresa;
+   * sem essa ligação, o autor continua não identificado: nada é presumido.
+   */
+  private async actorLookup(orgId: string, refs: ActorRef[]) {
+    const missing = refs.filter((ref) => !ref.person)
+    const personIds = [...new Set(missing.flatMap((ref) => (ref.actorPersonId ? [ref.actorPersonId] : [])))]
+    const userIds = [...new Set(missing.flatMap((ref) => (!ref.actorPersonId && ref.actorUserId ? [ref.actorUserId] : [])))]
+    const people: Actor[] = personIds.length || userIds.length
+      ? await this.prisma.person.findMany({ where: { orgId, OR: [{ id: { in: personIds } }, { userId: { in: userIds } }] }, select: { id: true, name: true, userId: true } })
+      : []
+    const byId = new Map(people.map((person) => [person.id, person]))
+    const byUser = new Map(people.flatMap((person) => (person.userId ? [[person.userId, person] as const] : [])))
+    return (ref: ActorRef) => (ref.actorPersonId ? byId.get(ref.actorPersonId) : ref.actorUserId ? byUser.get(ref.actorUserId) : undefined)
+  }
+
+  private actorName(ref: ActorRef, actor: Actor | undefined) {
+    return ref.person?.name ?? actor?.name ?? (ref.actorPersonId || ref.actorUserId ? 'Ator não identificado' : 'Sistema')
+  }
+
+  private async eventFilter(params: AuditEventFilters): Promise<Prisma.AuditEventWhereInput> {
     if (!params.orgId) throw new BadRequestException('orgId é obrigatório')
     const where: Prisma.AuditEventWhereInput = { orgId: params.orgId }
 
     if (params.entityType) where.entityType = params.entityType
     if (params.entityId) where.entityId = params.entityId
     if (params.action) where.action = params.action
-    if (params.actorPersonId) where.actorPersonId = params.actorPersonId
-
     const dateRange = this.getDateRange(params.from, params.to)
     if (dateRange) where.createdAt = dateRange
+
+    if (params.actorPersonId) {
+      const actor = await this.prisma.person.findFirst({ where: { id: params.actorPersonId, orgId: params.orgId }, select: { userId: true } })
+      where.OR = [{ actorPersonId: params.actorPersonId }, ...(actor?.userId ? [{ actorPersonId: null, actorUserId: actor.userId }] : [])]
+    }
 
     return where
   }
 
   async listEvents(params: AuditEventFilters & { page?: number; limit?: number }) {
-    const where = this.eventFilter(params)
     const page = Number(params.page) || 1
     const requestedLimit = Number(params.limit) || 50
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(requestedLimit) || requestedLimit < 1) {
@@ -63,6 +88,7 @@ export class AuditAdminService {
     if (!Number.isSafeInteger(skip)) {
       throw new BadRequestException('Página fora do intervalo permitido')
     }
+    const where = await this.eventFilter(params)
 
     const [events, total] = await Promise.all([
       this.prisma.auditEvent.findMany({
@@ -77,18 +103,19 @@ export class AuditAdminService {
       this.prisma.auditEvent.count({ where }),
     ])
 
+    const actorOf = await this.actorLookup(params.orgId, events)
     return {
-      data: events.map((event) => ({
-        ...event,
-        actorName: event.person?.name ?? (event.actorPersonId || event.actorUserId ? 'Ator não identificado' : 'Sistema'),
-      })),
+      data: events.map((event) => {
+        const actor = actorOf(event)
+        return { ...event, actorPersonId: event.actorPersonId ?? actor?.id ?? null, actorName: this.actorName(event, actor) }
+      }),
       pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     }
   }
 
   async exportEvents(params: AuditEventFilters) {
     const events = await this.prisma.auditEvent.findMany({
-      where: this.eventFilter(params),
+      where: await this.eventFilter(params),
       select: {
         id: true, createdAt: true, action: true, entityType: true, entityId: true,
         actorPersonId: true, actorUserId: true, person: { select: { name: true } },
@@ -99,9 +126,10 @@ export class AuditAdminService {
     if (events.length > MAX_EXPORT_ROWS) {
       throw new BadRequestException('O recorte tem mais de 5.000 registros. Reduza o período ou aplique outros filtros.')
     }
+    const actorOf = await this.actorLookup(params.orgId, events)
     const rows = events.map(event => [
       event.id, event.createdAt.toISOString(), event.action, event.entityType, event.entityId,
-      event.person?.name ?? (event.actorPersonId || event.actorUserId ? 'Ator não identificado' : 'Sistema'),
+      this.actorName(event, actorOf(event)),
     ].map(csvCell).join(','))
     return {
       csv: ['ID,Data e hora (UTC),Ação,Tipo de entidade,ID da entidade,Ator', ...rows].join('\r\n'),
@@ -123,10 +151,8 @@ export class AuditAdminService {
       return null
     }
 
-    return {
-      ...event,
-      actorName: event.person?.name ?? (event.actorPersonId || event.actorUserId ? 'Ator não identificado' : 'Sistema'),
-    }
+    const actor = (await this.actorLookup(orgId, [event]))(event)
+    return { ...event, actorPersonId: event.actorPersonId ?? actor?.id ?? null, actorName: this.actorName(event, actor) }
   }
 
   async getSummary(params: {
@@ -149,7 +175,7 @@ export class AuditAdminService {
         orderBy: { _count: { id: 'desc' } },
       }),
       this.prisma.auditEvent.groupBy({
-        by: ['actorPersonId'],
+        by: ['actorPersonId', 'actorUserId'],
         where,
         _count: { id: true },
         orderBy: { _count: { id: 'desc' } },
@@ -157,12 +183,16 @@ export class AuditAdminService {
       this.prisma.auditEvent.count({ where }),
     ])
 
-    const actorIds = byActor.map(item => item.actorPersonId).filter((id): id is string => typeof id === 'string')
-    const people = actorIds.length ? await this.prisma.person.findMany({
-      where: { orgId: params.orgId, id: { in: actorIds } },
-      select: { id: true, name: true },
-    }) : []
-    const actorNames = new Map(people.map(person => [person.id, person.name]))
+    // A mesma pessoa pode ter registros com e sem `actorPersonId`: as contagens se somam.
+    const actorOf = await this.actorLookup(params.orgId, byActor)
+    const totals = new Map<string | null, { actorPersonId: string | null; actorName: string | null; count: number }>()
+    for (const item of byActor) {
+      const actor = actorOf(item)
+      const id = item.actorPersonId ?? actor?.id ?? null
+      const known = totals.get(id)
+      if (known) known.count += item._count.id
+      else totals.set(id, { actorPersonId: id, actorName: actor?.name ?? null, count: item._count.id })
+    }
 
     return {
       total,
@@ -170,11 +200,7 @@ export class AuditAdminService {
         action: item.action,
         count: item._count.id,
       })),
-      byActor: byActor.map((item) => ({
-        actorPersonId: item.actorPersonId,
-        actorName: item.actorPersonId ? actorNames.get(item.actorPersonId) ?? null : null,
-        count: item._count.id,
-      })),
+      byActor: [...totals.values()].sort((a, b) => b.count - a.count),
     }
   }
 }

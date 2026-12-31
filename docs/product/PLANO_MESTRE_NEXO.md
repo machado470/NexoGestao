@@ -3734,7 +3734,7 @@ Dados criados na homologação, todos identificados com `TESTE-L6`: um caixa, j�
 
 **Detalhe visual pendente:** na venda do PDV, a história mostra "Recebido" antes de "Registrado" (a lista segue o horário gravado em cada fato). Os valores não mudam. Corrigir junto com o Lote 7.
 
-## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; implementado, em PR de rascunho, sem integração)
+## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; publicado na homologação pela PR #1453, `3445711`; encerramento pendente, ver 25.11)
 
 O PDV foi escolhido porque movimenta dinheiro todo dia. Notas fiscais dependem do contador e do provedor, e a emissão segue indisponível.
 
@@ -3818,7 +3818,7 @@ Nenhuma. As regras usam as tabelas e as travas que já existiam. Com 60 mil vend
 - **CI:** passam a rodar `pos-sales`, `financial-reports` (relatórios de caixa), `financial-ledger` e `financial-audit`, que antes não rodavam.
 - **Tela real com BFF, API e banco reais, só com dados fictícios:** 52 conferências de fluxo, entre elas clique duplo, duas abas com a mesma venda, resposta perdida na venda e na devolução, e internet fora do ar.
 - **Larguras:** 12, de 320 a 1920 px, nos dois temas, 216 telas, sem rolagem lateral nem texto cortado.
-- **Falta:** conferir com login na homologação, depois da integração.
+- **Com login na homologação:** resultado em 25.11.
 
 ### 25.9. Compatibilidade temporária
 
@@ -3831,3 +3831,27 @@ Nenhuma. As regras usam as tabelas e as travas que já existiam. Com 60 mil vend
 
 - Os alertas de reembolso do Financeiro listam os pendentes, mas não levam à venda no PDV.
 - Relatório consolidado de caixa por operador: a planilha por período cobre a necessidade atual.
+
+### 25.11. Validação com login na homologação (30/12/2026)
+
+PR #1453 integrada em `3445711`, com CI verde, sem conflito e sem migração. API e Web publicadas na mesma versão. Produção segue em `c721fe0`.
+
+| Item | Resultado |
+|---|---|
+| Aba aberta antes da publicação | Aprovado: abriu o caixa com a API nova |
+| Venda (dinheiro + Pix, cartão, Pix, dinheiro) | Aprovado: 4 vendas, R$ 63,00 |
+| Recuperação do carrinho ao recarregar | Aprovado |
+| Mesma venda enviada por duas abas | Aprovado: uma só venda, com o mesmo comprovante |
+| Perda real de conexão | **Não conferido com login:** o navegador de teste não corta a rede. Coberto nos testes automáticos |
+| Fechamento cego | Aprovado: contado R$ 54,00, esperado R$ 55,00, falta de R$ 1,00 só revelada depois |
+| Devolução parcial, reembolso e estoque | Aprovado: R$ 28,00 (dinheiro confirmado, Pix a confirmar); as unidades voltaram ao estoque |
+| Confirmação do reembolso nos Indicadores | Aprovado: "Recebidas" foi de R$ 76,00 para R$ 68,00 só depois de confirmar; eventos em ordem |
+| Dashboard | Aprovado: valores coerentes, layout igual |
+| Fechamento por supervisor com auditoria | **Não conferido com login:** falta uma segunda pessoa com caixa aberto. Coberto nos testes automáticos |
+| Permissões por perfil | **Não conferido com login:** os dois acessos da empresa são de administrador. Coberto nos testes automáticos |
+
+**Falha encontrada na Auditoria.** Os eventos do PDV eram gravados, mas apareciam como "Não reconhecido (POS_SALE_COMPLETED)" e "Ator não identificado". Causa: faltavam os nomes em português, e a Auditoria só buscava o autor pela pessoa, enquanto o PDV grava o usuário.
+
+**Correção.** Os eventos do PDV e do caixa ganharam nome. A Auditoria encontra a pessoa ligada ao usuário, só dentro da empresa, na lista, no detalhe, no resumo, no filtro e na planilha. Vale também para o que já foi gravado, sem migração. Usuário sem pessoa ligada continua "Ator não identificado".
+
+**Dados de teste** marcados "TESTE-L7" na homologação: um caixa fechado, 4 vendas, 1 devolução e 2 reembolsos.
