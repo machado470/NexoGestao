@@ -3734,7 +3734,7 @@ Dados criados na homologação, todos identificados com `TESTE-L6`: um caixa, j�
 
 **Detalhe visual pendente:** na venda do PDV, a história mostra "Recebido" antes de "Registrado" (a lista segue o horário gravado em cada fato). Os valores não mudam. Corrigir junto com o Lote 7.
 
-## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; publicado na homologação pelas PRs #1453 e #1454, `0e2d376`; **aberto**, ver 25.12)
+## 25. Evolução do Comercial, Lote 7: PDV (30/12/2026; publicado na homologação pelas PRs #1453, #1454 e #1455, `3395740`; **aberto**, ver 25.12)
 
 O PDV foi escolhido porque movimenta dinheiro todo dia. Notas fiscais dependem do contador e do provedor, e a emissão segue indisponível.
 
@@ -3871,12 +3871,12 @@ PR #1454 integrada em `0e2d376`, com CI verde e sem conflito. API e Web na mesma
 | Eventos fora do PDV | 5 tipos ainda apareciam como "Não reconhecido", entre eles a troca de acesso de um membro |
 | Registro novo, gravado depois da correção | **Não conferido:** será o primeiro evento do roteiro abaixo |
 
-**Ajuste em PR de rascunho, sem integração.** Nomes em português para os demais eventos auditados e para os campos do PDV no detalhe, com valores em dinheiro ("Diferença: -R$ 1,00") e papéis por nome. Só apresentação: nada muda no que é gravado.
+**Ajuste integrado na PR #1455 (`3395740`) e publicado na homologação.** Nomes em português para os demais eventos auditados e para os campos do PDV no detalhe, com valores em dinheiro ("Diferença: -R$ 1,00") e papéis por nome. Só apresentação: nada muda no que é gravado.
 
 **Cenário preparado**
 
 - Nenhum caixa aberto na homologação. Vendas, devoluções e caixas "TESTE-L6" e "TESTE-L7" preservados.
-- Operador do teste: `nexogestao@gmail.com`, hoje administrador. A troca para Operador depende de autorização e volta a administrador no fim.
+- Operador do teste: `nexogestao@gmail.com`, passado a Operador em 30/12/2026 com autorização do William, só na homologação. Volta a administrador no fim ou se o teste for interrompido.
 - Supervisor: `williammachado5525@gmail.com`, que segue administrador.
 
 **Roteiro no celular, como Operador**
@@ -3892,3 +3892,162 @@ PR #1454 integrada em `0e2d376`, com CI verde e sem conflito. API e Web na mesma
 **Depois, como supervisor:** conferir se a venda é única, fechar o caixa do operador sem motivo (deve recusar) e com motivo, e conferir na Auditoria quem fechou, o motivo e a diferença.
 
 O Lote 7 continua aberto até esse roteiro ser concluído.
+
+## 26. Auditoria integrada do Comercial, Lotes 1 a 7 (30/12/2026; somente leitura)
+
+**Parecer:** estoque, reservas e caixa estão corretos. O que falta corrigir está no fim do pedido de venda: cobrança depois de devolução, reembolso e pedidos sem saída. Nenhum achado P0: não foi encontrado dado corrompido nem acesso de uma empresa aos dados de outra.
+
+Auditoria somente leitura dos Lotes 1 a 7, feita em 30/12/2026 sobre a `main` em `3395740`, com reprodução em bancos descartáveis. Repositório, homologação e produção não foram alterados.
+
+| Prioridade | O que significa | Achados |
+|---|---|---|
+| P0 | Perda de dados, vazamento ou parada | 0 |
+| P1 | Valor errado ou operação sem saída | 3 |
+| P2 | Falha em situação específica, controle ou rastreio incompleto | 9 |
+| P3 | Limpeza, texto, desempenho futuro e melhorias | 10 |
+
+### 26.1. P1: corrigir primeiro
+
+Os três valem para pedidos fora do PDV. No PDV, devolução e reembolso já saem juntos e corretos.
+
+| Nº | Achado | Evidência | Efeito |
+|---|---|---|---|
+| P1-1 | A cobrança ignora o que foi devolvido | `sales-orders.ts:1028` usa sempre o total do pedido. Pedido de R$ 19,00 devolvido por inteiro ainda gerou cobrança de R$ 19,00. `sales-journey.ts:46` segue sugerindo "Gerar a cobrança", e `FinanceNextActions.tsx:65` lista o pedido devolvido como "venda enviada sem cobrança". | Cobrança indevida. Cobrança aberta antes da devolução mantém o valor cheio; hoje só se corrige à mão no Financeiro. |
+| P1-2 | Não há como registrar reembolso de pedido pago manualmente | `CommercePages.tsx:898` manda reembolsar no Financeiro, mas a função não existe. O único registro está em `payment-refunds.service.ts:25`, chamado só pelo aviso do Stripe. | "Recebidas" e o Financeiro ficam acima do real. |
+| P1-3 | Há pedidos que não podem ser concluídos nem cancelados | Envio parcial com tudo devolvido: cancelamento recusado (`sales-orders.ts:963`), 3 unidades seguiram reservadas no teste. Pedido pago antes do envio: `sales-orders.ts:970` manda cancelar a cobrança, e o Financeiro recusa cobrança paga. | Estoque preso e mensagens que indicam um caminho que não resolve. |
+
+### 26.2. P2: corrigir em seguida
+
+| Nº | Achado | Evidência | Efeito |
+|---|---|---|---|
+| P2-1 | Operações simultâneas nos mesmos produtos podem travar entre si | 7 casos em cerca de 800 operações aleatórias. Criar pedido ou compra bloqueia os produtos na ordem digitada, em conflito com `purchases.ts:707` e `stock-adjustments.ts:131`. Não há nova tentativa. | Uma das operações falha com erro interno (500). Nada é gravado pela metade. |
+| P2-2 | Custo desconhecido entra na média como zero | `purchases.ts:243`: 10 un. sem custo + 10 un. a R$ 10,00 resultam em R$ 5,00. | Margem acima da real. |
+| P2-3 | A Auditoria não mostra boa parte do Comercial | Sem evento para criar, cancelar, enviar, devolver ou cobrar pedido; criar, receber ou cancelar compra; e movimentar estoque. | O autor fica no próprio registro, mas não aparece na Auditoria. |
+| P2-4 | Fornecedor não guarda quem criou ou alterou | `commerce.service.ts:293`, `369` e `398` não recebem o usuário. | Não dá para saber quem mudou o cadastro. |
+| P2-5 | Pedido enviado sem cliente nunca pode ser cobrado | A edição do pedido não aceita cliente (`order-edit.ts:38`). | A venda fica fora do Financeiro. |
+| P2-6 | Compra recebida em parte não pode ser encerrada | Situações possíveis: aberta, parcial, recebida ou cancelada. | O saldo que não virá segue como "a chegar" e reduz a sugestão de reposição. |
+| P2-7 | Compras não chegam ao resultado financeiro | `treasury-release.ts:5` está desligado; compra paga antecipadamente não gera lançamento. | O resultado não considera compras. **Decisão de 30/12/2026: permanecem desligadas.** |
+| P2-8 | Testes importantes fora da verificação automática | Seis conjuntos do Comercial (Curva ABC, margem, categorias e ficha técnica), dois de serviços e seis do Financeiro. | Uma quebra nessas áreas pode passar despercebida. |
+| P2-9 | Produção distante da `main` | 15 integrações, 301 arquivos e 3 migrações de diferença. | Publicação mais arriscada; as compatibilidades temporárias não podem sair. |
+
+### 26.3. P3: limpeza e melhorias
+
+| Nº | Tema | Achado |
+|---|---|---|
+| P3-1 | Rótulos da Auditoria | Categoria, marca e tesouraria ainda aparecem como "Não reconhecido": o nome previsto não corresponde ao gravado (`product-categories.ts:142`). |
+| P3-2 | Texto da devolução | A tela diz que avariados ficam "sem entrada no estoque" (`CommercePages.tsx:918`), mas eles entram no saldo de avariados. |
+| P3-3 | Legado na API | Rotas antigas de movimentações, fornecedores, separação e envio, mantidas até a produção ser publicada. |
+| P3-4 | Código sem uso na web | Sete consultas da camada intermediária e sete tipos compartilhados sem uso. |
+| P3-5 | Arquivos grandes | `CommercePages.tsx` tem 1.685 linhas e `sales-orders.ts`, 1.714. |
+| P3-6 | Desempenho com muito volume | Com 120 mil pedidos por empresa: busca em Pedidos 1,2 s; em Envios 2,3 s; Estoque parado 2,4 s. Reposição devolve 2,7 MB com 5 mil produtos. Não é urgente hoje. |
+| P3-7 | Perfis | Fora do PDV, só o Administrador acessa o Comercial. Não há perfil para separação nem para compras. |
+| P3-8 | Compras | O recebimento não registra preço diferente do pedido, frete ou impostos. Não há devolução ao fornecedor. |
+| P3-9 | Telas de 768 px ou mais | Alguns botões e campos do PDV têm 40 px de altura, abaixo dos 44 px usados no celular. |
+| P3-10 | Leitura entre módulos | "Saúde financeira" exclui o PDV e explica a diferença; o alerta "sem cobrança" do Financeiro só olha a primeira página de pedidos; o filtro de categoria do Estoque parado não inclui subcategorias. |
+
+### 26.4. O que está correto
+
+O ensaio fez cerca de 800 operações aleatórias e simultâneas (218 vendas e pedidos, 102 devoluções, 772 movimentos de estoque). Todas as contas fecharam.
+
+| Área | Conferido |
+|---|---|
+| Estoque e reservas | Saldos iguais à soma dos movimentos; reservado igual às reservas ativas e nunca acima do saldo |
+| Envios e devoluções | Iguais à soma dos registros; crédito nunca acima do cobrado do cliente |
+| PDV e caixa | Pago igual ao total da venda; reembolso nunca acima do devolvido; gaveta nunca negativa |
+| Compras | Recebido nunca acima do pedido |
+| Indicadores | Registradas, devolvidas e recebidas iguais à soma direta no banco |
+| Empresas e permissões | Pedido de outra empresa responde "não encontrado"; todas as rotas do Comercial exigem login e perfil |
+| Telas do PDV | 216 combinações, de 320 a 1.920 px, claro e escuro: sem rolagem lateral nem corte |
+
+### 26.5. Ordem de correção
+
+| Ordem | Lote | Inclui |
+|---|---|---|
+| 1 | A. Fechamento do pedido | P1-1, P1-2, P1-3 e P2-5 |
+| 2 | B. Segurança da operação | P2-1, P2-2 e P2-8 |
+| 3 | C. Rastreio e compras | P2-3, P2-4, P2-6, P3-1 e P3-2 |
+| 4 | D. Publicação e limpeza | P2-9 e, depois dela, P3-3 a P3-5 |
+| Depois | E. Evolução | P3-6 a P3-10 |
+
+### 26.6. Limites
+
+- A fila de Separação e a lista de vendas do PDV não foram medidas com muito volume. Os demais tempos são aproximados.
+- Só as telas do PDV foram repetidas nesta auditoria. A faixa de 320 a 430 px foi conferida em navegador simulado.
+- Dois conjuntos de testes de serviços não rodaram por completo no ambiente local, por falha do próprio ambiente.
+
+## 27. Evolução do Comercial, Lote A: fechamento do pedido (desenho, 30/12/2026; **sem implementação autorizada**)
+
+**Situação:** desenho aprovado para elaboração em 30/12/2026. **Implementação, migração, merge e publicação não autorizados.** Documento completo e protótipo navegável com o William.
+
+Todo pedido passa a ter saída, e nenhuma cobrança fica acima do que o cliente deve. Três valores calculados a partir dos fatos registrados, em uma única função no servidor:
+
+- **Vale hoje:** total do pedido − devolvido − cancelado. Pedido cancelado por inteiro vale zero.
+- **Valor correto da cobrança:** o maior entre o que o pedido vale hoje e o que já foi recebido.
+- **A devolver:** recebido − reembolsado − vale hoje, quando positivo.
+
+### 27.1. Regras
+
+1. Cancela-se só o que não foi enviado, tudo ou parte, por item, com motivo. Sem envio, o pedido fica Cancelado; com envio, cancelar o restante o deixa Concluído. A reserva é liberada na mesma operação.
+2. Pedido pago pode ser cancelado; o recebido vira valor a devolver.
+3. Cancelar ou devolver com cobrança aberta pede confirmação do ajuste (**decisão do William**). Sem o ajuste, a cobrança fica suspensa: sem lembrete, link novo ou recebimento manual. A suspensão é calculada, não gravada.
+4. Reembolso manual só por Administrador e Gerente (**decisão do William**), depois de devolvido o dinheiro, com motivo, data e autor. Limite: o valor a devolver e o que resta do pagamento. Erro é desfeito com motivo, sem apagar.
+5. Pagamento pelo Stripe é reembolsado no Stripe; o registro manual é recusado.
+6. Pedido sem cliente pode receber um, enquanto não houver cobrança.
+7. Venda do PDV fica fora: devolução e reembolso continuam no PDV.
+8. Compras no resultado financeiro permanecem desligadas (**decisão do William**).
+
+### 27.2. Matriz de cenários
+
+Itens de R$ 200,00, desconto de R$ 20,00 e frete de R$ 10,00: total de R$ 190,00. Cobrança já ajustada.
+
+| Nº | Antes | Ação | Vale hoje | Cobrança | A devolver |
+|---|---|---|---|---|---|
+| 1 | Nada enviado, sem cobrança | Cancelar tudo | R$ 0,00 | Nenhuma | R$ 0,00 |
+| 2 | Nada enviado, aberta | Cancelar tudo | R$ 0,00 | Cancelada | R$ 0,00 |
+| 3 | Nada enviado, R$ 70,00 pagos | Cancelar tudo | R$ 0,00 | Paga, R$ 70,00 | R$ 70,00 |
+| 4 | Nada enviado, paga | Cancelar tudo | R$ 0,00 | Paga, R$ 190,00 | R$ 190,00 |
+| 5 | Nada enviado, aberta | Cancelar parte | R$ 118,00 | Aberta, R$ 118,00 | R$ 0,00 |
+| 6 | Nada enviado, paga | Cancelar parte | R$ 118,00 | Paga, R$ 190,00 | R$ 72,00 |
+| 7 | Enviado em parte, sem cobrança | Cancelar o restante | R$ 118,00 | Gerar por R$ 118,00 | R$ 0,00 |
+| 8 | Enviado em parte, aberta | Cancelar o restante | R$ 118,00 | Aberta, R$ 118,00 | R$ 0,00 |
+| 9 | Enviado em parte, R$ 70,00 pagos | Cancelar o restante | R$ 118,00 | Aberta, faltam R$ 48,00 | R$ 0,00 |
+| 10 | Enviado em parte, R$ 150,00 pagos | Cancelar o restante | R$ 118,00 | Paga, R$ 150,00 | R$ 32,00 |
+| 11 | Enviado em parte, paga | Cancelar o restante | R$ 118,00 | Paga, R$ 190,00 | R$ 72,00 |
+| 12 | Enviado, sem cobrança | Devolver parte | R$ 136,00 | Gerar por R$ 136,00 | R$ 0,00 |
+| 13 | Enviado, aberta | Devolver parte | R$ 136,00 | Aberta, R$ 136,00 | R$ 0,00 |
+| 14 | Enviado, R$ 70,00 pagos | Devolver parte | R$ 136,00 | Aberta, faltam R$ 66,00 | R$ 0,00 |
+| 15 | Enviado, R$ 150,00 pagos | Devolver parte | R$ 136,00 | Paga, R$ 150,00 | R$ 14,00 |
+| 16 | Enviado, paga | Devolver parte | R$ 136,00 | Paga, R$ 190,00 | R$ 54,00 |
+| 17 | Enviado, aberta | Devolver tudo | R$ 10,00 (frete) | Aberta, R$ 10,00 | R$ 0,00 |
+| 18 | Enviado, paga | Devolver tudo | R$ 10,00 (frete) | Paga, R$ 190,00 | R$ 180,00 |
+| 19 | Enviado em parte, paga | Devolver o enviado e cancelar o restante | R$ 10,00 (frete) | Paga, R$ 190,00 | R$ 180,00 |
+
+Também previstos: reembolso parcial (20), acima do limite (21) e desfeito (22); cobrança suspensa (23); pagamento pelo Stripe (24); pedido sem cliente (25); venda do PDV (26).
+
+A conta foi conferida em um modelo com 60 mil pedidos aleatórios e cerca de 584 mil operações, sem cobrança acima do devido, reembolso acima do pago ou valor negativo. Isso valida a regra, não o código.
+
+### 27.3. Técnica
+
+- **Ordem de trava:** pedido, cobrança, pagamentos, produtos em ordem de identificador. Registrar pagamento de pedido passa a travar o pedido antes.
+- **Repetição:** chave da operação e resumo do conteúdo em cancelamento parcial e reembolso; versão e valor visto no ajuste. Valor mudado desde a abertura da tela é recusado.
+- **Transação única:** estoque, cobrança e Auditoria. Se uma parte falha, nada fica.
+- **Permissões:** cancelar, devolver e informar cliente, só Administrador; ajustar cobrança e reembolsar, Administrador e Gerente. Conferido na API e na camada intermediária.
+- **Isolamento:** empresa e identificador em toda leitura e trava; chaves compostas nas tabelas novas.
+- **Indicadores:** mesmas quatro definições; Registradas desconta o cancelado e Recebidas inclui o reembolso manual. Curva ABC, Monitor e Separação deixam de contar o cancelado.
+
+### 27.4. Migração proposta (não autorizada)
+
+Uma migração, que só acrescenta:
+
+1. **Itens cancelados:** quantidade cancelada e quantidade por enviar no item, mais duas tabelas com cada cancelamento. Sem isso, seria preciso reduzir a quantidade original, o que apaga o pedido do cliente e não funciona em item sem envio.
+2. **Reembolso manual em `PaymentRefund`:** origem, motivo, autor, chave e quem desfez; identificador do Stripe obrigatório só na origem Stripe. Reaproveita os gatilhos do razão e as leituras existentes; uma tabela nova obrigaria a somar duas fontes.
+
+Depois do primeiro cancelamento parcial, voltar à versão antiga do código não é seguro: ela mostraria o saldo cancelado como pendente ou cobrável.
+
+### 27.5. Decisões pendentes
+
+1. Autorizar a migração.
+2. Corrigir só a conta dos totais de vendas do Dashboard, sem tocar no visual. Sem isso, eles ficam acima dos Indicadores após um cancelamento parcial.
+3. Manter a regra atual do frete: não é devolvido quando houve envio.
+
+**Fora do lote:** cancelar link do Stripe já aberto, reembolso de O.S. ou cobrança avulsa, fechamento mensal (ADR 0007) e documento fiscal.
