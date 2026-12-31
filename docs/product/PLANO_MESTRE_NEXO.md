@@ -4184,6 +4184,14 @@ O único erro no log da API foi a recusa esperada de um envio automático: o Wha
 
 As duas telas foram conferidas no navegador com API e banco locais, em 1.440 e 390 px, com e sem a correção. A volta da Timeline rodou em PostgreSQL local com um corte proposital na primeira tentativa: a segunda ficou inteira e as 3.990 linhas voltaram. O ensaio com Docker e PostgreSQL 18 roda no CI.
 
+**Conferido na homologação (31/12/2026, PR #1459, `e09a2ad`),** com a chave do Lote A ausente e a produção em `c721fe0`:
+
+- Pedido `#C25C6150`: o aviso "Pedido registrado" saiu ao cancelar, e a reserva do Cabo voltou a 76 disponíveis.
+- Pedido `#6F1B63A4`: com a cobrança aberta no Financeiro, o recebimento de R$ 10,00 atualizou o quadro na hora. Recebido foi de R$ 0,00 a R$ 10,00 e saldo a cobrar, de R$ 10,00 a R$ 0,00.
+- Volta da Timeline: não roda no servidor. A evidência é o CI da PR, com Docker e PostgreSQL 18.
+
+O pedido `#6F1B63A4` ficou pago e por enviar, com 1 unidade reservada.
+
 ### 27.13. Backup da homologação
 
 **Situação.** Banco de 122 MB, volume de 5 GB, nenhum backup e nenhuma agenda. O espaço de trabalho está no plano Hobby. Em 04/12/2026, no QA, o Railway recusou o backup manual por exigir o plano Pro (11.9). A documentação de hoje só garante agenda inicial nos planos Pro e Enterprise e não diz se o Hobby pode ativá-la. O consumo previsto do mês, US$ 7,26, já passa dos US$ 5 incluídos: qualquer uso novo no Railway é cobrado.
