@@ -45,14 +45,15 @@ const FIELD_LABELS: Record<string, string> = {
   startsAt: "Início", endsAt: "Fim", assignedToPersonId: "Responsável", title: "Título", description: "Descrição", address: "Endereço", valor: "Valor",
   reason: "Motivo", method: "Forma de pagamento", forAnother: "Caixa de outra pessoa", operatorUserId: "Operador do caixa (identificador)",
   openingCashCents: "Dinheiro na abertura", countedCashCents: "Dinheiro contado", expectedCashCents: "Dinheiro esperado", differenceCents: "Diferença", totalCents: "Total", creditCents: "Valor devolvido",
-  units: "Unidades", damagedUnits: "Unidades com avaria", originalKind: "Tipo do lançamento", rows: "Linhas", format: "Formato",
+  previousRole: "Papel anterior", previouslyActive: "Ativo antes", units: "Unidades", damagedUnits: "Unidades com avaria", originalKind: "Tipo do lançamento", rows: "Linhas", format: "Formato",
   sessionId: "Identificador do caixa", refundId: "Identificador do reembolso", salesReturnId: "Identificador da devolução", movementId: "Identificador do lançamento", reversalId: "Identificador do estorno",
 };
 export const auditFieldLabel = (field: string) =>
   Object.prototype.hasOwnProperty.call(FIELD_LABELS, field) ? FIELD_LABELS[field] : field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ");
 
+const ROLES = Object.fromEntries((["ADMIN", "MANAGER", "STAFF", "VIEWER", "CONTRACTOR"] as const).map(role => [role, getRoleLabel(role)]));
 const CODES: Record<string, Record<string, string>> = {
-  role: Object.fromEntries((["ADMIN", "MANAGER", "STAFF", "VIEWER", "CONTRACTOR"] as const).map(role => [role, getRoleLabel(role)])),
+  role: ROLES, previousRole: ROLES,
   method: paymentMethodLabel,
   originalKind: { SUPPLY: "Entrada de dinheiro", WITHDRAWAL: "Retirada de dinheiro" },
 };
