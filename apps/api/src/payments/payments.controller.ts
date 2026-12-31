@@ -44,6 +44,7 @@ export class PaymentsController {
   @Roles('ADMIN')
   async createCheckout(
     @Org() orgId: string,
+    @User() user: { userId?: string; sub?: string } | undefined,
     @Body()
     body: {
       chargeId: string
@@ -62,6 +63,7 @@ export class PaymentsController {
       description: body.description,
       successUrl: body.successUrl,
       cancelUrl: body.cancelUrl,
+      actorUserId: user?.userId ?? user?.sub ?? null,
     })
 
     return { ok: true, data: result }

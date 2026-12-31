@@ -13,7 +13,8 @@ import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { EMPTY_DRAWER, METHODS, operatorNames, posViewer } from "./pos";
 import { PosSalesService } from "./pos-sales";
-import { ReturnLineDto, SalesOrdersService, returnCredits } from "./sales-orders";
+import { returnCredits } from "./order-credits";
+import { ReturnLineDto, SalesOrdersService } from "./sales-orders";
 
 const INT_MAX = 2_147_483_647;
 
@@ -131,7 +132,7 @@ export class PosRefundsService {
   async quote(orgId: string, actorUserId: string, orderId: string, input: ReturnQuoteDto) {
     const order = await this.db.salesOrder.findFirst({
       where: { id: orderId, orgId, channel: "POS" },
-      select: { subtotalCents: true, discountCents: true, currency: true, lines: { select: { id: true, quantity: true, returnedQuantity: true, unitPriceCents: true } } },
+      select: { subtotalCents: true, discountCents: true, currency: true, lines: { select: { id: true, quantity: true, returnedQuantity: true, canceledQuantity: true, unitPriceCents: true } } },
     });
     if (!order) throw new NotFoundException("Venda do PDV não encontrada.");
     const byId = new Map(order.lines.map((l) => [l.id, l]));

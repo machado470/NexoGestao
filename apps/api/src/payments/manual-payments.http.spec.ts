@@ -5,6 +5,7 @@ import { PaymentsController } from './payments.controller'
 import { PaymentsService } from './payments.service'
 import { FinanceController } from '../finance/finance.controller'
 import { FinanceService } from '../finance/finance.service'
+import { PaymentRefundsService } from '../finance/payment-refunds.service'
 import { ManualPaymentsService } from '../finance/manual-payments.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
@@ -25,7 +26,7 @@ describe('Manual payment routes share the policy boundary', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [FinanceController, PaymentsController],
-      providers: [ManualPaymentsService, RolesGuard,
+      providers: [ManualPaymentsService, RolesGuard, { provide: PaymentRefundsService, useValue: {} },
         { provide: FinanceService, useValue: finance },
         { provide: PaymentsService, useValue: {} },
         { provide: PrismaService, useValue: prisma },

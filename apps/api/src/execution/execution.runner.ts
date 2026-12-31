@@ -1589,6 +1589,7 @@ export class ExecutionRunner {
 
       const sent = await this.finance.sendChargeWhatsApp(charge.id)
       if (isCommercialSkip(sent)) throw new Error(COMMERCIAL_MODULE_SKIP)
+      if (sent && 'reason' in sent && sent.reason === 'charge_suspended') throw new Error('charge_not_eligible_for_payment_link')
       return { outcome: 'success' }
     }
 
@@ -1632,6 +1633,7 @@ export class ExecutionRunner {
 
       const reminder = await this.finance.sendPaymentReminderWhatsApp(charge.id)
       if (isCommercialSkip(reminder)) throw new Error(COMMERCIAL_MODULE_SKIP)
+      if (reminder.reason === 'charge_suspended') throw new Error('charge_not_eligible_for_overdue_reminder')
       return {
         outcome: 'success',
         revenueRecoveredCents: Number(candidate.metadata?.amountCents ?? 0) || undefined,

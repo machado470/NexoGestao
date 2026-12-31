@@ -12,6 +12,7 @@ import {
   Post,
   Query,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common'
 import { Response } from 'express'
@@ -30,6 +31,8 @@ import { ChargesQueryDto } from './dto/charges-query.dto'
 import { CreateChargeDto } from './dto/create-charge.dto'
 import { UpdateChargeDto } from './dto/update-charge.dto'
 import { CancelChargeDto } from './dto/cancel-charge.dto'
+import { ManualRefundDto, ReconcileChargeDto, UndoRefundDto } from './dto/order-closing.dto'
+import { PaymentRefundsService } from './payment-refunds.service'
 import { TenantOperationsService } from '../common/tenant-ops/tenant-ops.service'
 import {
   CommercialPolicyService,
@@ -37,6 +40,12 @@ import {
 } from '../common/commercial/commercial-policy.service'
 
 type AuthUser = { userId?: string; sub?: string } | null | undefined
+
+function requireActor(user: AuthUser) {
+  const id = user?.userId ?? user?.sub
+  if (!id) throw new UnauthorizedException()
+  return id
+}
 
 function parseDueDate(value?: string | Date | null): Date | undefined {
   if (value == null) return undefined
@@ -58,6 +67,7 @@ export class FinanceController {
     private readonly tenantOps: TenantOperationsService,
     private readonly commercial: CommercialPolicyService,
     private readonly manualPayments: ManualPaymentsService,
+    private readonly refunds: PaymentRefundsService,
   ) {}
 
   @Get('overview')
@@ -257,6 +267,31 @@ export class FinanceController {
     )
 
     return { ok: true, data }
+  }
+
+  /** Lote A: leva a cobrança suspensa ao valor correto do pedido, com a confirmação de quem viu o valor. */
+  @Post('charges/:id/reconcile')
+  @Roles('ADMIN', 'MANAGER')
+  async reconcileCharge(@Org() orgId: string, @User() user: AuthUser, @Param('id') id: string, @Body() body: ReconcileChargeDto) {
+    const data = await this.finance.reconcileCharge({ orgId, id, actorUserId: requireActor(user), expectedChargeCents: body.expectedChargeCents })
+    return { ok: true, data }
+  }
+
+  /** Lote A: registra o reembolso que a empresa já fez. O sistema não transfere nada. */
+  @Post('payments/:id/refunds')
+  @Throttle({ default: { limit: 8, ttl: 60000 } })
+  @SensitiveThrottle()
+  @Roles('ADMIN', 'MANAGER')
+  async registerRefund(@Org() orgId: string, @User() user: AuthUser, @Param('id') id: string, @Body() body: ManualRefundDto) {
+    const chargeId = await this.refunds.registerManual({ ...body, orgId, paymentId: id, actorUserId: requireActor(user) })
+    return { ok: true, data: await this.finance.getCharge(orgId, chargeId) }
+  }
+
+  @Post('refunds/:id/reverse')
+  @Roles('ADMIN', 'MANAGER')
+  async undoRefund(@Org() orgId: string, @User() user: AuthUser, @Param('id') id: string, @Body() body: UndoRefundDto) {
+    const chargeId = await this.refunds.undoManual({ orgId, refundId: id, reason: body.reason, actorUserId: requireActor(user) })
+    return { ok: true, data: await this.finance.getCharge(orgId, chargeId) }
   }
 
   @Post('charges/:chargeId/remind')

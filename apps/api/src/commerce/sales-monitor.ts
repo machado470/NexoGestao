@@ -5,6 +5,7 @@ import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { Org } from "../auth/decorators/org.decorator";
 import { zonedDayBounds } from "../common/zoned-day";
+import { keptCents } from "./commercial-insights";
 
 export interface MonitorOrder {
   createdAt: Date;
@@ -69,10 +70,13 @@ export class SalesMonitorService {
         createdAt: true,
         totalCents: true,
         customerId: true,
-        lines: { select: { quantity: true } },
+        lines: { select: { quantity: true, canceledQuantity: true } },
+        cancellations: { select: { valueCents: true } },
       },
     });
-    return rows.map(({ lines, ...row }) => ({ ...row, units: lines.reduce((sum, l) => sum + l.quantity, 0) }));
+    return rows.map(({ lines, cancellations, ...row }) => ({
+      ...row, totalCents: keptCents({ ...row, cancellations }), units: lines.reduce((sum, l) => sum + l.quantity - l.canceledQuantity, 0),
+    }));
   }
 
   async monitor(orgId: string, now = new Date()) {
@@ -88,16 +92,14 @@ export class SalesMonitorService {
     const [todayOrders, yesterdayOrders, topLines, returns, otherCurrencyOrders] = await Promise.all([
       this.orders(orgId, org.currency, today.start, now),
       this.orders(orgId, org.currency, yesterday.start, yesterday.end),
-      this.db.salesOrderLine.groupBy({
-        by: ["productId", "sku", "name"],
-        where: {
-          orgId,
-          salesOrder: { orgId, currency: org.currency, status: { not: "CANCELED" }, createdAt: { gte: today.start, lt: now } },
-        },
-        _sum: { totalCents: true, quantity: true },
-        orderBy: [{ _sum: { totalCents: "desc" } }, { sku: "asc" }],
-        take: 5,
-      }),
+      this.db.$queryRaw<Array<{ productId: string; sku: string; name: string; cents: bigint; units: bigint }>>`
+        SELECT l."productId", l.sku, l.name, sum(l."unitPriceCents"::bigint * (l.quantity - l."canceledQuantity"))::bigint AS cents,
+               sum(l.quantity - l."canceledQuantity")::bigint AS units
+        FROM "SalesOrder" o JOIN "SalesOrderLine" l ON l."salesOrderId" = o.id AND l."orgId" = o."orgId"
+        WHERE o."orgId" = ${orgId} AND o.currency = ${org.currency} AND o.status <> 'CANCELED' AND o."createdAt" >= ${today.start} AND o."createdAt" < ${now}
+        GROUP BY l."productId", l.sku, l.name
+        HAVING sum(l.quantity - l."canceledQuantity") > 0
+        ORDER BY cents DESC, l.sku LIMIT 5`,
       this.db.salesReturn.aggregate({
         where: { orgId, currency: org.currency, createdAt: { gte: today.start, lt: now } },
         _sum: { creditCents: true },
@@ -138,8 +140,8 @@ export class SalesMonitorService {
         productId: line.productId,
         sku: line.sku,
         name: line.name,
-        revenueCents: line._sum.totalCents ?? 0,
-        units: line._sum.quantity ?? 0,
+        revenueCents: Number(line.cents),
+        units: Number(line.units),
       })),
       returnsToday: { count: returns._count._all, creditCents: returns._sum.creditCents ?? 0 },
       excludedOtherCurrencyOrders: otherCurrencyOrders,

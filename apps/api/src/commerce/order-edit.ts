@@ -23,6 +23,7 @@ import { Org } from "../auth/decorators/org.decorator";
 import { User } from "../auth/decorators/user.decorator";
 import { revisionKitCosts, currentKitCosts } from "./kit-cost";
 import { latestKitRevisions, lineParts, lockKitRevisions } from "./kit-revisions";
+import { releaseReservations } from "./order-reservations";
 import { SalesOrdersService } from "./sales-orders";
 
 const INT_MAX = 2147483647;
@@ -90,6 +91,7 @@ export class SalesOrderEditService {
       db.salesOrderLine.findMany({ where: { orgId, salesOrderId: order.id }, orderBy: { sku: "asc" } }),
     ]);
     if (shipped) blockers.push("O pedido já teve envio. Após o primeiro envio, use devolução ou cancelamento.");
+    if (current.some((line) => line.canceledQuantity > 0)) blockers.push("O pedido já teve itens cancelados. Para mudar o restante, cancele o que falta e registre um novo pedido.");
     if (charged) blockers.push("O pedido tem cobrança ativa. Cancele a cobrança no Financeiro antes de editar.");
 
     const ids = input.lines.map((l) => l.productId);
@@ -286,37 +288,10 @@ export class SalesOrderEditService {
               data: { orgId, productId: s.productId, salesOrderId: id, quantity: s.delta, actorUserId, entryKey: `sales-order:${id}:${s.productId}:v${toVersion}` },
             });
           } else {
-            let remaining = -s.delta;
-            const active = await tx.stockReservation.findMany({
-              where: { orgId, salesOrderId: id, productId: s.productId, releasedAt: null, consumedAt: null },
-              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            await releaseReservations(tx, {
+              orgId, salesOrderId: id, productId: s.productId, quantity: -s.delta, actorUserId, now,
+              piece: (reservationId) => `sales-order:${id}:${s.productId}:v${toVersion}:release:${reservationId}`,
             });
-            for (const r of active) {
-              if (!remaining) break;
-              const take = Math.min(remaining, r.quantity);
-              if (take === r.quantity) {
-                const done = await tx.stockReservation.updateMany({
-                  where: { id: r.id, orgId, releasedAt: null, consumedAt: null },
-                  data: { releasedAt: now, releasedByUserId: actorUserId },
-                });
-                if (!done.count) throw new ConflictException("Uma reserva mudou durante a edição. Tente novamente.");
-              } else {
-                const done = await tx.stockReservation.updateMany({
-                  where: { id: r.id, orgId, releasedAt: null, consumedAt: null, quantity: r.quantity },
-                  data: { quantity: r.quantity - take },
-                });
-                if (!done.count) throw new ConflictException("Uma reserva mudou durante a edição. Tente novamente.");
-                await tx.stockReservation.create({
-                  data: {
-                    orgId, productId: s.productId, salesOrderId: id, quantity: take, actorUserId, releasedAt: now, releasedByUserId: actorUserId,
-                    entryKey: `sales-order:${id}:${s.productId}:v${toVersion}:release:${r.id}`,
-                  },
-                });
-              }
-              remaining -= take;
-            }
-            if (remaining) throw new ConflictException("As reservas do pedido não cobrem a redução. Nada foi alterado.");
-            await tx.inventoryProduct.update({ where: { id_orgId: { id: s.productId, orgId } }, data: { reservedQuantity: { decrement: -s.delta } } });
           }
         }
 

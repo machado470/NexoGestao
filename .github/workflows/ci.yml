@@ -136,7 +136,7 @@ jobs:
             ORDER_EDIT_TEST_DATABASE_URL="$DATABASE_URL" SALES_MONITOR_TEST_DATABASE_URL="$DATABASE_URL" \
             QUOTE_ORDER_TEST_DATABASE_URL="$DATABASE_URL" POS_TEST_DATABASE_URL="$DATABASE_URL" \
             POS_REFUNDS_TEST_DATABASE_URL="$DATABASE_URL" COMMERCIAL_INSIGHTS_TEST_DATABASE_URL="$DATABASE_URL" \
-            SALES_INDICATORS_TEST_DATABASE_URL="$DATABASE_URL" POS_SALES_TEST_DATABASE_URL="$DATABASE_URL" \
+            SALES_INDICATORS_TEST_DATABASE_URL="$DATABASE_URL" ORDER_CLOSING_TEST_DATABASE_URL="$DATABASE_URL" POS_SALES_TEST_DATABASE_URL="$DATABASE_URL" \
             REPORTS_TEST_DATABASE_URL="$DATABASE_URL" LEDGER_TEST_DATABASE_URL="$DATABASE_URL" \
             FINANCIAL_AUDIT_TEST_DATABASE_URL="$DATABASE_URL"
           report="$RUNNER_TEMP/commerce-postgres.json"
@@ -152,7 +152,7 @@ jobs:
             src/commerce/kit-revisions.postgres.spec.ts src/commerce/cost-history.postgres.spec.ts \
             src/commerce/price-history.postgres.spec.ts src/commerce/stock-aging.postgres.spec.ts \
             src/commerce/shipping.postgres.spec.ts src/commerce/sales-orders.postgres.spec.ts \
-            src/commerce/sales-returns.postgres.spec.ts src/commerce/order-edit.postgres.spec.ts \
+            src/commerce/sales-returns.postgres.spec.ts src/commerce/order-closing.postgres.spec.ts src/commerce/order-edit.postgres.spec.ts \
             src/commerce/sales-monitor.postgres.spec.ts src/commerce/quote-order.postgres.spec.ts \
             src/commerce/pos.postgres.spec.ts src/commerce/pos-refunds.postgres.spec.ts \
             src/commerce/commercial-insights.postgres.spec.ts src/commerce/sales-indicators.postgres.spec.ts \

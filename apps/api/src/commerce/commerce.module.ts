@@ -8,6 +8,7 @@ import { PosReportsController, PosReportsService } from "./pos-reports";
 import { PosSalesController, PosSalesService } from "./pos-sales";
 import { PosRefundsController, PosRefundsService } from "./pos-refunds";
 import {SalesOrderEditController,SalesOrderEditService} from "./order-edit";
+import { OrderClosingController, OrderClosingService } from "./order-closing";
 import {StockAgingController,StockAgingService} from "./stock-aging";
 import {PriceHistoryController,PriceHistoryService} from "./price-history";
 import {ProductBrandsController,ProductBrandsService,ProductCategoriesController,ProductCategoriesService} from "./product-categories";
@@ -34,7 +35,7 @@ import { CommerceController } from "./commerce.controller";
 import { CommerceService } from "./commerce.service";
 @Module({
   imports: [PrismaModule,QuotasModule,FinanceModule,ExpensesModule],
-  controllers: [PosReportsController,PosRefundsController,PosSalesController,PosController,TechnicalSheetController,KitCompositionController,SalesOrderEditController,StockAgingController,PriceHistoryController,KitCostController,ProductBrandsController,ProductCategoriesController,CostHistoryController,ProductCatalogController,RestockController,StockOverviewController,LegacyStockMovementsController,CommercialInsightsController,SalesIndicatorsController,StockAdjustmentsController,SalesMonitorController,PurchasesController,LegacySuppliersController,ShippingController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
-  providers: [PosReportsService,PosSalesService,PosRefundsService,PosService,TechnicalSheetService,KitCompositionService,SalesOrderEditService,StockAgingService,PriceHistoryService,KitCostService,ProductBrandsService,ProductCategoriesService,CostHistoryService,ProductCatalogService,RestockService,StockOverviewService,CommercialInsightsService,SalesIndicatorsService,StockAdjustmentsService,SalesMonitorService,PurchasesService,ShippingService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
+  controllers: [PosReportsController,PosRefundsController,PosSalesController,PosController,TechnicalSheetController,KitCompositionController,SalesOrderEditController,OrderClosingController,StockAgingController,PriceHistoryController,KitCostController,ProductBrandsController,ProductCategoriesController,CostHistoryController,ProductCatalogController,RestockController,StockOverviewController,LegacyStockMovementsController,CommercialInsightsController,SalesIndicatorsController,StockAdjustmentsController,SalesMonitorController,PurchasesController,LegacySuppliersController,ShippingController,SalesOrdersController,QuoteOrderController,ServiceQuotesController,PublicQuoteApprovalController,CommerceController,ServiceCatalogController],
+  providers: [PosReportsService,PosSalesService,PosRefundsService,PosService,TechnicalSheetService,KitCompositionService,SalesOrderEditService,OrderClosingService,StockAgingService,PriceHistoryService,KitCostService,ProductBrandsService,ProductCategoriesService,CostHistoryService,ProductCatalogService,RestockService,StockOverviewService,CommercialInsightsService,SalesIndicatorsService,StockAdjustmentsService,SalesMonitorService,PurchasesService,ShippingService,SalesOrdersService,QuoteOrderService,ServiceQuotesService,CommerceService,ServiceCatalogService],
 })
 export class CommerceModule {}

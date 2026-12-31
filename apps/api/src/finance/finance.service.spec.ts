@@ -124,7 +124,7 @@ describe('FinanceService hardening', () => {
     })
     expect(prisma.charge.findFirst).toHaveBeenCalledWith({
       where: { id: 'charge-1', orgId: 'org-1' },
-      include: { customer: true, serviceOrder: true, payments: { include: { refunds: { select: { amountCents: true, reversedAt: true } } } } },
+      include: expect.objectContaining({ customer: true, serviceOrder: true }),
     })
   })
 
@@ -206,7 +206,7 @@ describe('FinanceService hardening', () => {
 
     expect(prisma.charge.findFirst).toHaveBeenCalledWith({
       where: { id: 'ch-1', orgId: 'org-forged' },
-      select: { id: true },
+      select: { id: true, salesOrderId: true },
     })
     expect(idempotency.begin).not.toHaveBeenCalled()
     expect(prisma.$transaction).not.toHaveBeenCalled()

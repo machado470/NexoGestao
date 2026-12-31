@@ -3,7 +3,8 @@ import { UnauthorizedException, ValidationPipe } from "@nestjs/common";
 import request from "supertest";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID as uuid } from "crypto";
-import { SalesOrdersController, SalesOrdersService, returnCreditCents } from "./sales-orders";
+import { returnCreditCents } from "./order-credits";
+import { SalesOrdersController, SalesOrdersService } from "./sales-orders";
 import { PrismaService } from "../prisma/prisma.service";
 import { FinanceService } from "../finance/finance.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -89,6 +90,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       await app?.close();
       if (db) {
         const where = { orgId: { in: [org, foreign] } };
+        await db.auditEvent.deleteMany({ where });
         await db.stockMovement.deleteMany({ where });
         await db.salesReturnLine.deleteMany({ where });
         await db.salesReturn.deleteMany({ where });

@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common'
+import { createHash } from 'node:crypto'
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
+import { writeAudit } from '../common/commercial/authorship'
+import { CLOSING_WRITES_OFF, closingWritesEnabled } from '../common/commercial/closing-writes'
+import { readOrderMoney } from '../common/finance/order-money'
+import { localDateRange, safeTimeZone } from '../common/finance/receipt-ledger'
+import { lockSalesOrder } from './order-charges'
+import type { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { TimelineService } from '../timeline/timeline.service'
 
@@ -54,4 +61,122 @@ export class PaymentRefundsService {
     return { duplicate: result.duplicate }
   }
 
+  /**
+   * Lote A — reembolso que a empresa já fez, fora do sistema, de um pagamento manual de pedido. Só registra: nada é
+   * transferido nem avisado ao cliente. O limite é o menor entre o saldo a devolver do pedido e o que resta do pagamento.
+   */
+  async registerManual(input: { orgId: string; paymentId: string; actorUserId: string; entryKey: string; amountCents: number; refundedOn: string; reason: string }) {
+    if (!closingWritesEnabled()) throw new ConflictException(CLOSING_WRITES_OFF)
+    const reason = this.reason(input.reason, 'Informe o motivo do reembolso.')
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: input.paymentId, orgId: input.orgId },
+      select: { id: true, amountCents: true, paidAt: true, externalRef: true, method: true, charge: true, org: { select: { timezone: true } } },
+    })
+    const orderId = payment?.charge.salesOrderId
+    if (!payment || payment.charge.orgId !== input.orgId) throw new NotFoundException('Pagamento não encontrado')
+    if (!orderId) throw new BadRequestException('Só pagamento de pedido de venda aceita reembolso registrado aqui.')
+    if (payment.externalRef) {
+      throw new BadRequestException({ code: 'REFUND_AT_PROVIDER', message: 'Este pagamento veio do Stripe. Faça o reembolso no Stripe; ele aparece aqui sozinho.' })
+    }
+    const refundedAt = this.refundMoment(input.refundedOn, payment.paidAt, safeTimeZone(payment.org.timezone))
+    const requestHash = createHash('sha256').update(JSON.stringify([payment.id, input.amountCents, input.refundedOn, reason])).digest('hex')
+    const { charge } = payment
+    const saved = await this.prisma.$transaction(async tx => {
+      await lockSalesOrder(tx, input.orgId, orderId)
+      await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${payment.id} AND "orgId" = ${input.orgId} FOR UPDATE`
+      const previous = await tx.paymentRefund.findUnique({ where: { orgId_entryKey: { orgId: input.orgId, entryKey: input.entryKey } } })
+      if (previous) {
+        if (previous.requestHash !== requestHash) throw new ConflictException('A chave deste reembolso já foi usada com outros dados. Confira os reembolsos antes de tentar novamente.')
+        return null
+      }
+      const before = await readOrderMoney(tx, input.orgId, orderId)
+      const refunded = await tx.paymentRefund.aggregate({ where: { paymentId: payment.id, orgId: input.orgId, reversedAt: null }, _sum: { amountCents: true } })
+      const limitCents = Math.min(before?.toReturnCents ?? 0, payment.amountCents - (refunded._sum.amountCents ?? 0))
+      if (input.amountCents > limitCents) {
+        throw new BadRequestException({
+          code: 'REFUND_ABOVE_LIMIT',
+          message: limitCents > 0
+            ? `O reembolso não pode passar de ${(limitCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: charge.currency })}. Nada foi registrado.`
+            : 'Não há saldo a devolver neste pagamento. Nada foi registrado.',
+          details: { limitCents },
+        })
+      }
+      const refund = await tx.paymentRefund.create({
+        data: {
+          orgId: input.orgId, paymentId: payment.id, source: 'MANUAL', entryKey: input.entryKey, requestHash, reason, actorUserId: input.actorUserId,
+          amountCents: input.amountCents, currency: charge.currency.toUpperCase(), refundedAt,
+        },
+      })
+      const after = await readOrderMoney(tx, input.orgId, orderId)
+      const timelineInput = {
+        orgId: input.orgId, action: 'PAYMENT_REFUNDED', description: 'Reembolso registrado', customerId: charge.customerId, chargeId: charge.id,
+        metadata: {
+          actorUserId: input.actorUserId, provider: null, refundId: refund.id, paymentId: payment.id, chargeId: charge.id, salesOrderId: orderId, reason,
+          amountCents: input.amountCents, currency: refund.currency, method: payment.method, refundedAt: refundedAt.toISOString(),
+          before: { refundedCents: before!.refundedCents, toReturnCents: before!.toReturnCents }, after: { refundedCents: after!.refundedCents, toReturnCents: after!.toReturnCents },
+        },
+      }
+      return this.publish(tx, timelineInput, payment.id, input.actorUserId)
+    }).catch((error: { code?: string }) => {
+      if (error?.code === 'P2002') throw new ConflictException('A chave deste reembolso já foi usada com outros dados. Confira os reembolsos antes de tentar novamente.')
+      throw error
+    })
+    await saved?.()
+    return charge.id
+  }
+
+  /** Desfaz um reembolso manual lançado por engano, com motivo. O registro continua no histórico. Repetir não muda nada. */
+  async undoManual(input: { orgId: string; refundId: string; actorUserId: string; reason: string }) {
+    if (!closingWritesEnabled()) throw new ConflictException(CLOSING_WRITES_OFF)
+    const reason = this.reason(input.reason, 'Informe o motivo para desfazer o reembolso.')
+    const refund = await this.prisma.paymentRefund.findFirst({ where: { id: input.refundId, orgId: input.orgId }, include: { payment: { include: { charge: true } } } })
+    const orderId = refund?.payment.charge.salesOrderId
+    if (!refund) throw new NotFoundException('Reembolso não encontrado')
+    if (refund.source !== 'MANUAL' || !orderId) throw new BadRequestException('Reembolso do Stripe só muda no Stripe.')
+    const { charge } = refund.payment
+    const saved = await this.prisma.$transaction(async tx => {
+      await lockSalesOrder(tx, input.orgId, orderId)
+      const before = await readOrderMoney(tx, input.orgId, orderId)
+      const reversedAt = new Date()
+      const undone = await tx.paymentRefund.updateMany({
+        where: { id: refund.id, orgId: input.orgId, reversedAt: null },
+        data: { reversedAt, reversedByUserId: input.actorUserId, reversalReason: reason },
+      })
+      if (!undone.count) return null
+      const after = await readOrderMoney(tx, input.orgId, orderId)
+      const timelineInput = {
+        orgId: input.orgId, action: 'PAYMENT_REFUND_REVERSED', description: 'Reembolso desfeito', customerId: charge.customerId, chargeId: charge.id,
+        metadata: {
+          actorUserId: input.actorUserId, provider: null, refundId: refund.id, paymentId: refund.paymentId, chargeId: charge.id, salesOrderId: orderId, reason,
+          amountCents: refund.amountCents, currency: refund.currency, reversedAt: reversedAt.toISOString(),
+          before: { refundedCents: before!.refundedCents, toReturnCents: before!.toReturnCents }, after: { refundedCents: after!.refundedCents, toReturnCents: after!.toReturnCents },
+        },
+      }
+      return this.publish(tx, timelineInput, refund.paymentId, input.actorUserId)
+    })
+    await saved?.()
+    return charge.id
+  }
+
+  /** Histórico do cliente e Auditoria na mesma transação; o aviso externo sai depois de gravar. */
+  private async publish(tx: Prisma.TransactionClient, event: { orgId: string; action: string; description: string; customerId: string; chargeId: string; metadata: Prisma.InputJsonObject }, paymentId: string, actorUserId: string) {
+    const saved = await this.timeline.logInTransaction(event, tx)
+    await writeAudit(tx, { orgId: event.orgId, actorUserId, action: event.action, entityType: 'PAYMENT', entityId: paymentId, context: event.description, metadata: event.metadata })
+    return () => this.timeline.dispatchPersistedEventWebhook(event, saved.id)
+  }
+
+  private reason(value: string, message: string) {
+    const reason = value.trim()
+    if (reason.length < 3) throw new BadRequestException(message)
+    return reason
+  }
+
+  /** O dia informado, no fuso da empresa, do dia do pagamento até hoje. A hora só ordena: nunca antes do pagamento nem depois de agora. */
+  private refundMoment(day: string, paidAt: Date, timeZone: string) {
+    const range = localDateRange(day, day, timeZone)
+    const now = new Date()
+    if (!range || range.end <= paidAt || range.start > now) throw new BadRequestException({ code: 'REFUND_DATE_INVALID', message: 'A data do reembolso vai do dia do pagamento até hoje.' })
+    const moment = range.end > now ? now : new Date(range.start.getTime() + 12 * 60 * 60 * 1000)
+    return moment < paidAt ? paidAt : moment
+  }
 }

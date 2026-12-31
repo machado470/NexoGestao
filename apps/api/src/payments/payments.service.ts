@@ -1,7 +1,13 @@
 import { PaymentRefundsService } from '../finance/payment-refunds.service'
 import { PaymentDisputesService } from '../finance/payment-disputes.service'
+import { writeAudit } from '../common/commercial/authorship'
+import { readOrderMoney } from '../common/finance/order-money'
+import { assertNotSuspended, lockSalesOrder, PAYMENT_LINK_CLOSE_EVENT } from '../finance/order-charges'
+import { OutboxHandlerRegistry } from '../outbox/outbox-handlers'
+import { OutboxService } from '../outbox/outbox.service'
 import {
   Injectable,
+  OnModuleInit,
   Optional,
   Logger,
   BadRequestException,
@@ -23,10 +29,13 @@ interface CreateCheckoutSessionDto {
   description: string
   successUrl: string
   cancelUrl: string
+  actorUserId?: string | null
 }
 
+const STRIPE_CALL = { timeout: 5000, maxNetworkRetries: 0 }
+
 @Injectable()
-export class PaymentsService {
+export class PaymentsService implements OnModuleInit {
   private readonly logger = new Logger(PaymentsService.name)
   private readonly stripe: Stripe | null
   private readonly stripeDisabled: boolean
@@ -37,6 +46,8 @@ export class PaymentsService {
     private finance: FinanceService,
     @Optional() private readonly refunds?: PaymentRefundsService,
     @Optional() private readonly disputes?: PaymentDisputesService,
+    @Optional() private readonly outbox?: OutboxService,
+    @Optional() private readonly handlers?: OutboxHandlerRegistry,
   ) {
     this.stripeDisabled = isStripeDisabled(this.configService)
     const secretKey =
@@ -62,6 +73,13 @@ export class PaymentsService {
       this.stripe = null
       this.logger.warn('[BOOT][Payments][disabled] Stripe não configurado no PaymentsService (checkout online desabilitado)')
     }
+  }
+
+  onModuleInit() {
+    this.handlers?.register(PAYMENT_LINK_CLOSE_EVENT, async (event) => {
+      const { linkId } = event.payload as { linkId?: string }
+      if (linkId) await this.closeLink(event.orgId, linkId)
+    })
   }
 
   private assertStripeEnabled(operation: string) {
@@ -111,6 +129,7 @@ export class PaymentsService {
           currency: true,
           status: true,
           customerId: true,
+          salesOrderId: true,
           customer: {
             select: {
               email: true,
@@ -145,6 +164,8 @@ export class PaymentsService {
         })
       }
 
+      if (charge.salesOrderId) await this.assertLinkAllowed(dto.orgId, charge.salesOrderId, charge.id)
+
       const session = await this.stripe.checkout.sessions.create({
         payment_method_types: ['card'],
         line_items: [
@@ -178,6 +199,8 @@ export class PaymentsService {
         throw new BadRequestException('Stripe não retornou URL de checkout')
       }
 
+      if (charge.salesOrderId) await this.recordLink(dto, charge.salesOrderId, charge.currency, session)
+
       this.logger.log(`Sessão Stripe criada: ${session.id}`)
 
       return {
@@ -188,6 +211,89 @@ export class PaymentsService {
       this.logger.error(`Erro ao criar checkout: ${error}`)
       throw error
     }
+  }
+
+  /**
+   * Lote A — cobrança de pedido: nenhum link enquanto ela passar do correto, e um só aberto por vez. O anterior é
+   * encerrado no provedor antes; se ele não responder, não há link novo até o antigo encerrar ou vencer.
+   */
+  private async assertLinkAllowed(orgId: string, orderId: string, chargeId: string) {
+    assertNotSuspended(await readOrderMoney(this.prisma, orgId, orderId), chargeId)
+    const pending = await this.prisma.chargePaymentLink.findMany({
+      where: { orgId, chargeId, status: { in: ['OPEN', 'CLOSING'] } }, select: { id: true },
+    })
+    for (const link of pending) {
+      try {
+        await this.closeLink(orgId, link.id)
+      } catch (error) {
+        this.logger.warn(`Link de pagamento ainda aberto no provedor. linkId=${link.id} erro=${error}`)
+        throw new ConflictException({
+          code: 'PAYMENT_LINK_STILL_OPEN',
+          message: 'O link anterior desta cobrança ainda não foi encerrado. Tente de novo em alguns minutos.',
+        })
+      }
+    }
+  }
+
+  /** Guarda o link emitido. Se a cobrança mudou enquanto o provedor respondia, ele já nasce para encerrar e não é entregue. */
+  private async recordLink(dto: CreateCheckoutSessionDto, orderId: string, currency: string, session: Stripe.Checkout.Session) {
+    const usable = await this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, dto.orgId, orderId)
+      const money = await readOrderMoney(tx, dto.orgId, orderId)
+      const active = money?.charge
+      const usable = active?.id === dto.chargeId && active.status !== 'PAID' && !active.suspended && active.paidCents === 0 && active.amountCents === dto.amount
+        && (await tx.chargePaymentLink.count({ where: { orgId: dto.orgId, chargeId: dto.chargeId, status: 'OPEN' } })) === 0
+      const link = await tx.chargePaymentLink.create({
+        data: {
+          orgId: dto.orgId, chargeId: dto.chargeId, providerSessionId: session.id, amountCents: dto.amount, currency,
+          status: usable ? 'OPEN' : 'CLOSING', expiresAt: new Date(session.expires_at * 1000), actorUserId: dto.actorUserId ?? null,
+        },
+      })
+      if (!usable) {
+        await this.outbox!.enqueue(tx, {
+          orgId: dto.orgId, eventType: PAYMENT_LINK_CLOSE_EVENT, aggregateType: 'Charge', aggregateId: dto.chargeId, actorId: dto.actorUserId,
+          idempotencyKey: `payment-link-close:${link.id}`, payload: { linkId: link.id },
+        })
+        return false
+      }
+      await writeAudit(tx, {
+        orgId: dto.orgId, actorUserId: dto.actorUserId ?? null, action: 'PAYMENT_LINK_ISSUED', entityType: 'Charge', entityId: dto.chargeId,
+        context: 'Link de pagamento emitido', metadata: { linkId: link.id, salesOrderId: orderId, amountCents: dto.amount, currency, expiresAt: link.expiresAt.toISOString() },
+      })
+      return true
+    })
+    if (!usable) throw new ConflictException('A cobrança mudou enquanto o link era emitido. Nenhum link foi entregue. Confira o valor e tente de novo.')
+  }
+
+  /**
+   * Encerra no provedor um link que não vale mais. Pode repetir: vencido, encerrado e pago não chamam o provedor de novo.
+   * Falha do provedor sobe para quem chamou, e a fila tenta outra vez.
+   */
+  private async closeLink(orgId: string, linkId: string) {
+    const link = await this.prisma.chargePaymentLink.findFirst({ where: { id: linkId, orgId } })
+    if (!link || link.status === 'CLOSED' || link.status === 'PAID') return
+    let status: 'CLOSED' | 'PAID' = 'CLOSED'
+    if (link.expiresAt.getTime() > Date.now()) {
+      if (!this.stripe) throw new ServiceUnavailableException('Stripe não configurado')
+      try {
+        await this.stripe.checkout.sessions.expire(link.providerSessionId, {}, STRIPE_CALL)
+      } catch (error) {
+        // O provedor só encerra sessão aberta. A que já terminou responde com erro, e a situação dela diz como terminou.
+        const session = await this.stripe.checkout.sessions.retrieve(link.providerSessionId, {}, STRIPE_CALL)
+        if (session.status === 'open') throw error
+        if (session.status === 'complete') status = 'PAID'
+      }
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.chargePaymentLink.updateMany({
+        where: { id: link.id, orgId, status: { in: ['OPEN', 'CLOSING'] } }, data: { status, closedAt: new Date() },
+      })
+      if (!changed.count || status === 'PAID') return
+      await writeAudit(tx, {
+        orgId, actorUserId: null, action: 'PAYMENT_LINK_CLOSED', entityType: 'Charge', entityId: link.chargeId, context: 'Link de pagamento encerrado',
+        metadata: { linkId: link.id, amountCents: link.amountCents, currency: link.currency },
+      })
+    })
   }
 
   /**
@@ -256,16 +362,19 @@ export class PaymentsService {
 
       const internalCharge = await this.prisma.charge.findFirst({
         where: { id: chargeId, orgId },
-        select: { id: true, orgId: true, amountCents: true, currency: true, status: true },
+        select: { id: true, orgId: true, amountCents: true, currency: true, status: true, salesOrderId: true },
       })
       if (!internalCharge) throw new BadRequestException('Cobrança Stripe não encontrada para esta organização.')
-      if (internalCharge.amountCents !== amountCents || internalCharge.currency.toLowerCase() !== currency) {
+      // Lote A: em cobrança de pedido, o valor pode ter sido ajustado depois que o link saiu. O dinheiro entra pelo valor
+      // real, uma única vez (payCharge), e o excesso vira saldo a devolver. Só moeda diferente vai para conciliação.
+      const orderCharge = Boolean(internalCharge.salesOrderId)
+      if ((!orderCharge && internalCharge.amountCents !== amountCents) || internalCharge.currency.toLowerCase() !== currency) {
         throw new ConflictException('Pagamento Stripe diverge do valor ou moeda da cobrança. Conciliação necessária.')
       }
       // F2 · Lote 13: checkout aberto antes de um pagamento parcial manual. O cartão já cobrou o valor integral,
       // acima do saldo: vai para conciliação (mesmo caminho da divergência acima), nunca some sem registro.
       // A repetição do próprio pagamento Stripe não conta (segue idempotente em payCharge).
-      if (await this.paidCents(orgId, chargeId, externalRef) > 0) {
+      if (!orderCharge && await this.paidCents(orgId, chargeId, externalRef) > 0) {
         this.logger.error(`Pagamento Stripe integral em cobrança com pagamento parcial. chargeId=${chargeId} externalRef=${externalRef}`)
         throw new ConflictException('Pagamento Stripe recebido em cobrança com pagamento parcial registrado. Conciliação necessária.')
       }
@@ -274,10 +383,21 @@ export class PaymentsService {
         amountCents, currency, externalRef,
         idempotencyKey: `stripe-payment:${intentId}`,
       })
+      if (orderCharge && !isCharge) {
+        await this.prisma.chargePaymentLink.updateMany({
+          where: { orgId, chargeId, providerSessionId: session.id, status: { not: 'PAID' } }, data: { status: 'PAID', closedAt: new Date() },
+        })
+      }
 
       this.logger.log(
         `Pagamento processado com sucesso via Stripe. event=${event.type} chargeId=${chargeId} externalRef=${externalRef ?? 'n/a'}`,
       )
+    } else if (event.type === 'checkout.session.expired') {
+      const session = event.data.object as Stripe.Checkout.Session
+      const link = await this.prisma.chargePaymentLink.findFirst({
+        where: { providerSessionId: session.id, orgId: session.metadata?.orgId ?? '' }, select: { id: true, orgId: true },
+      })
+      if (link) await this.closeLink(link.orgId, link.id)
     } else if (event.type === 'charge.failed') {
       const failedCharge = event.data.object as Stripe.Charge
       this.logger.warn(`Pagamento falhou: ${failedCharge.id}`)

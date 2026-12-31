@@ -18,6 +18,7 @@ import { DashboardController } from '../dashboard/dashboard.controller'
 import { DashboardService } from '../dashboard/dashboard.service'
 import { FinanceController } from '../finance/finance.controller'
 import { FinanceService } from '../finance/finance.service'
+import { PaymentRefundsService } from '../finance/payment-refunds.service'
 import { ManualPaymentsService } from '../finance/manual-payments.service'
 import { TenantOperationsService } from '../common/tenant-ops/tenant-ops.service'
 import { CommercialPolicyService } from '../common/commercial/commercial-policy.service'
@@ -88,6 +89,7 @@ const prisma = {
     } },
     { provide: FinanceService, useValue: { openBalances: async (org: string) => ({ org, currency: 'BRL', pending: 5 }) } },
     { provide: ManualPaymentsService, useValue: {} },
+    { provide: PaymentRefundsService, useValue: {} },
     { provide: TenantOperationsService, useValue: {} },
     { provide: CommercialPolicyService, useValue: {} },
     { provide: OperationalStateService, useValue: { getStatus: async () => ({ state: 'ACTIVE' }) } },

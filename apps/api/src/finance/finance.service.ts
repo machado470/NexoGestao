@@ -1,6 +1,10 @@
 import {isQuoteTermsError,quoteTermsMessage,quoteChargeTerms} from "../common/quote-commercial-terms";
+import { authorNames } from '../common/commercial/authorship'
+import { closingWritesEnabled } from '../common/commercial/closing-writes'
 import { isBillableTreatment, isReturnBillingBlock, ReturnBillingBlockedException } from '../common/billing-treatment'
 import { refundedAmount } from '../common/finance/refunded-amount'
+import { type OrderMoney, readOrderMoney, readOrdersMoney } from '../common/finance/order-money'
+import { adjustOrderCharge, assertNotSuspended, closeLinksIfSuspended, closePaymentLinks, lockSalesOrder, SUSPENDED_CHARGE } from './order-charges'
 import { posReceiptTotals } from '../common/finance/pos-receipts'
 import { monthIn, safeTimeZone } from '../common/finance/receipt-ledger'
 import { organizationCurrency, receiptsAuthority, receiptsAuthorityByMonth } from '../common/finance/receipts-authority'
@@ -350,6 +354,8 @@ export class FinanceService {
     const signalsByCustomer = new Map(customerSignals.map((row) => [row.id, row] as const))
     const signalsByCharge = new Map(chargeSignals.map((row) => [row.id, row] as const))
 
+    const ordersMoney = await readOrdersMoney(this.prisma, orgId, charges.flatMap((item) => item.salesOrderId ?? []))
+
     const riskWeight: Record<CollectionRiskLevel, number> = { NORMAL: 0, WARNING: 1, RESTRICTED: 2, SUSPENDED: 3 }
     const priorityWeight: Record<CollectionPriority, number> = { LOW: 1, MEDIUM: 2, HIGH: 3 }
 
@@ -367,14 +373,15 @@ export class FinanceService {
       const noRecentContact = !lastContactDate || daysBetweenUtc(new Date(lastContactDate), now) >= 3
 
       let recommendedAction: CollectionAction = 'WAIT_FOR_DUE_DATE'
-      if (charge.amountCents <= 0 || !charge.customerId) recommendedAction = 'REVIEW_CHARGE'
+      const suspended = this.isSuspended(ordersMoney, charge)
+      if (charge.amountCents <= 0 || !charge.customerId || suspended) recommendedAction = 'REVIEW_CHARGE'
       else if (isOverdue && (daysOverdue >= 7 || riskScore >= 2)) recommendedAction = 'CALL_CUSTOMER'
       else if (isOverdue && !lastChargeReminderDate) recommendedAction = 'SEND_PAYMENT_LINK'
       else if (isOverdue && noRecentContact) recommendedAction = 'SEND_REMINDER'
       else if (daysOverdue === 0 && dueDate.getTime() <= now.getTime() + 2 * 24 * 60 * 60 * 1000) recommendedAction = 'SEND_REMINDER'
 
       const priority: CollectionPriority = isOverdue && (charge.amountCents >= 100000 || daysOverdue >= 7 || riskScore >= 2) ? 'HIGH' : isOverdue || riskLevel === 'WARNING' ? 'MEDIUM' : 'LOW'
-      const priorityReason = isOverdue
+      const priorityReason = suspended ? 'Cobrança acima do valor do pedido: ajuste antes de cobrar' : isOverdue
         ? `${daysOverdue} dia(s) de atraso${riskLevel ? `, risco ${riskLevel}` : ''}`
         : `Cobrança a vencer em ${Math.max(0, daysBetweenUtc(now, dueDate))} dia(s)${riskLevel ? `, risco ${riskLevel}` : ''}`
       const recommendedActionTarget = recommendedAction === 'CALL_CUSTOMER' || recommendedAction === 'SEND_REMINDER' || recommendedAction === 'SEND_PAYMENT_LINK' ? 'CUSTOMER' : 'CHARGE'
@@ -420,6 +427,12 @@ export class FinanceService {
     }))
 
     return { items, meta: { limit, total: items.length } }
+  }
+
+  /** Lote A: cobrança de pedido acima do que o cliente deve. Fica sem lembrete, link novo e recebimento manual até o ajuste. */
+  private isSuspended(orders: Map<string, OrderMoney>, charge: { id: string; salesOrderId?: string | null }) {
+    const active = charge.salesOrderId ? orders.get(charge.salesOrderId)?.charge : null
+    return active?.id === charge.id && active.suspended
   }
 
   // =========================
@@ -480,6 +493,7 @@ export class FinanceService {
     ])
 
     const evaluatedAt = new Date()
+    const ordersMoney = await readOrdersMoney(this.prisma, orgId, items.flatMap((charge) => charge.salesOrderId ?? []))
     return {
       items: items.map((charge) => {
         const paidAmountCents = charge.payments.reduce((total, payment) => total + payment.amountCents, 0)
@@ -493,6 +507,8 @@ export class FinanceService {
           balanceCents: Math.max(0, charge.amountCents - paidAmountCents),
           daysOverdue,
           evaluatedAt,
+          suspended: this.isSuspended(ordersMoney, charge),
+          orderMoney: (charge.salesOrderId && ordersMoney.get(charge.salesOrderId)) || null,
         }
       }),
       meta: {
@@ -507,21 +523,49 @@ export class FinanceService {
   async getCharge(orgId: string, id: string) {
     const charge = await this.prisma.charge.findFirst({
       where: { id, orgId },
-      include: { customer: true, serviceOrder: true, payments: { include: { refunds: { select: { amountCents: true, reversedAt: true } } } } },
+      include: {
+        customer: true, serviceOrder: true,
+        payments: {
+          include: {
+            refunds: {
+              orderBy: [{ refundedAt: 'desc' }, { id: 'desc' }],
+              select: {
+                id: true, amountCents: true, source: true, refundedAt: true, createdAt: true, reason: true, actorUserId: true,
+                reversedAt: true, reversalReason: true, reversedByUserId: true,
+              },
+            },
+            disputes: { select: { status: true, amountCents: true } },
+          },
+        },
+      },
     })
 
     if (!charge) throw new NotFoundException('Charge não encontrada')
     const paidAmountCents = charge.payments.reduce((total, payment) => total + payment.amountCents, 0)
-    const refundedAmountCents = charge.payments.reduce((sum, payment) => sum + (payment.refunds ?? []).reduce((value, refund) => value + (refund.reversedAt ? 0 : refund.amountCents), 0), 0)
+    const refundedOf = (payment: (typeof charge.payments)[number]) => (payment.refunds ?? []).reduce((value, refund) => value + (refund.reversedAt ? 0 : refund.amountCents), 0)
+    const refundedAmountCents = charge.payments.reduce((sum, payment) => sum + refundedOf(payment), 0)
     const evaluatedAt = new Date()
+    const orderMoney = charge.salesOrderId ? await readOrderMoney(this.prisma, orgId, charge.salesOrderId) : null
+    const authors = await authorNames(this.prisma, orgId, charge.payments.flatMap((payment) => (payment.refunds ?? []).flatMap((refund) => [refund.actorUserId, refund.reversedByUserId])))
     return {
       ...charge,
+      payments: charge.payments.map((payment) => ({
+        ...payment,
+        refunds: (payment.refunds ?? []).map(({ actorUserId, reversedByUserId, ...refund }) => ({
+          ...refund, author: authors.get(actorUserId ?? '') ?? null, reversedBy: authors.get(reversedByUserId ?? '') ?? null,
+        })),
+        /** Quanto ainda pode ser devolvido deste pagamento por registro manual. O do provedor é reembolsado no provedor. */
+        refundableCents: orderMoney && !payment.externalRef ? Math.min(orderMoney.toReturnCents, payment.amountCents - refundedOf(payment)) : 0,
+      })),
       paidAmountCents,
       refundedAmountCents,
       netReceivedAmountCents: paidAmountCents - refundedAmountCents,
       balanceCents: Math.max(0, charge.amountCents - paidAmountCents),
       daysOverdue: charge.status === 'OVERDUE' ? daysBetweenUtc(charge.dueDate, evaluatedAt) : null,
       evaluatedAt,
+      orderMoney,
+      suspended: orderMoney?.charge?.id === charge.id && orderMoney.charge.suspended,
+      manualRefundsEnabled: closingWritesEnabled(),
     }
   }
 
@@ -747,6 +791,48 @@ export class FinanceService {
     }
   }
 
+  /** Grava a cobrança e, se ela é de um pedido, encerra na mesma transação os links emitidos pelo valor anterior. */
+  private writeCharge(
+    charge: { id: string; salesOrderId: string | null },
+    actor: { orgId: string; actorUserId?: string | null },
+    closesLinks: boolean,
+    change: Prisma.ChargeUpdateManyArgs,
+  ) {
+    if (!charge.salesOrderId || !closesLinks) return this.prisma.charge.updateMany(change)
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.charge.updateMany(change)
+      if (result.count === 1) await closePaymentLinks(tx, this.outbox, actor.orgId, charge.id, actor.actorUserId ?? null)
+      return result
+    })
+  }
+
+  /** Lote A: leva a cobrança suspensa ao valor correto do pedido. Repetir depois de ajustada não muda nada. */
+  async reconcileCharge(input: { orgId: string; id: string; actorUserId: string | null; expectedChargeCents: number }) {
+    const charge = await this.prisma.charge.findFirst({ where: { id: input.id, orgId: input.orgId }, select: { salesOrderId: true } })
+    if (!charge) throw new NotFoundException('Charge não encontrada')
+    const orderId = charge.salesOrderId
+    if (!orderId) throw new BadRequestException('Só cobrança de pedido de venda é ajustada ao pedido.')
+    const adjusted = await this.prisma.$transaction(async (tx) => {
+      await lockSalesOrder(tx, input.orgId, orderId)
+      const money = await readOrderMoney(tx, input.orgId, orderId)
+      if (money?.charge?.id !== input.id) return null
+      return this.adjustOrderCharge(tx, {
+        orgId: input.orgId, orderId, actorUserId: input.actorUserId, reason: 'Ajuste ao valor atual do pedido', expectedChargeCents: input.expectedChargeCents,
+      })
+    })
+    await adjusted?.announce()
+    return this.getCharge(input.orgId, input.id)
+  }
+
+  /** Para o Comercial, dentro da transação do cancelamento ou da devolução, com o pedido travado. */
+  adjustOrderCharge(tx: Prisma.TransactionClient, input: Parameters<typeof adjustOrderCharge>[2]) {
+    return adjustOrderCharge(tx, { outbox: this.outbox, timeline: this.timeline }, input)
+  }
+
+  closeLinksIfSuspended(tx: Prisma.TransactionClient, orgId: string, money: OrderMoney, actorUserId: string) {
+    return closeLinksIfSuspended(tx, this.outbox, orgId, money, actorUserId)
+  }
+
   async updateCharge(input: {
     orgId: string
     id: string
@@ -763,7 +849,7 @@ export class FinanceService {
     }
     const charge = await this.prisma.charge.findFirst({
       where: { id: input.id, orgId: input.orgId },
-      select: { id: true, status: true, amountCents: true, dueDate: true, paidAt: true, updatedAt: true },
+      select: { id: true, status: true, amountCents: true, dueDate: true, paidAt: true, updatedAt: true, salesOrderId: true },
     })
 
     if (!charge) throw new NotFoundException('Charge não encontrada')
@@ -788,6 +874,19 @@ export class FinanceService {
       }
     }
 
+    const newAmount = input.amountCents !== undefined && input.amountCents !== charge.amountCents
+    if (charge.salesOrderId && (newAmount || input.status === 'PAID')) {
+      const money = await readOrderMoney(this.prisma, input.orgId, charge.salesOrderId)
+      if (newAmount && money?.charge?.id === charge.id && input.amountCents! > money.charge.correctCents) {
+        throw new BadRequestException({
+          code: 'CHARGE_ABOVE_SALES_ORDER',
+          message: 'O valor não pode passar do que o pedido ainda permite cobrar.',
+          details: { chargeId: charge.id, correctCents: money.charge.correctCents },
+        })
+      }
+      if (!newAmount) assertNotSuspended(money, charge.id)
+    }
+
     if (input.status) {
       this.assertChargeStatusTransition(charge.status, input.status)
     }
@@ -796,7 +895,7 @@ export class FinanceService {
       input.expectedUpdatedAt,
     )
 
-    const mutation = await this.prisma.charge.updateMany({
+    const mutation = await this.writeCharge(charge, input, newAmount || input.status === 'PAID', {
       where: {
         id: charge.id,
         orgId: input.orgId,
@@ -881,6 +980,7 @@ export class FinanceService {
         canceledAt: true,
         canceledByUserId: true,
         cancellationReason: true,
+        salesOrderId: true,
       },
     })
 
@@ -909,7 +1009,7 @@ export class FinanceService {
     )
     const canceledAt = new Date()
 
-    const mutation = await this.prisma.charge.updateMany({
+    const mutation = await this.writeCharge(charge, input, true, {
       where: {
         id: charge.id,
         orgId: input.orgId,
@@ -1022,9 +1122,13 @@ export class FinanceService {
     // payment mutation and its tenant boundary.
     const visibleCharge = await this.prisma.charge.findFirst({
       where: { id: input.chargeId, orgId: input.orgId },
-      select: { id: true },
+      select: { id: true, salesOrderId: true },
     })
     if (!visibleCharge) throw new NotFoundException('Charge não encontrada')
+    const salesOrderId = visibleCharge.salesOrderId ?? null
+    // Lote A: dinheiro de pedido que o provedor já recebeu é sempre registrado, uma única vez, mesmo com a cobrança
+    // ajustada, paga ou cancelada depois. O que passar do devido vira saldo a devolver.
+    const providerOrderPayment = Boolean(salesOrderId && input.externalRef)
 
     const paidAt = this.parseManualPaymentDate(input.paidAt)
     const notes = input.notes?.trim() || null
@@ -1072,6 +1176,7 @@ export class FinanceService {
     try {
       const { charge, payment, idempotent } = await this.prisma.$transaction(
         async (tx) => {
+      if (salesOrderId) await lockSalesOrder(tx, input.orgId, salesOrderId)
       const charge = await tx.charge.findFirst({
         where: { id: input.chargeId, orgId: input.orgId },
       })
@@ -1080,7 +1185,7 @@ export class FinanceService {
       if (input.currency && charge.currency.toLowerCase() !== input.currency.toLowerCase()) {
         throw new ConflictException('Moeda da cobrança alterada. Conciliação necessária.')
       }
-      if (charge.status === 'CANCELED') {
+      if (charge.status === 'CANCELED' && !providerOrderPayment) {
         throw new BadRequestException({
           code: 'CHARGE_STATE_INVALID_FOR_PAYMENT',
           message: 'Cobrança cancelada não pode receber novo pagamento.',
@@ -1097,8 +1202,20 @@ export class FinanceService {
       // Saldo = valor da cobrança − soma dos pagamentos registrados (a mesma regra de balanceCents da
       // leitura; estorno afeta o caixa e não reabre a dívida). Nenhum pagamento pode passar do saldo.
       // Inteiros em centavos: nenhuma conversão de ponto flutuante.
+      const closed = charge.status === 'PAID' || charge.status === 'CANCELED'
       let settles = true
-      if (charge.status !== 'PAID') {
+      if (providerOrderPayment) {
+        const recorded = await tx.payment.findFirst({ where: { orgId: input.orgId, externalRef: input.externalRef } })
+        if (recorded && (recorded.chargeId !== charge.id || recorded.amountCents !== input.amountCents)) {
+          throw new ConflictException('Referência de pagamento divergente. Conciliação necessária.')
+        }
+        if (recorded) return { charge, payment: recorded, idempotent: true }
+        const paid = await tx.payment.aggregate({ where: { orgId: input.orgId, chargeId: charge.id }, _sum: { amountCents: true } })
+        settles = !closed && (paid._sum.amountCents ?? 0) + input.amountCents >= charge.amountCents
+      } else if (salesOrderId) {
+        assertNotSuspended(await readOrderMoney(tx, input.orgId, salesOrderId), charge.id)
+      }
+      if (charge.status !== 'PAID' && !providerOrderPayment) {
         const paidSoFar = (await tx.payment.aggregate({
           where: { orgId: input.orgId, chargeId: charge.id },
           _sum: { amountCents: true },
@@ -1117,7 +1234,7 @@ export class FinanceService {
       // Concorrência: a versão lida (updatedAt) é condição da escrita. Dois pagamentos simultâneos leem
       // a mesma versão; só um grava e o outro recebe conflito, sem passar do saldo. Pagamento parcial
       // apenas avança a versão; o que quita o saldo muda a situação para PAID.
-      const mutation = await tx.charge.updateMany({
+      const mutation = providerOrderPayment && closed ? { count: 1 } : await tx.charge.updateMany({
         where: {
           id: charge.id,
           orgId: input.orgId,
@@ -1130,6 +1247,7 @@ export class FinanceService {
       })
 
       if (mutation.count !== 1) {
+        if (providerOrderPayment) throw new ConflictException('Cobrança alterada durante o registro do pagamento. Repetir evento.')
         const alreadyPaid = await tx.charge.findFirst({
           where: { id: charge.id, orgId: input.orgId, status: 'PAID' },
         })
@@ -1223,6 +1341,11 @@ export class FinanceService {
         },
       })
 
+      if (salesOrderId) {
+        await closePaymentLinks(tx, this.outbox, input.orgId, charge.id, input.actorUserId ?? null)
+        await closeLinksIfSuspended(tx, this.outbox, input.orgId, await readOrderMoney(tx, input.orgId, salesOrderId), input.actorUserId ?? null)
+      }
+
           return { charge, payment, idempotent: false }
       },
       )
@@ -1247,7 +1370,8 @@ export class FinanceService {
       }
 
     let whatsappFallbackUsed = false
-    await this.sendPaymentConfirmationWhatsApp(charge.id, payment.id).catch((err) => {
+    // Cobrança já cancelada: o recibo diria "saldo em aberto" de uma cobrança que não existe mais. A empresa trata a devolução.
+    if (charge.status !== 'CANCELED') await this.sendPaymentConfirmationWhatsApp(charge.id, payment.id).catch((err) => {
       whatsappFallbackUsed = true
       this.metrics.increment('integrationTemporaryFailures')
       this.logCritical({
@@ -1624,6 +1748,12 @@ export class FinanceService {
     return new Intl.DateTimeFormat('pt-BR', { timeZone }).format(date)
   }
 
+  private async chargeSuspended(charge: { id: string; orgId: string; salesOrderId: string | null }) {
+    if (!charge.salesOrderId) return false
+    const active = (await readOrderMoney(this.prisma, charge.orgId, charge.salesOrderId))?.charge
+    return active?.id === charge.id && active.suspended
+  }
+
   async sendChargeWhatsApp(chargeId: string) {
     const charge = await this.prisma.charge.findUnique({
       where: { id: chargeId },
@@ -1631,6 +1761,7 @@ export class FinanceService {
     })
 
     if (!charge || !charge.customer?.phone) return
+    if (await this.chargeSuspended(charge)) return { status: 'skipped' as const, reason: 'charge_suspended' as const }
 
     const amount = this.formatCurrency(charge.amountCents, charge.currency)
     const dueDate = this.formatDate(charge.dueDate, charge.org.timezone)
@@ -1706,6 +1837,7 @@ export class FinanceService {
     if (!charge) return { status: 'skipped' as const, reason: 'charge_missing' }
     if (!['PENDING', 'OVERDUE'].includes(charge.status)) return { status: 'skipped' as const, reason: 'charge_closed' }
     if (!charge.customer?.phone) return { status: 'skipped' as const, reason: 'missing_phone' }
+    if (await this.chargeSuspended(charge)) return { status: 'skipped' as const, reason: 'charge_suspended' as const }
 
     const amount = this.formatCurrency(charge.amountCents, charge.currency)
     const dueDate = this.formatDate(charge.dueDate, charge.org.timezone)
@@ -1739,7 +1871,7 @@ export class FinanceService {
   async remindChargeInOrg(orgId: string, chargeId: string) {
     const charge = await this.prisma.charge.findFirst({
       where: { id: chargeId, orgId },
-      select: { id: true, status: true },
+      select: { id: true, orgId: true, status: true, salesOrderId: true },
     })
     if (!charge) throw new NotFoundException('Charge não encontrada')
     if (charge.status !== 'PENDING' && charge.status !== 'OVERDUE') {
@@ -1749,6 +1881,7 @@ export class FinanceService {
         details: { chargeId: charge.id, status: charge.status },
       })
     }
+    if (await this.chargeSuspended(charge)) throw new BadRequestException({ ...SUSPENDED_CHARGE, details: { chargeId: charge.id } })
     await this.sendPaymentReminderWhatsApp(charge.id)
   }
 }

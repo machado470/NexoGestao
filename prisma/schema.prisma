@@ -23,6 +23,9 @@ model Organization {
   purchaseReceipts                 PurchaseReceipt[]
   purchaseReceiptLines             PurchaseReceiptLine[]
   salesReturns                     SalesReturn[]
+  salesOrderCancellations SalesOrderCancellation[]
+  salesOrderCancellationLines SalesOrderCancellationLine[]
+  chargePaymentLinks ChargePaymentLink[]
   salesReturnLines                 SalesReturnLine[]
   stockAdjustments                 StockAdjustment[]
   stockAdjustmentLines             StockAdjustmentLine[]
@@ -805,6 +808,7 @@ model Charge {
   serviceOrder       ServiceOrder?   @relation(fields: [serviceOrderId], references: [id])
   salesOrder         SalesOrder?     @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
   payments           Payment[]
+  paymentLinks       ChargePaymentLink[]
   timelineEvents     TimelineEvent[]
 
   @@index([orgId, createdAt])
@@ -862,21 +866,50 @@ model PaymentDispute {
   @@index([orgId, paymentId])
 }
 
+/// Lote A: link de pagamento emitido para uma cobrança de pedido. No máximo um OPEN por cobrança (índice parcial).
+/// OPEN -> CLOSING (encerramento pedido ao provedor) -> CLOSED; PAID quando o cliente pagou por ele.
+model ChargePaymentLink {
+  id                String       @id @default(uuid())
+  orgId             String
+  chargeId          String
+  providerSessionId String       @unique
+  amountCents       Int
+  currency          String
+  status            String       @default("OPEN")
+  expiresAt         DateTime
+  actorUserId       String?
+  createdAt         DateTime     @default(now())
+  closedAt          DateTime?
+  org               Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  charge            Charge       @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+
+  @@index([orgId, chargeId])
+}
+
 model PaymentRefund {
   id                      String       @id @default(uuid())
   orgId                   String
   paymentId               String
-  providerRefundId        String       @unique
-  providerEventId         String
+  /// PROVIDER: aviso do Stripe. MANUAL (Lote A): registrado por uma pessoa depois de devolver o dinheiro.
+  source                  String       @default("PROVIDER")
+  providerRefundId        String?      @unique
+  providerEventId         String?
   amountCents             Int
   currency                String
   refundedAt              DateTime
   reversedAt              DateTime?
   reversalProviderEventId String?
+  entryKey                String?
+  requestHash             String?
+  reason                  String?
+  actorUserId             String?
+  reversalReason          String?
+  reversedByUserId        String?
   createdAt               DateTime     @default(now())
   payment                 Payment      @relation(fields: [paymentId, orgId], references: [id, orgId])
   org                     Organization @relation(fields: [orgId], references: [id])
 
+  @@unique([orgId, entryKey])
   @@index([orgId, refundedAt])
   @@index([paymentId])
   @@index([orgId, createdAt])
@@ -2080,6 +2113,7 @@ model SalesOrder {
   cashSession       CashRegisterSession? @relation(fields: [cashSessionId, orgId], references: [id, orgId], onDelete: Restrict, onUpdate: NoAction)
   posPayments       PosPayment[]
   posRefunds        PosRefund[]
+  cancellations     SalesOrderCancellation[]
 
   @@unique([orgId, entryKey])
   @@unique([id, orgId])
@@ -2123,6 +2157,10 @@ model SalesOrderLine {
   returnedQuantity Int                     @default(0)
   /// Unidades já enviadas (ECOM-11); CHECK shippedQuantity <= quantity.
   shippedQuantity  Int                     @default(0)
+  /// Lote A: unidades canceladas antes do envio; CHECK shippedQuantity + canceledQuantity <= quantity.
+  canceledQuantity Int                     @default(0)
+  /// Unidades por enviar, calculadas pelo banco (coluna gerada): quantity - shippedQuantity - canceledQuantity. Nunca é gravada pelo código.
+  pendingQuantity  Int                     @default(dbgenerated("((quantity - \"shippedQuantity\") - \"canceledQuantity\")"))
   /// ECOM-15: categoria vigente do produto no momento da venda (variação herda a do pai), gravada por trigger
   /// no INSERT e imutável. categoryCaptured=false identifica vendas anteriores ao registro (sem snapshot);
   /// categoryCaptured=true com categoryId nulo é uma venda nova de produto sem categoria.
@@ -2140,6 +2178,7 @@ model SalesOrderLine {
   org              Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   salesOrder       SalesOrder              @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Cascade)
   returnLines      SalesReturnLine[]
+  cancellationLines SalesOrderCancellationLine[]
   product          InventoryProduct        @relation(fields: [productId, orgId], references: [id, orgId], onDelete: Restrict)
 
   @@unique([salesOrderId, productId])
@@ -2297,6 +2336,41 @@ enum ReturnCondition {
 
 /// Devolução de pedido expedido (ECOM-12). Estoque só retorna para itens vendáveis;
 /// o valor a restituir é registrado e o reembolso segue o fluxo financeiro existente.
+/// Lote A: cancelamento de itens ainda não enviados (total ou parcial). valueCents é a parte de itens - desconto que saiu do pedido.
+model SalesOrderCancellation {
+  id           String                       @id @default(uuid())
+  orgId        String
+  salesOrderId String
+  entryKey     String
+  requestHash  String
+  reason       String
+  valueCents   Int
+  actorUserId  String
+  createdAt    DateTime                     @default(now())
+  org          Organization                 @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder                   @relation(fields: [salesOrderId, orgId], references: [id, orgId], onDelete: Restrict)
+  lines        SalesOrderCancellationLine[]
+
+  @@unique([orgId, entryKey])
+  @@unique([id, orgId])
+  @@index([orgId, salesOrderId])
+}
+
+model SalesOrderCancellationLine {
+  id             String                 @id @default(uuid())
+  orgId          String
+  cancellationId String
+  orderLineId    String
+  quantity       Int
+  valueCents     Int
+  org            Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  cancellation   SalesOrderCancellation @relation(fields: [cancellationId, orgId], references: [id, orgId], onDelete: Cascade)
+  orderLine      SalesOrderLine         @relation(fields: [orderLineId, orgId], references: [id, orgId], onDelete: Restrict)
+
+  @@unique([cancellationId, orderLineId])
+  @@index([orgId, orderLineId])
+}
+
 model SalesReturn {
   id           String            @id @default(uuid())
   orgId        String

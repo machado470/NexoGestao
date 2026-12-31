@@ -13,6 +13,7 @@ import { CorrectiveActionsController } from '../corrective-actions/corrective-ac
 import { CorrectiveActionsService } from '../corrective-actions/corrective-actions.service'
 import { FinanceController } from '../finance/finance.controller'
 import { FinanceService } from '../finance/finance.service'
+import { PaymentRefundsService } from '../finance/payment-refunds.service'
 import { ManualPaymentsService } from '../finance/manual-payments.service'
 import { TimelineService } from '../timeline/timeline.service'
 import { OperationalStateGuard, RESTRICTED_REGULARIZATION_ROUTES } from './operational-state.guard'
@@ -82,6 +83,7 @@ describe('C8 PR3-3B-1: OperationalStateGuard decides by the declared route, not 
         { provide: TenantOperationsService, useValue: {} },
         { provide: CommercialPolicyService, useValue: {} },
         { provide: ManualPaymentsService, useValue: {} },
+        { provide: PaymentRefundsService, useValue: {} },
         { provide: AssignmentsService, useValue: assignments },
         { provide: CorrectiveActionsService, useValue: corrective },
       ],

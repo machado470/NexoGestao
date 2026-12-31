@@ -7,6 +7,7 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
@@ -15,6 +16,10 @@ import { Org } from "../auth/decorators/org.decorator";
 import { zonedMonthBounds } from "../common/zoned-month";
 import { percentChange, serializeWindow, todayVsYesterday } from "../common/equivalent-periods";
 import { SalesOrdersService } from "./sales-orders";
+
+/** Valor do pedido sem os itens cancelados. Devoluções não entram aqui: elas têm indicador próprio. */
+export const keptCents = (order: { totalCents: number; cancellations: Array<{ valueCents: number }> }) =>
+  order.cancellations.reduce((cents, item) => cents - item.valueCents, order.totalCents);
 
 /** Civil date (YYYY-MM-DD) of an instant in an IANA timezone. */
 export function localDate(instant: Date, timeZone: string) {
@@ -66,12 +71,12 @@ export class CommercialInsightsService {
     const [registered, canceled, shipped, payments, refunds, returns, receipts, products, otherCurrency, abc, shipmentUnits, shipmentCount] = await Promise.all([
       this.db.salesOrder.findMany({
         where: { orgId, currency, status: { not: "CANCELED" }, createdAt: period },
-        select: { createdAt: true, totalCents: true },
+        select: { createdAt: true, totalCents: true, cancellations: { select: { valueCents: true } } },
       }),
       this.db.salesOrder.aggregate({ where: { orgId, currency, canceledAt: period }, _count: { _all: true }, _sum: { totalCents: true } }),
       this.db.salesOrder.findMany({
         where: { orgId, currency, status: "FULFILLED", fulfilledAt: period },
-        select: { fulfilledAt: true, totalCents: true, lines: { select: { quantity: true } } },
+        select: { fulfilledAt: true, totalCents: true, cancellations: { select: { valueCents: true } }, lines: { select: { quantity: true, canceledQuantity: true } } },
       }),
       this.db.payment.aggregate({
         where: { orgId, paidAt: period, charge: { orgId, currency, salesOrderId: { not: null } } },
@@ -107,27 +112,27 @@ export class CommercialInsightsService {
 
     // V5: today until now vs. yesterday until the same time of day, in the organization's timezone.
     const todayPeriods = todayVsYesterday(now, timezone);
-    const registeredIn = (window: { from: Date; to: Date }) => this.db.salesOrder.aggregate({
-      where: { orgId, currency, status: { not: "CANCELED" }, createdAt: { gte: window.from, lt: window.to } },
-      _count: { _all: true },
-      _sum: { totalCents: true },
-    });
-    const [todayRegistered, yesterdayRegistered] = await Promise.all([registeredIn(todayPeriods.current), registeredIn(todayPeriods.previous)]);
-    const todayOrders = todayRegistered._count._all;
-    const todayCents = todayRegistered._sum.totalCents ?? 0;
-    const previousOrders = yesterdayRegistered._count._all;
-    const previousCents = yesterdayRegistered._sum.totalCents ?? 0;
+    const registeredIn = async (window: { from: Date; to: Date }) => {
+      const where: Prisma.SalesOrderWhereInput = { orgId, currency, status: { not: "CANCELED" }, createdAt: { gte: window.from, lt: window.to } };
+      const [orders, items] = await Promise.all([
+        this.db.salesOrder.aggregate({ where, _count: { _all: true }, _sum: { totalCents: true } }),
+        this.db.salesOrderCancellation.aggregate({ where: { orgId, salesOrder: where }, _sum: { valueCents: true } }),
+      ]);
+      return { orders: orders._count._all, cents: (orders._sum.totalCents ?? 0) - (items._sum.valueCents ?? 0) };
+    };
+    const [{ orders: todayOrders, cents: todayCents }, { orders: previousOrders, cents: previousCents }] =
+      await Promise.all([registeredIn(todayPeriods.current), registeredIn(todayPeriods.previous)]);
 
     const today = localDate(now, timezone);
     const days = monthDays(range.month);
     const series = new Map(days.map((d) => [d, { registeredCents: 0, registeredOrders: 0, shippedCents: 0, shippedOrders: 0 }]));
     for (const o of registered) {
       const day = series.get(localDate(o.createdAt, timezone));
-      if (day) { day.registeredCents += o.totalCents; day.registeredOrders += 1; }
+      if (day) { day.registeredCents += keptCents(o); day.registeredOrders += 1; }
     }
     for (const o of shipped) {
       const day = series.get(localDate(o.fulfilledAt!, timezone));
-      if (day) { day.shippedCents += o.totalCents; day.shippedOrders += 1; }
+      if (day) { day.shippedCents += keptCents(o); day.shippedOrders += 1; }
     }
     const returnUnits = { sellable: 0, damaged: 0 };
     for (const r of returns) for (const l of r.lines) returnUnits[l.condition === "SELLABLE" ? "sellable" : "damaged"] += l.quantity;
@@ -156,12 +161,12 @@ export class CommercialInsightsService {
         returned: "Devoluções pela data de registro; crédito sugerido, sem movimentação financeira automática",
         stock: "Fotografia atual do estoque ao custo registrado, fora do recorte do mês",
       },
-      registered: { orders: registered.length, totalCents: registered.reduce((s, o) => s + o.totalCents, 0) },
+      registered: { orders: registered.length, totalCents: registered.reduce((s, o) => s + keptCents(o), 0) },
       canceled: { orders: canceled._count._all, totalCents: canceled._sum.totalCents ?? 0 },
       shipped: {
         orders: shipped.length,
-        totalCents: shipped.reduce((s, o) => s + o.totalCents, 0),
-        units: shipped.reduce((s, o) => s + o.lines.reduce((u, l) => u + l.quantity, 0), 0),
+        totalCents: shipped.reduce((s, o) => s + keptCents(o), 0),
+        units: shipped.reduce((s, o) => s + o.lines.reduce((u, l) => u + l.quantity - l.canceledQuantity, 0), 0),
       },
       shipments: { shipments: shipmentCount, units: shipmentUnits._sum.quantity ?? 0 },
       received: {
