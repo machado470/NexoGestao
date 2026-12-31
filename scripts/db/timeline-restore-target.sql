@@ -9,14 +9,7 @@ SET enable_seqscan = off;
 SELECT set_config('cleanup.confirm', :'confirm', false), set_config('volta.org', :'org', false),
        set_config('volta.max_growth', :'max_growth', false) \g /dev/null
 \echo 'Autorização:' :who '| backup' :sha
-DO $$ BEGIN
-  IF current_database() <> current_setting('cleanup.confirm') THEN
-    RAISE EXCEPTION 'RECUSADO: o banco conectado é "%", não "%"', current_database(), current_setting('cleanup.confirm');
-  END IF;
-  IF NOT pg_try_advisory_lock(hashtextextended('nexo:timeline-cleanup', 0)) THEN
-    RAISE EXCEPTION 'RECUSADO: há limpeza ou volta em andamento';
-  END IF;
-END $$;
+\ir timeline-cleanup-trava.sql
 \ir timeline-cleanup-schema.sql
 CREATE TEMP TABLE lote (LIKE "TimelineEvent") ON COMMIT DELETE ROWS;
 CREATE TEMP TABLE volta (lidas bigint, devolvidas bigint, ja_existiam bigint, empresa_removida bigint, sem_cliente bigint);

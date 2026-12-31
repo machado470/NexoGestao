@@ -8,18 +8,13 @@ SELECT set_config('cleanup.hours', :'hours', false), set_config('cleanup.reason'
        set_config('cleanup.expected', :'expected', false), set_config('cleanup.cutoff', :'cutoff', false),
        set_config('cleanup.max_growth', :'max_growth', false), set_config('cleanup.criterio', :'criterio', false) \g /dev/null
 \echo 'Autorização:' :who '| backup' :sha 'de' :backup_at
+\ir timeline-cleanup-trava.sql
 DO $$
 DECLARE
   cutoff timestamp := current_setting('cleanup.cutoff')::timestamp; busiest bigint;
 BEGIN
-  IF current_database() <> current_setting('cleanup.confirm') THEN
-    RAISE EXCEPTION 'RECUSADO: o banco conectado é "%", não "%"', current_database(), current_setting('cleanup.confirm');
-  END IF;
   IF cutoff <> date_trunc('hour', cutoff) OR cutoff > (now() AT TIME ZONE 'UTC') - make_interval(hours => current_setting('cleanup.hours')::int) THEN
     RAISE EXCEPTION 'RECUSADO: o corte % não é o de um relatório com esta idade mínima', cutoff;
-  END IF;
-  IF NOT pg_try_advisory_lock(hashtextextended('nexo:timeline-cleanup', 0)) THEN
-    RAISE EXCEPTION 'RECUSADO: outra limpeza está em andamento';
   END IF;
   -- Com o executor antigo no ar, limpar é enxugar gelo: as linhas voltam a 43 mil por dia.
   SELECT coalesce(max(n), 0) INTO busiest FROM (
@@ -128,3 +123,5 @@ DO $$ BEGIN
   END IF;
   RAISE NOTICE 'CONFERIDO: 0 restantes; histórico igual ao do backup em % grupos', (SELECT count(*) FROM estado);
 END $$;
+-- Solta antes de sair: o encerramento da sessão pode demorar, e a próxima etapa encontraria a trava presa.
+SELECT pg_advisory_unlock(hashtextextended('nexo:timeline-cleanup', 0)) \g /dev/null

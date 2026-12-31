@@ -65,7 +65,17 @@ test('a conferência compara conteúdo, não só quantidade, na limpeza e na rec
   assert.match(execute, /deleted <> batch\.linhas OR deleted_hash <> batch\.conteudo/)
   const reclaim = read('./timeline-cleanup-reclaim.sql')
   assert.match(reclaim, /:conteudo_antes = :conteudo_depois/)
-  assert.match(reclaim, /pg_try_advisory_lock\(hashtextextended\('nexo:timeline-cleanup', 0\)\)/)
+})
+test('limpeza, recuperação e volta pegam a mesma trava, no banco confirmado, e a soltam só no último comando', () => {
+  const lock = read('./timeline-cleanup-trava.sql')
+  assert.match(lock, /current_database\(\) <> current_setting\('cleanup\.confirm'\)/)
+  assert.match(lock, /pg_try_advisory_lock\(hashtextextended\('nexo:timeline-cleanup', 0\)\)/)
+  assert.match(lock, /RAISE EXCEPTION 'RECUSADO: há limpeza, recuperação ou volta em andamento'/)
+  for (const file of ['timeline-cleanup-execute.sql', 'timeline-cleanup-reclaim.sql', 'timeline-restore-target.sql']) assert.match(read(`./${file}`), /^\\ir timeline-cleanup-trava\.sql$/m)
+  const release = /SELECT pg_advisory_unlock\(hashtextextended\('nexo:timeline-cleanup', 0\)\) \\g \/dev\/null\n$/
+  assert.match(read('./timeline-cleanup-execute.sql'), release)
+  assert.match(read('./timeline-cleanup-reclaim.sql'), release)
+  assert.match(read('./timeline-restore.sh'), /FROM volta;"\n {2}echo "SELECT pg_advisory_unlock/)
 })
 test('perder a conexão interrompe a limpeza no servidor', () => {
   assert.match(read('./timeline-cleanup-sessao.sql'), /SET client_connection_check_interval = '2s';/)

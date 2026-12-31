@@ -4,16 +4,11 @@
 SELECT set_config('cleanup.confirm', :'confirm', false) \g /dev/null
 \echo 'Autorização:' :who
 \ir timeline-cleanup-schema.sql
+-- A mesma trava da limpeza, até o fim: as duas nunca rodam juntas.
+\ir timeline-cleanup-trava.sql
 DO $$
 DECLARE live bigint; needed bigint;
 BEGIN
-  IF current_database() <> current_setting('cleanup.confirm') THEN
-    RAISE EXCEPTION 'RECUSADO: o banco conectado é "%", não "%"', current_database(), current_setting('cleanup.confirm');
-  END IF;
-  -- A mesma trava da limpeza, até o fim desta sessão: as duas nunca rodam juntas.
-  IF NOT pg_try_advisory_lock(hashtextextended('nexo:timeline-cleanup', 0)) THEN
-    RAISE EXCEPTION 'RECUSADO: a limpeza ainda está em andamento';
-  END IF;
   SELECT count(*), coalesce(sum(pg_column_size(e.*)), 0) INTO live, needed FROM "TimelineEvent" e;
   IF live > 200000 OR needed > 200 * 1024 * 1024 THEN
     RAISE EXCEPTION 'RECUSADO: ainda há % linhas (%); reescrever agora travaria a tabela por tempo demais. Rode a limpeza antes', live, pg_size_pretty(needed);
@@ -41,3 +36,4 @@ SELECT :linhas_antes = :linhas_depois AND :conteudo_antes = :conteudo_depois AS 
   \echo 'CONFERÊNCIA FALHOU: linhas' :linhas_antes '->' :linhas_depois '. Pare e avalie o backup'
   DO $$ BEGIN RAISE EXCEPTION 'CONFERÊNCIA FALHOU na recuperação de espaço'; END $$;
 \endif
+SELECT pg_advisory_unlock(hashtextextended('nexo:timeline-cleanup', 0)) \g /dev/null

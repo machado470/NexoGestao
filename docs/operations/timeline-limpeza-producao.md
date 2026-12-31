@@ -38,7 +38,8 @@ Consequência: **só sai linha que está, idêntica, no backup provado.** Se par
 | Backup sem prova, com mais de 24 h, ou arquivo/manifesto alterado | Não começa |
 | Total digitado diferente do manifesto, ou corte mais novo que o backup | Não começa |
 | Coluna nova, gatilho, tabela dependente ou índice inválido na Timeline | Não começa |
-| Executor antigo ainda gravando, ou outra limpeza em andamento | Não começa |
+| Executor antigo ainda gravando | Não começa |
+| Outra limpeza, recuperação ou volta em andamento | Espera até 30 s; se continuar, não começa |
 | Menos de 1.200 MB livres (limpeza) ou 500 MB (recuperação), medidos no Railway | Não começa |
 | Disco cresce mais de 700 MB, ou 30 minutos | Para entre lotes; retomável |
 | Conexão perdida ou janela fechada | O banco para sozinho; retomável |
@@ -71,6 +72,8 @@ O banco vai de 2,8 GB para 25 MB. O disco não cai tanto de imediato porque o lo
 - 501 eventos criados depois do backup, intactos; cliente removido depois do backup, que não reaparece.
 
 **Falha na primeira execução real (27/12):** na cópia restaurada, o relatório passou do limite de 128 MB de arquivos temporários e parou. Contar empresas e horas distintas ordenava todas as linhas em disco. O ensaio usava identificadores curtos e não pegou; agora usa UUIDs e exige menos de 1 MB de temporários no relatório, na limpeza e na volta. O limite não mudou.
+
+**Segunda execução real (28/12):** a limpeza na cópia apagou 1.441.292 linhas, e a recuperação física recusou por "limpeza em andamento". A limpeza já tinha terminado, mas a trava só caía quando o servidor encerrava a sessão, o que demora com o disco ocupado. Agora cada etapa solta a trava no último comando, e a seguinte espera no máximo 30 s. O ensaio repete isso com gravação lenta.
 
 A quantidade foi igual no relatório, na soma por empresa, no manifesto e em uma contagem independente. As outras 110 tabelas ficaram iguais.
 

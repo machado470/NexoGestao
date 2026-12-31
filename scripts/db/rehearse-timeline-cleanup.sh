@@ -144,7 +144,9 @@ cutoff="$(sed -n '1s/^#corte=\([0-9T:-]*\) .*/\1/p' "$manifest")"
 expected="$(awk -F, '!/^#/ {n += $3} END {printf "%d", n}' "$manifest")"
 grep -E '^\| (Integridade|Arquivos temporários|Linhas no manifesto|Volta)' "$base.relatorio.md" | sed 's/^| /| Backup: /' | tee -a "$report"
 
-clean() { docker run --rm --name "$tag-cliente-$RANDOM" --network "$net" -e DATABASE_URL="$url" -v "$PWD/scripts/db:/db:ro" -v "${use_manifest:-$manifest}:/manifesto.csv:ro" "$image" bash /db/timeline-cleanup.sh "$@"; }
+# Mede a trava no instante em que a etapa termina, no mesmo contêiner: abrir outro já daria tempo de ela cair sozinha.
+mkdir "$work/ensaio"; echo '"$@"; rc=$?; echo "TRAVA=$(psql -XqAt -d "$DATABASE_URL" -c "select count(*) from pg_locks where locktype = '"'advisory'"'")"; exit $rc' > "$work/ensaio/trava.sh"
+clean() { docker run --rm --name "$tag-cliente-$RANDOM" --network "$net" -e DATABASE_URL="$url" -v "$PWD/scripts/db:/db:ro" -v "$work/ensaio:/ensaio:ro" -v "${use_manifest:-$manifest}:/manifesto.csv:ro" "$image" ${LOCK_AFTER:+bash /ensaio/trava.sh} bash /db/timeline-cleanup.sh "$@"; }
 execute() { local n="$1"; shift; clean --execute --older-than-hours 2 --manifest /manifesto.csv --confirm-database ensaio --expected "$n" --cutoff "$cutoff" --backup-sha256 "$sha" --backup-at "$taken" --authorized-by ensaio --pause-ms 5 "$@"; }
 verify() { clean --verify --manifest /manifesto.csv --cutoff "$cutoff" | grep '^CONFERÊNCIA: '; }
 restore() { TARGET_DATABASE_URL="$url" TARGET_NETWORK="$net" POSTGRES_IMAGE="$image" bash scripts/db/timeline-restore.sh --dump "$base.dump" --sha256 "$sha" --manifest "$manifest" "$@"; }
@@ -219,6 +221,19 @@ if [ -n "${RESTORE_BEFORE_RECLAIM:-}" ]; then
   [ "$(whole)" = "$everything" ] || fail 'a volta antes da recuperação não ficou igual'
   step 'Limpeza repetida' again execute "$expected"
 fi
+# A trava entre as etapas. Com o disco lento, o servidor demora a encerrar a sessão da limpeza; a recuperação vem logo depois.
+sql -c 'ALTER SYSTEM SET commit_delay = 100000' -c 'ALTER SYSTEM SET commit_siblings = 0' -c 'SELECT pg_reload_conf()' >/dev/null
+for _ in 1 2 3; do
+  LOCK_AFTER=1 execute "$expected" > "$work/lock.log" 2>&1 || fail 'repetir a limpeza terminada deveria passar'
+  grep -qx 'TRAVA=0' "$work/lock.log" || fail 'a limpeza terminou e deixou a trava presa'
+done
+sql -c 'ALTER SYSTEM RESET commit_delay' -c 'ALTER SYSTEM RESET commit_siblings' -c 'SELECT pg_reload_conf()' >/dev/null
+hold() { sql -c "select pg_advisory_lock(hashtextextended('nexo:timeline-cleanup', 0))" -c "select pg_sleep($1)" >/dev/null & holder=$!
+  for _ in $(seq 50); do [ "$(sql -c "select count(*) from pg_locks where locktype = 'advisory' and granted")" = 0 ] || return 0; sleep 0.1; done; fail 'a trava do teste não foi pega'; }
+hold 45
+refused 'em andamento' clean --reclaim --confirm-database ensaio --authorized-by ensaio
+wait "$holder"; hold 5
+row 'Trava entre etapas' 'solta ao terminar, mesmo com disco lento; etapa em andamento recusa a recuperação; sessão que demora a sair é esperada'
 step 'Recuperação física (VACUUM FULL)' reclaim clean --reclaim --confirm-database ensaio --authorized-by ensaio
 row 'Banco depois da recuperação' "$(sql -c "select pg_database_size(current_database())/1000000||' MB; Timeline '||pg_total_relation_size('\"TimelineEvent\"')/1000000||' MB'"); disco $(mb "$(disk)") MB"
 
