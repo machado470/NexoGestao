@@ -3975,28 +3975,40 @@ O ensaio fez cerca de 800 operações aleatórias e simultâneas (218 vendas e p
 - Só as telas do PDV foram repetidas nesta auditoria. A faixa de 320 a 430 px foi conferida em navegador simulado.
 - Dois conjuntos de testes de serviços não rodaram por completo no ambiente local, por falha do próprio ambiente.
 
-## 27. Evolução do Comercial, Lote A: fechamento do pedido (desenho, 30/12/2026; **sem implementação autorizada**)
+## 27. Evolução do Comercial, Lote A: fechamento do pedido (31/12/2026; implementado na PR #1457, em rascunho)
 
-**Situação:** desenho aprovado para elaboração em 30/12/2026. **Implementação, migração, merge e publicação não autorizados.** Documento completo e protótipo navegável com o William.
+**Situação:** desenho revisado e implementação autorizados pelo William em 31/12/2026. Uma única PR em rascunho, com as gravações novas **desligadas por padrão**. Sem merge, sem publicação e sem mudança em produção. O Lote 7 continua aberto (25.12).
 
-Todo pedido passa a ter saída, e nenhuma cobrança fica acima do que o cliente deve. Três valores calculados a partir dos fatos registrados, em uma única função no servidor:
+Todo pedido passa a ter saída, e nenhuma cobrança fica acima do que o cliente deve. Corrige os achados P1 da auditoria (26.1).
 
-- **Vale hoje:** total do pedido − devolvido − cancelado. Pedido cancelado por inteiro vale zero.
-- **Valor correto da cobrança:** o maior entre o que o pedido vale hoje e o que já foi recebido.
-- **A devolver:** recebido − reembolsado − vale hoje, quando positivo.
+### 27.1. Os seis valores
 
-### 27.1. Regras
+Uma só conta no servidor (`common/finance/order-money.ts`), lida por Pedidos, Financeiro, lembretes, links e telas. A Web não recalcula.
 
-1. Cancela-se só o que não foi enviado, tudo ou parte, por item, com motivo. Sem envio, o pedido fica Cancelado; com envio, cancelar o restante o deixa Concluído. A reserva é liberada na mesma operação.
-2. Pedido pago pode ser cancelado; o recebido vira valor a devolver.
-3. Cancelar ou devolver com cobrança aberta pede confirmação do ajuste (**decisão do William**). Sem o ajuste, a cobrança fica suspensa: sem lembrete, link novo ou recebimento manual. A suspensão é calculada, não gravada.
-4. Reembolso manual só por Administrador e Gerente (**decisão do William**), depois de devolvido o dinheiro, com motivo, data e autor. Limite: o valor a devolver e o que resta do pagamento. Erro é desfeito com motivo, sem apagar.
-5. Pagamento pelo Stripe é reembolsado no Stripe; o registro manual é recusado.
-6. Pedido sem cliente pode receber um, enquanto não houver cobrança.
-7. Venda do PDV fica fora: devolução e reembolso continuam no PDV.
-8. Compras no resultado financeiro permanecem desligadas (**decisão do William**).
+| Valor | Conta |
+|---|---|
+| Original | Total do pedido no registro |
+| Líquido | Original − cancelado − devolvido. Pedido cancelado por inteiro vale zero |
+| Recebido | Pagamentos de todas as cobranças do pedido, inclusive as canceladas |
+| Reembolsado | Reembolsos não desfeitos |
+| A cobrar | Líquido − recebido, quando positivo, sem passar da cobrança ativa. Reembolso não reabre a dívida |
+| A devolver | (Recebido − reembolsado) − líquido, quando positivo |
 
-### 27.2. Matriz de cenários
+A cobrança ativa fica **suspensa** quando passa do correto. A suspensão é calculada, nunca gravada: sem recebimento manual, lembrete ou link novo até o ajuste.
+
+### 27.2. Regras
+
+1. Cancela-se só o que não foi enviado, tudo ou parte, por item, com motivo. Sem envio, o pedido fica Cancelado; com envio, cancelar o restante o deixa Enviado. A reserva é liberada na mesma operação.
+2. Pedido pago pode ser cancelado; o recebido vira saldo a devolver.
+3. Cancelar ou devolver com cobrança aberta pede a escolha: ajustar junto, ou deixar a cobrança suspensa.
+4. Reembolso manual só por Administrador e Gerente, depois de devolvido o dinheiro, com motivo, data e autor. Erro é desfeito com motivo, sem apagar.
+5. Pagamento pelo Stripe é reembolsado no Stripe. O registro manual é recusado.
+6. Pedido sem cliente pode receber um, uma única vez, enquanto não houver cobrança.
+7. O frete não é devolvido quando houve envio.
+8. Venda do PDV fica fora: devolução e reembolso continuam no PDV.
+9. Compras no resultado financeiro permanecem desligadas.
+
+### 27.3. Matriz de cenários
 
 Itens de R$ 200,00, desconto de R$ 20,00 e frete de R$ 10,00: total de R$ 190,00. Cobrança já ajustada.
 
@@ -4022,32 +4034,101 @@ Itens de R$ 200,00, desconto de R$ 20,00 e frete de R$ 10,00: total de R$ 190,00
 | 18 | Enviado, paga | Devolver tudo | R$ 10,00 (frete) | Paga, R$ 190,00 | R$ 180,00 |
 | 19 | Enviado em parte, paga | Devolver o enviado e cancelar o restante | R$ 10,00 (frete) | Paga, R$ 190,00 | R$ 180,00 |
 
-Também previstos: reembolso parcial (20), acima do limite (21) e desfeito (22); cobrança suspensa (23); pagamento pelo Stripe (24); pedido sem cliente (25); venda do PDV (26).
+Operações sucessivas; cada linha mostra os valores depois do passo.
 
-A conta foi conferida em um modelo com 60 mil pedidos aleatórios e cerca de 584 mil operações, sem cobrança acima do devido, reembolso acima do pago ou valor negativo. Isso valida a regra, não o código.
+| Nº | Passo | Líquido | Recebido | Reembolsado | A cobrar | A devolver |
+|---|---|---|---|---|---|---|
+| 20 | Pago e enviado; devolve 3 de 10 | R$ 136,00 | R$ 190,00 | R$ 0,00 | R$ 0,00 | R$ 54,00 |
+| | Reembolsa R$ 54,00 | R$ 136,00 | R$ 190,00 | R$ 54,00 | R$ 0,00 | R$ 0,00 |
+| | Devolve mais 2 | R$ 100,00 | R$ 190,00 | R$ 54,00 | R$ 0,00 | R$ 36,00 |
+| | Reembolsa R$ 20,00 e depois R$ 16,00 | R$ 100,00 | R$ 190,00 | R$ 90,00 | R$ 0,00 | R$ 0,00 |
+| | Devolve os 5 restantes | R$ 10,00 | R$ 190,00 | R$ 90,00 | R$ 0,00 | R$ 90,00 |
+| | Reembolsa R$ 90,00 | R$ 10,00 | R$ 190,00 | R$ 180,00 | R$ 0,00 | R$ 0,00 |
+| 21 | Cobrança aberta; cancela 2 | R$ 154,00 | R$ 0,00 | R$ 0,00 | R$ 154,00 | R$ 0,00 |
+| | Envia 5 e devolve 1 | R$ 136,00 | R$ 0,00 | R$ 0,00 | R$ 136,00 | R$ 0,00 |
+| | Cancela os 3 restantes | R$ 82,00 | R$ 0,00 | R$ 0,00 | R$ 82,00 | R$ 0,00 |
+| | Recebe R$ 82,00 | R$ 82,00 | R$ 82,00 | R$ 0,00 | R$ 0,00 | R$ 0,00 |
+| 22 | R$ 100,00 + R$ 50,00 pagos, 6 enviados; cancela 4 | R$ 118,00 | R$ 150,00 | R$ 0,00 | R$ 0,00 | R$ 32,00 |
+| | Reembolsa R$ 32,00 | R$ 118,00 | R$ 150,00 | R$ 32,00 | R$ 0,00 | R$ 0,00 |
+| | Devolve 2 | R$ 82,00 | R$ 150,00 | R$ 32,00 | R$ 0,00 | R$ 36,00 |
+| | Reembolsa R$ 36,00 | R$ 82,00 | R$ 150,00 | R$ 68,00 | R$ 0,00 | R$ 0,00 |
+| 23 | Devolveu 3, reembolsou R$ 54,00 e desfez | R$ 136,00 | R$ 190,00 | R$ 0,00 | R$ 0,00 | R$ 54,00 |
+| | Reembolsa R$ 50,00 e depois R$ 4,00 | R$ 136,00 | R$ 190,00 | R$ 54,00 | R$ 0,00 | R$ 0,00 |
+| 24 | Devolveu 3; cliente paga R$ 190,00 pelo link antigo | R$ 136,00 | R$ 190,00 | R$ 0,00 | R$ 0,00 | R$ 54,00 |
+| 25 | Cobrança cancelada e outra gerada; cliente paga o link da primeira | R$ 190,00 | R$ 190,00 | R$ 0,00 | R$ 0,00 | R$ 0,00 |
+| 26 | Pago no Pix e também pelo link | R$ 190,00 | R$ 380,00 | R$ 0,00 | R$ 0,00 | R$ 190,00 |
+| 27 | Pedido cancelado; cliente paga pelo link antigo | R$ 0,00 | R$ 190,00 | R$ 0,00 | R$ 0,00 | R$ 190,00 |
+| 28 | Pago pelo link; reembolso de R$ 54,00 no Stripe; depois devolve 3 | R$ 136,00 | R$ 190,00 | R$ 54,00 | R$ 0,00 | R$ 0,00 |
 
-### 27.3. Técnica
+No cenário 25, a segunda cobrança fica suspensa e é cancelada no ajuste: o cliente não paga duas vezes.
 
-- **Ordem de trava:** pedido, cobrança, pagamentos, produtos em ordem de identificador. Registrar pagamento de pedido passa a travar o pedido antes.
-- **Repetição:** chave da operação e resumo do conteúdo em cancelamento parcial e reembolso; versão e valor visto no ajuste. Valor mudado desde a abertura da tela é recusado.
-- **Transação única:** estoque, cobrança e Auditoria. Se uma parte falha, nada fica.
-- **Permissões:** cancelar, devolver e informar cliente, só Administrador; ajustar cobrança e reembolsar, Administrador e Gerente. Conferido na API e na camada intermediária.
-- **Isolamento:** empresa e identificador em toda leitura e trava; chaves compostas nas tabelas novas.
-- **Indicadores:** mesmas quatro definições; Registradas desconta o cancelado e Recebidas inclui o reembolso manual. Curva ABC, Monitor e Separação deixam de contar o cancelado.
+Bloqueios:
 
-### 27.4. Migração proposta (não autorizada)
+| Nº | Situação | Resultado |
+|---|---|---|
+| 29 | Reembolso acima do limite, ou com data fora do intervalo | Recusado, mostrando o limite |
+| 30 | Reembolso manual de pagamento do Stripe | Recusado; fazer no Stripe |
+| 31 | Vendável + avariado acima do que pode voltar | Recusado |
+| 32 | Pedido enviado sem cliente | Informar o cliente e gerar a cobrança |
+| 33 | Venda do PDV | Nada muda: devolução e reembolso continuam no PDV |
 
-Uma migração, que só acrescenta:
+### 27.4. Links do Stripe
 
-1. **Itens cancelados:** quantidade cancelada e quantidade por enviar no item, mais duas tabelas com cada cancelamento. Sem isso, seria preciso reduzir a quantidade original, o que apaga o pedido do cliente e não funciona em item sem envio.
-2. **Reembolso manual em `PaymentRefund`:** origem, motivo, autor, chave e quem desfez; identificador do Stripe obrigatório só na origem Stripe. Reaproveita os gatilhos do razão e as leituras existentes; uma tabela nova obrigaria a somar duas fontes.
+- O link emitido para cobrança de pedido fica registrado, com no máximo um aberto por cobrança.
+- Quando a cobrança muda, é paga, cancelada ou suspensa, o link passa a "sendo encerrado" na mesma transação, e a fila existente o encerra no Stripe, com novas tentativas. Até lá, nenhum link novo é emitido.
+- Se o cliente pagar um link antigo, o dinheiro é registrado uma única vez, mesmo com a cobrança suspensa, ajustada, paga ou cancelada. O que passar do devido vira saldo a devolver.
+- Links emitidos antes da migração não têm registro e não podem ser encerrados pelo sistema; expiram em até 24 horas. O pagamento por eles também é reconhecido.
 
-Depois do primeiro cancelamento parcial, voltar à versão antiga do código não é seguro: ela mostraria o saldo cancelado como pendente ou cobrável.
+### 27.5. Técnica
 
-### 27.5. Decisões pendentes
+- **Trava:** pedido, cobrança, pagamentos e produtos, sempre nessa ordem.
+- **Repetição:** chave e resumo do conteúdo em cancelamento e reembolso. Valor visto na tela no ajuste: se mudou, nada é gravado e a tela mostra o novo.
+- **Tudo ou nada:** estoque, cobrança, link e Auditoria na mesma transação.
+- **Permissões:** cancelar, devolver e informar cliente, só Administrador. Ajustar e reembolsar, Administrador e Gerente. Operador é recusado na API e na camada intermediária.
+- **Módulos:** as rotas do Financeiro nascem na mesma área da cobrança. Em Pedidos, o ajuste usa a rota de Vendas (`POST /commerce/sales-orders/:id/charges/:chargeId/reconcile`), que chama o mesmo serviço.
+- **Contratos:** os da carteira e do detalhe da cobrança não mudaram. Os dados novos têm leituras próprias, e a Web anterior continua lendo a API nova.
+- **Dashboard:** nenhum arquivo de tela mudou. Vendas registradas e expedidas descontam o cancelado; sem cancelamento parcial, os números são idênticos.
+- **PDV:** nenhuma tela mudou. Na API, `pos-refunds.ts` só passou a importar a conta de crédito do novo arquivo.
 
-1. Autorizar a migração.
-2. Corrigir só a conta dos totais de vendas do Dashboard, sem tocar no visual. Sem isso, eles ficam acima dos Indicadores após um cancelamento parcial.
-3. Manter a regra atual do frete: não é devolvido quando houve envio.
+### 27.6. Migração
 
-**Fora do lote:** cancelar link do Stripe já aberto, reembolso de O.S. ou cobrança avulsa, fechamento mensal (ADR 0007) e documento fiscal.
+`20270110090000_sales_order_closing`, que só acrescenta: quantidade cancelada e pendente no item, duas tabelas de cancelamento, tabela de links e colunas de origem e autoria em `PaymentRefund`. As travas do banco recusam enviar item cancelado, cobrar ou receber acima do correto e reembolsar acima do pago, em qualquer versão do código.
+
+Não há migração de volta: o retorno é pela chave e pela versão mínima (27.7).
+
+### 27.7. Chave e retorno de versão
+
+`COMMERCIAL_CLOSING_WRITES_ENABLED`, desligada quando ausente. Desligada, recusa cancelar itens, cancelar pedido com cobrança, informar cliente e registrar ou desfazer reembolso. Continuam ativos, por serem proteção: suspensão, ajuste, encerramento de link e registro de pagamento atrasado.
+
+1. Publicar com a chave desligada (**versão mínima**) e comparar os totais.
+2. Ligar na homologação, com autorização. Na produção, só com autorização própria e backup do dia.
+3. Depois do primeiro registro novo, voltar só até a versão mínima.
+
+**Além da versão mínima**, o banco segura o principal, mas a versão antiga ainda enviaria lembrete e link com o valor antigo de uma cobrança suspensa. Antes de um retorno assim, ajustar as suspensas e desligar os lembretes.
+
+### 27.8. Verificação
+
+| O quê | Resultado |
+|---|---|
+| `order-closing.postgres.spec.ts`, no CI com PostgreSQL | 52 testes: 33 cenários, Stripe depois da suspensão e com falha no encerramento, repetição, concorrência, isolamento, papéis, Auditoria e conferência integrada |
+| Ensaio de versões com o código real das duas versões, em banco descartável | 37 conferências: migração sobre banco com dados sem alterar nenhuma linha existente, versão mínima, gravações, retorno, retorno além da mínima e novo avanço |
+| Telas com a API e o banco reais, no computador e no celular | 29 conferências em cada percurso, sem falha |
+| Responsividade | 160 telas, de 320 a 1.920 px, nos temas claro e escuro, sem estouro |
+| Dashboard antes e depois, com os mesmos dados | Idêntico, pixel a pixel, em 1.440 e 390 px, claro e escuro |
+
+As imagens ficam só no Notion.
+
+### 27.9. Compatibilidade temporária
+
+| O quê | Quando remover |
+|---|---|
+| A chave, `closing-writes.ts` e a resposta "ainda não liberada" | Com as gravações ligadas em produção e estáveis |
+| `CancelWholeOrderButton` e o ramo de tela com a chave desligada | Junto com a chave |
+| `adjustCharge` opcional em devolução e cancelamento inteiro, para a Web anterior | Quando nenhuma aba anterior à PR #1457 estiver aberta em produção |
+
+### 27.10. Limites e pendências
+
+1. Validação com login na homologação, depois do merge e com a chave ligada: as duas dependem de autorização.
+2. "A receber" e "Vencido" mostram o valor registrado da cobrança até o ajuste ser confirmado. A suspensa aparece em destaque nas próximas ações.
+3. O Stripe foi testado com um substituto, inclusive nas falhas. Falta um pagamento em modo de teste na homologação.
+4. Fora do lote: reembolso de O.S. ou cobrança avulsa, fechamento mensal (ADR 0007), documento fiscal e o cabeçalho do Financeiro, que quebra palavras em 320 px (já era assim).
