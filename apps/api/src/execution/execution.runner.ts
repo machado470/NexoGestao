@@ -51,6 +51,12 @@ function isCommercialSkip(result: unknown): boolean {
   const value = result as { status?: unknown; reason?: unknown; commercialSkipped?: unknown }
   return (value.status === 'skipped' && value.reason === 'commercial_module') || Boolean(value.commercialSkipped)
 }
+
+/** Lote A: a cobrança do pedido espera ajuste; não enviar é o esperado, e não conta como sucesso. */
+function isSuspendedSkip(result: unknown): boolean {
+  return Boolean(result && typeof result === 'object' && (result as { reason?: unknown }).reason === 'charge_suspended')
+}
+
 @Injectable()
 export class ExecutionRunner {
   private readonly logger = new Logger(ExecutionRunner.name)
@@ -1589,7 +1595,7 @@ export class ExecutionRunner {
 
       const sent = await this.finance.sendChargeWhatsApp(charge.id)
       if (isCommercialSkip(sent)) throw new Error(COMMERCIAL_MODULE_SKIP)
-      if (sent && 'reason' in sent && sent.reason === 'charge_suspended') throw new Error('charge_not_eligible_for_payment_link')
+      if (isSuspendedSkip(sent)) throw new Error('charge_not_eligible_for_payment_link')
       return { outcome: 'success' }
     }
 
@@ -1633,7 +1639,7 @@ export class ExecutionRunner {
 
       const reminder = await this.finance.sendPaymentReminderWhatsApp(charge.id)
       if (isCommercialSkip(reminder)) throw new Error(COMMERCIAL_MODULE_SKIP)
-      if (reminder.reason === 'charge_suspended') throw new Error('charge_not_eligible_for_overdue_reminder')
+      if (isSuspendedSkip(reminder)) throw new Error('charge_not_eligible_for_overdue_reminder')
       return {
         outcome: 'success',
         revenueRecoveredCents: Number(candidate.metadata?.amountCents ?? 0) || undefined,
