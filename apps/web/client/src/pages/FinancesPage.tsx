@@ -49,7 +49,8 @@ import { ReceivedByOriginSection } from "./ReceivedByOriginSection";
 import { ReceivablesAgenda } from "./ReceivablesAgenda";
 import { TreasurySection } from "./TreasurySection";
 import { TreasuryCashFlowSection } from "./TreasuryCashFlowSection";
-import { AdjustChargeButton, OrderSettlementPanel } from "@/components/finance/OrderSettlement";
+import { OrderSettlementPanel } from "@/components/finance/OrderSettlement";
+import { AdjustChargeButton } from "@/components/sales/AdjustChargeButton";
 import { FinanceNextActions, financeNextActions, type NextActionCharge } from "@/components/finance/FinanceNextActions";
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
@@ -237,6 +238,7 @@ export default function FinancesPage() {
   );
   // Lote A: cobranças de pedidos que esperam ajuste. Sem esta leitura, a API continua recusando receber e lembrar por elas.
   const suspendedQuery = trpc.finance.suspendedCharges.useQuery(undefined, { ...transientReadOptions, enabled: chargesAvailable });
+  const adjustCharge = trpc.finance.reconcileCharge.useMutation();
   const suspended = new Map((suspendedQuery.data ?? []).map(item => [item.chargeId, item] as const));
   const chargeBadge = (charge: Charge) => suspended.has(String(charge.id)) ? { label: "Suspensa", tone: "warning" as const } : { label: statusLabel(charge.status), tone: statusTone(charge.status) };
   const charges = normalizeArrayPayload<Charge>(chargesQuery.data);
@@ -373,7 +375,7 @@ export default function FinancesPage() {
   const renderChargeActions = (charge: Charge) => {
     const held = suspended.get(String(charge.id));
     return held ? (
-      <AdjustChargeButton charge={{ id: held.chargeId, amountCents: held.amountCents, correctCents: held.correctCents, paidCents: Number(charge.paidAmountCents ?? 0) }} currency={held.currency} onSaved={() => void refresh()} />
+      <AdjustChargeButton charge={{ id: held.chargeId, amountCents: held.amountCents, correctCents: held.correctCents, paidCents: Number(charge.paidAmountCents ?? 0) }} currency={held.currency} adjust={adjustCharge.mutateAsync} onSaved={() => void refresh()} />
     ) : (
 <div className="flex flex-wrap gap-2">
                       {["PENDING", "OVERDUE"].includes(

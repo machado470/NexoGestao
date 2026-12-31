@@ -25,6 +25,7 @@ import {
   salesOrderInput,
   salesOrderChargeInput,
   salesOrderCustomerInput,
+  adjustOrderChargeInput,
   cancelItemsInput,
   closingPreviewInput,
   closingPreviewSchema,
@@ -316,6 +317,11 @@ export const commerceRouter = router({
     .input(cancelItemsInput)
     .mutation(async ({ ctx, input: { id, ...input } }) =>
       salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/cancellations`, input))
+    ),
+  adjustSalesOrderCharge: adminProcedure
+    .input(adjustOrderChargeInput)
+    .mutation(async ({ ctx, input: { id, chargeId, ...input } }) =>
+      salesOrderSchema.parse(await write(ctx, `sales-orders/${id}/charges/${chargeId}/reconcile`, input))
     ),
   setSalesOrderCustomer: adminProcedure
     .input(salesOrderCustomerInput)

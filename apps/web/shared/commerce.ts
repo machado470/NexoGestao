@@ -775,6 +775,7 @@ export const cancelItemsInput = z.object({
   ...chargeChoice,
   adjustCharge: z.boolean(),
 });
+export const adjustOrderChargeInput = z.object({ id: z.string().uuid(), chargeId: z.string().uuid(), expectedChargeCents: z.number().int().min(0) });
 export const salesOrderCustomerInput = z.object({ id: z.string().uuid(), customerId: z.string().uuid(), expectedVersion: z.number().int().min(0) });
 
 // ECOM-14 — monitor de vendas do dia.

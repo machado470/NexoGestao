@@ -13,6 +13,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { writeAudit } from "../common/commercial/authorship";
 import { CLOSING_WRITES_OFF, closingWritesEnabled } from "../common/commercial/closing-writes";
 import { orderMoney, readOrdersFacts } from "../common/finance/order-money";
+import { ReconcileChargeDto } from "../finance/dto/order-closing.dto";
 import { FinanceService } from "../finance/finance.service";
 import { lockSalesOrder } from "../finance/order-charges";
 import { PrismaService } from "../prisma/prisma.service";
@@ -106,6 +107,13 @@ export class OrderClosingService {
     return this.orders.get(orgId, id);
   }
 
+  /** O ajuste do Financeiro, aberto a partir do pedido: quem tem Vendas resolve a suspensão sem depender de outro módulo. */
+  async adjustCharge(orgId: string, actorUserId: string, id: string, chargeId: string, expectedChargeCents: number) {
+    if (!await this.db.charge.findFirst({ where: { id: chargeId, orgId, salesOrderId: id }, select: { id: true } })) throw new NotFoundException("Cobrança não encontrada neste pedido.");
+    await this.finance.reconcileCharge({ orgId, id: chargeId, actorUserId, expectedChargeCents });
+    return this.orders.get(orgId, id);
+  }
+
   /** Identifica, uma única vez, o cliente de um pedido registrado sem ele, para que possa ser cobrado. */
   async setCustomer(orgId: string, actorUserId: string, id: string, input: SalesOrderCustomerDto) {
     if (!closingWritesEnabled()) throw new ConflictException(CLOSING_WRITES_OFF);
@@ -148,6 +156,9 @@ export class OrderClosingController {
   }
   @Post(":id/cancellations") cancelItems(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string, @Body() body: CancelItemsDto) {
     return this.service.cancelItems(org, this.actor(user), id, body);
+  }
+  @Post(":id/charges/:chargeId/reconcile") adjustCharge(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string, @Param("chargeId", ParseUUIDPipe) chargeId: string, @Body() body: ReconcileChargeDto) {
+    return this.service.adjustCharge(org, this.actor(user), id, chargeId, body.expectedChargeCents);
   }
   @Patch(":id/customer") setCustomer(@Org() org: string, @User() user: any, @Param("id", ParseUUIDPipe) id: string, @Body() body: SalesOrderCustomerDto) {
     return this.service.setCustomer(org, this.actor(user), id, body);

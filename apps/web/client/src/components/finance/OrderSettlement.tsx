@@ -2,35 +2,21 @@ import { toast } from "sonner";
 import { AppPageErrorState, AppPageLoadingState } from "@/components/internal-page-system";
 import { centsToMoneyInput } from "@/components/ChargeSettlementDialogs";
 import { paymentMethodLabel } from "@/components/pos/pos-rules";
+import { AdjustChargeButton } from "@/components/sales/AdjustChargeButton";
 import { OrderFacts } from "@/components/sales/OrderFacts";
 import { Button } from "@/components/ui/button";
 import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { organizationToday } from "@/lib/local-date-time";
 import { parseMoneyInputToCents } from "@/lib/money-input";
-import { adjustedCharge, moneyFacts } from "@/lib/order-closing";
+import { moneyFacts } from "@/lib/order-closing";
 import { formatOrganizationDate, formatRecordedMoney } from "@/lib/organization-locale";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { Editor, Field, muted, text, useCommerceForm } from "@/pages/CommercePages";
-import type { OrderMoney } from "@shared/commerce";
 import type { OrderSettlement } from "@shared/order-settlement";
 
-type ChargeToAdjust = Pick<NonNullable<OrderMoney["charge"]>, "id" | "amountCents" | "paidCents" | "correctCents">;
 type Payment = OrderSettlement["payments"][number];
-
-/** Leva a cobrança suspensa ao valor que está escrito no botão. Se o valor mudou, a API recusa e a tela se atualiza. */
-export function AdjustChargeButton({ charge, currency, onSaved }: { charge: ChargeToAdjust; currency: string; onSaved: () => void }) {
-  const adjust = trpc.finance.reconcileCharge.useMutation();
-  const { action, result } = adjustedCharge(charge, cents => formatRecordedMoney(cents, currency));
-  return (
-    <Button className="nexo-brand-action min-h-11" disabled={adjust.isPending} onClick={() => adjust.mutate({ chargeId: charge.id, expectedChargeCents: charge.correctCents }, {
-      onSuccess: () => toast.success(charge.correctCents ? `Cobrança ajustada: ${result}.` : "Cobrança cancelada."),
-      onError: error => toast.error(error.message),
-      onSettled: onSaved,
-    })}>{adjust.isPending ? "Ajustando…" : action}</Button>
-  );
-}
 
 function RefundButton({ payments, limitCents, currency, onSaved }: { payments: Payment[]; limitCents: number; currency: string; onSaved: () => void }) {
   const { timezone } = useOrganizationLocale();
@@ -98,6 +84,7 @@ const linkLabel = { OPEN: "Link de pagamento aberto", CLOSING: "Link de pagament
 export function OrderSettlementPanel({ orderId, currency, onChanged }: { orderId: string; currency: string; onChanged: () => void }) {
   const { timezone } = useOrganizationLocale();
   const utils = trpc.useUtils();
+  const adjust = trpc.finance.reconcileCharge.useMutation();
   const query = trpc.finance.orderSettlement.useQuery({ orderId }, transientReadOptions);
   const saved = () => { void query.refetch(); void utils.finance.suspendedCharges.invalidate(); void utils.commerce.salesOrder.invalidate(); void utils.commerce.salesOrders.invalidate(); onChanged(); };
   if (query.isLoading || (query.isFetching && query.isError)) return <AppPageLoadingState title="Consultando os valores do pedido" />;
@@ -108,7 +95,7 @@ export function OrderSettlementPanel({ orderId, currency, onChanged }: { orderId
   const alert = charge?.suspended ? {
     title: "Cobrança suspensa",
     detail: `${money.netCents ? `O pedido agora vale ${value(money.netCents)}` : "O pedido não tem mais valor a cobrar"}, e a cobrança está em ${value(charge.amountCents)}. Lembrete, link e recebimento ficam parados até o ajuste.`,
-    action: <AdjustChargeButton charge={charge} currency={currency} onSaved={saved} />,
+    action: <AdjustChargeButton charge={charge} currency={currency} adjust={adjust.mutateAsync} onSaved={saved} />,
   } : money.toReturnCents ? {
     title: manual ? `Devolver ${value(money.toReturnCents)} ao cliente` : `Devolver ${value(money.toReturnCents)} pelo Stripe`,
     detail: manual ? "O cliente pagou mais do que o pedido vale agora." : "O pagamento veio pelo Stripe. Faça o reembolso lá, e ele aparece aqui sozinho.",

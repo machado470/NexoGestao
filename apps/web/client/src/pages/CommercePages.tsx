@@ -57,7 +57,7 @@ import { orderCode, SalesOrderRow, SalesStatusFilter } from "@/components/sales/
 import { salesJourney, salesNextStep } from "@/lib/sales-journey";
 import { SalesMonitorSection } from "./SalesMonitorSection";
 import { SalesOrderEditButton } from "./SalesOrderEditor";
-import { AdjustChargeButton } from "@/components/finance/OrderSettlement";
+import { AdjustChargeButton } from "@/components/sales/AdjustChargeButton";
 import { CancelWholeOrderButton, ClosingButton, InformCustomerButton } from "@/components/sales/OrderClosing";
 import { OrderFacts } from "@/components/sales/OrderFacts";
 import { lineFacts, moneyFacts, valueParts } from "@/lib/order-closing";
@@ -694,6 +694,7 @@ function SalesOrderDetail({
     transientReadOptions
   );
   const charge = trpc.commerce.chargeSalesOrder.useMutation();
+  const adjustCharge = trpc.commerce.adjustSalesOrderCharge.useMutation();
   const chargeForm = useCommerceForm(
     { due: "" },
     v => {
@@ -737,7 +738,7 @@ function SalesOrderDetail({
                   <span className="min-w-0"><strong className="block">Próxima ação: {next.label.charAt(0).toLocaleLowerCase("pt-BR") + next.label.slice(1)}</strong><span className="text-[var(--text-secondary)]">{next.detail}</span></span>
                   {next.kind === "pick" || next.kind === "ship-rest" ? <Button asChild className="nexo-brand-action min-h-11"><Link href={`/picking?order=${order.id}`}>Abrir na separação</Link></Button>
                     : next.kind === "await-payment" || next.kind === "overdue" ? <Button asChild variant="outline" className="min-h-11"><Link href={financeLink}>Abrir o Financeiro</Link></Button>
-                    : next.kind === "adjust-charge" ? <AdjustChargeButton charge={order.money!.charge!} currency={order.currency} onSaved={saved} />
+                    : next.kind === "adjust-charge" ? <AdjustChargeButton charge={order.money!.charge!} currency={order.currency} adjust={input => adjustCharge.mutateAsync({ id: order.id, ...input })} onSaved={saved} />
                     : next.kind === "refund" ? <Button asChild className="nexo-brand-action min-h-11"><Link href={financeLink}>Abrir o Financeiro</Link></Button>
                     : next.kind === "identify-customer" && order.closingEnabled ? <InformCustomerButton order={order} disabled={busy} onSaved={saved} />
                     : next.kind === "charge" ? <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => chargeForm.start()}>Gerar cobrança</Button> : null}

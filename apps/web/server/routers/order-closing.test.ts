@@ -33,6 +33,7 @@ describe("Comercial · Lote A na BFF", () => {
     for (const role of ["MANAGER", "STAFF"]) {
       const caller = commerceRouter.createCaller(context(role));
       await expect(caller.cancelSalesOrderItems({ id, entryKey: "chave-unica", reason: "Teste", lines, adjustCharge: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(caller.adjustSalesOrderCharge({ id, chargeId: line, expectedChargeCents: 11800 })).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(caller.setSalesOrderCustomer({ id, customerId: id, expectedVersion: 0 })).rejects.toMatchObject({ code: "FORBIDDEN" });
     }
     const refund = { paymentId: "p1", entryKey: "chave-unica", amountCents: 5400, refundedOn: "2026-12-31", reason: "Pix devolvido" };

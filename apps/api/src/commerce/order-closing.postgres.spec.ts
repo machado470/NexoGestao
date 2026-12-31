@@ -285,6 +285,10 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
     const stale = await send("post", `finance/charges/${order.chargeId}/reconcile`, { expectedChargeCents: 14000 }, 409);
     expect(stale).toMatchObject({ code: "CHARGE_VALUE_CHANGED", details: { correctCents: 13600 } });
     for (const _ of [1, 2]) await send("post", `finance/charges/${order.chargeId}/reconcile`, { expectedChargeCents: 13600 }, 201, "MANAGER");
+    // Em Pedidos é o mesmo ajuste, e só para a cobrança daquele pedido.
+    const fromSales = `charges/${order.chargeId}/reconcile`;
+    expect((await send("post", `commerce/sales-orders/${order.id}/${fromSales}`, { expectedChargeCents: 13600 })).money.charge).toMatchObject({ suspended: false, amountCents: 13600 });
+    await send("post", `commerce/sales-orders/${(await start({})).id}/${fromSales}`, { expectedChargeCents: 13600 }, 404);
     await expectMoney(order.id, { net: 13600, charge: open(13600), toCharge: 13600, toReturn: 0 });
     expect(await waiting()).toBeUndefined();
     expect(await db.auditEvent.count({ where: { orgId: org, action: "CHARGE_ADJUSTED", entityId: order.chargeId } })).toBe(1);
@@ -684,6 +688,7 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       ["post", `commerce/sales-orders/${order.id}/cancel`, { reason: "Papel", adjustCharge: false }, "ADMIN"],
       ["patch", `commerce/sales-orders/${order.id}/customer`, { customerId: customer.id, expectedVersion: 0 }, "ADMIN"],
       ["post", `finance/charges/${order.chargeId}/reconcile`, { expectedChargeCents: O }, "BOTH"],
+      ["post", `commerce/sales-orders/${order.id}/charges/${order.chargeId}/reconcile`, { expectedChargeCents: O }, "ADMIN"],
       ["post", `finance/payments/${payment.id}/refunds`, { entryKey: "rf-" + uuid(), amountCents: 100, refundedOn: today(), reason: "Papel" }, "BOTH"],
       ["post", `finance/payments/refunds/${saved}/reverse`, { reason: "Papel" }, "BOTH"],
     ];

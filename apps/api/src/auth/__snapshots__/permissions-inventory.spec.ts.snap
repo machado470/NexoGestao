@@ -360,6 +360,7 @@ exports[`API permissions inventory (§35) matches the reviewed inventory snapsho
   "POST /commerce/sales-orders/:id/cancel | ADMIN | JwtAuthGuard,RolesGuard",
   "POST /commerce/sales-orders/:id/cancellations | ADMIN | JwtAuthGuard,RolesGuard",
   "POST /commerce/sales-orders/:id/charge | ADMIN | JwtAuthGuard,RolesGuard",
+  "POST /commerce/sales-orders/:id/charges/:chargeId/reconcile | ADMIN | JwtAuthGuard,RolesGuard",
   "POST /commerce/sales-orders/:id/closing-preview | ADMIN | JwtAuthGuard,RolesGuard",
   "POST /commerce/sales-orders/:id/edit | ADMIN | JwtAuthGuard,RolesGuard",
   "POST /commerce/sales-orders/:id/edit/preview | ADMIN | JwtAuthGuard,RolesGuard",
