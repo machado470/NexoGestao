@@ -62,7 +62,7 @@ if [ -n "$resume" ]; then
   hash="$(sha256sum "$base.dump" | cut -d' ' -f1)"
   [ "$hash" = "$(cut -d' ' -f1 "$base.dump.sha256")" ] && grep -qF "\`$hash\`" "$progress" || stop 'o arquivo do backup mudou'
   # Só o que descreve a cópia continua valendo; daqui em diante tudo é refeito.
-  grep -E '^\| (Verificação|---|Backup em|PostgreSQL de origem|Backup|SHA-256) \||^\|---' "$progress" > "$base.retomada" && mv "$base.retomada" "$progress"
+  grep -E '^\| (Verificação|---|Ambiente|Backup em|PostgreSQL de origem|Backup|SHA-256) \||^\|---' "$progress" > "$base.retomada" && mv "$base.retomada" "$progress"
   rm -f "$base".manifesto.csv*; proven=true
   cat "$progress"; row 'Retomado em' "$(date -u +%FT%TZ), sem ler a origem"
 else
@@ -72,6 +72,7 @@ export PGURL
 docker run -d --name "$client" --network "${SOURCE_NETWORK:-host}" -e PGURL -e PGOPTIONS='-c default_transaction_read_only=on' \
   -v "$here:/scripts:ro" "$image" sleep infinity >/dev/null
 printf '| Verificação | Resultado |\n|---|---|\n' > "$progress"
+[ -z "${BACKUP_ENVIRONMENT:-}" ] || row 'Ambiente' "$BACKUP_ENVIRONMENT"
 row 'Backup em' "$taken_at"
 
 # A sessão que exporta o retrato fica aberta até a conferência terminar.
@@ -173,4 +174,4 @@ fi
 row 'Concluído em' "$(date -u +%FT%TZ)"
 mv "$progress" "$base.relatorio.md"
 echo "Pronto. Backup restaurado e conferido. Relatórios em $base.*"
-echo "Para a limpeza real: --backup-sha256 $hash --backup-at $taken_at --cutoff $cutoff --expected $expected"
+! $rehearse || echo "Para a limpeza real: --backup-sha256 $hash --backup-at $taken_at --cutoff $cutoff --expected $expected"

@@ -1,0 +1,3 @@
+# Os roteiros do banco rodam no WSL: com fim de linha do Windows, o bash não os entende.
+scripts/db/* text eol=lf
+scripts/audits/* text eol=lf

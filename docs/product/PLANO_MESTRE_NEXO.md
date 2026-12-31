@@ -4184,6 +4184,14 @@ O único erro no log da API foi a recusa esperada de um envio automático: o Wha
 
 As duas telas foram conferidas no navegador com API e banco locais, em 1.440 e 390 px, com e sem a correção. A volta da Timeline rodou em PostgreSQL local com um corte proposital na primeira tentativa: a segunda ficou inteira e as 3.990 linhas voltaram. O ensaio com Docker e PostgreSQL 18 roda no CI.
 
+**Conferido na homologação (31/12/2026, PR #1459, `e09a2ad`),** com a chave do Lote A ausente e a produção em `c721fe0`:
+
+- Pedido `#C25C6150`: o aviso "Pedido registrado" saiu ao cancelar, e a reserva do Cabo voltou a 76 disponíveis.
+- Pedido `#6F1B63A4`: com a cobrança aberta no Financeiro, o recebimento de R$ 10,00 atualizou o quadro na hora. Recebido foi de R$ 0,00 a R$ 10,00 e saldo a cobrar, de R$ 10,00 a R$ 0,00.
+- Volta da Timeline: não roda no servidor. A evidência é o CI da PR, com Docker e PostgreSQL 18.
+
+O pedido `#6F1B63A4` ficou pago e por enviar, com 1 unidade reservada.
+
 ### 27.13. Backup da homologação
 
 **Situação.** Banco de 122 MB, volume de 5 GB, nenhum backup e nenhuma agenda. O espaço de trabalho está no plano Hobby. Em 04/12/2026, no QA, o Railway recusou o backup manual por exigir o plano Pro (11.9). A documentação de hoje só garante agenda inicial nos planos Pro e Enterprise e não diz se o Hobby pode ativá-la. O consumo previsto do mês, US$ 7,26, já passa dos US$ 5 incluídos: qualquer uso novo no Railway é cobrado.
@@ -4196,3 +4204,22 @@ As duas telas foram conferidas no navegador com API e banco locais, em 1.440 e 3
 | D. Backup do volume ou recuperação por instante, no Railway | Centavos por mês, cobrados | Tudo, e é automático | Depende de o plano aceitar. A recuperação por instante cria um bucket e republica o banco |
 
 **Recomendação: A**, antes de ligar a chave e antes de cada migração. Os dados da homologação são de teste, então a cópia por evento basta. Nada foi criado nem ativado.
+
+### 27.14. Alternativa A implementada (31/12/2026)
+
+William autorizou a alternativa A. O motor passou a ser `scripts/db/nexo-db.sh`, com o ambiente obrigatório no primeiro argumento. `production-db.sh` continua com os mesmos comandos e só chama o motor com `producao`. Uso em `docs/operations/backup-homologacao.md`.
+
+| Requisito | Como ficou |
+|---|---|
+| Ambiente explícito | Sem ele, nada começa. O alvo é conferido no Railway antes de ler o endereço do banco |
+| Destinos separados | `~/nexo-backup` e `~/nexo-backup-homologacao`; cada pasta recusa o outro ambiente |
+| SHA-256 e restauração isolada | O mesmo `backup-and-prove.sh`: restaura sem rede e compara todas as tabelas |
+| Retenção | Homologação: 3 cópias completas, só depois de um backup provado. Produção: 7 dias, sob comando |
+| Produção preservada | Os 20 testes anteriores passam sem mudança nas verificações |
+| Credenciais | Endereço só na memória; testes conferem tela, chamadas e relatórios |
+
+**Diferenças na produção:** o relatório ganha a linha `Ambiente`, existe o comando `prune` e o fim do backup avisa sobre cópias com mais de 7 dias.
+
+**Como é provado:** testes com ferramentas simuladas no CI principal e `rehearse-staging-backup.sh`, com Docker e PostgreSQL 18 de verdade, no ensaio de promoção. O primeiro backup real depende do William. Não há volta automática por cima da homologação.
+
+**Instabilidade do CI corrigida junto:** o teste de volume dos Indicadores estourou 5 s duas vezes. Ele consultava 5.000 pedidos recém-inseridos sem estatísticas do PostgreSQL. Medido localmente, o resumo levava 1,7 s sem elas e 0,2 s com elas. O teste agora as atualiza após a carga, como o autovacuum faz em uso; o limite de tempo não mudou.

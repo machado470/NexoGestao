@@ -245,6 +245,8 @@ const url = "postgresql://nexo@127.0.0.1:55439/postgres";
       INSERT INTO "SalesOrder" (id, "orgId", "entryKey", currency, "subtotalCents", "totalCents", "actorUserId", "createdAt")
       SELECT gen_random_uuid()::text, ${org}, gen_random_uuid()::text, 'BRL', 100, 100, ${actor}, timestamp '2026-10-05 12:00:00' + (n % 7) * interval '1 day'
       FROM generate_series(1, 5000) n`;
+    // Em uso, o autovacuum atualiza as estatísticas; logo após a carga, o resumo sairia com um plano muito mais lento.
+    await db.$executeRaw`ANALYZE "SalesOrder"`;
     const first = await count(() => service.records(org, { metric: "registered", month: "2026-10", page: 1 }, now));
     expect(first.result).toMatchObject({ total: 5000, cents: 500_000, pages: 625 });
     expect(first.result.items).toHaveLength(8);

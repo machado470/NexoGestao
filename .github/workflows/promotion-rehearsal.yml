@@ -49,3 +49,10 @@ jobs:
         run: |
           bash scripts/db/rehearse-timeline-cleanup.sh
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+      # Só o Railway é simulado: a cópia, o hash, a restauração sem rede e a retenção rodam de verdade.
+      - name: Rehearse the staging backup on disposable PostgreSQL 18
+        env:
+          REPORT: ${{ runner.temp }}/homologacao.md
+        run: |
+          bash scripts/db/rehearse-staging-backup.sh
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
