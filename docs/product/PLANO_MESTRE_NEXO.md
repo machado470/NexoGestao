@@ -4213,3 +4213,5 @@ William autorizou a alternativa A. O motor passou a ser `scripts/db/nexo-db.sh`,
 **Diferenças na produção:** o relatório ganha a linha `Ambiente`, existe o comando `prune` e o fim do backup avisa sobre cópias com mais de 7 dias.
 
 **Como é provado:** testes com ferramentas simuladas no CI principal e `rehearse-staging-backup.sh`, com Docker e PostgreSQL 18 de verdade, no ensaio de promoção. O primeiro backup real depende do William. Não há volta automática por cima da homologação.
+
+**Instabilidade do CI corrigida junto:** o teste de volume dos Indicadores estourou 5 s duas vezes. Ele consultava 5.000 pedidos recém-inseridos sem estatísticas do PostgreSQL. Medido localmente, o resumo levava 1,7 s sem elas e 0,2 s com elas. O teste agora as atualiza após a carga, como o autovacuum faz em uso; o limite de tempo não mudou.
