@@ -15,7 +15,7 @@
   "modelo_banco": 117,
   "modulo_api": 62,
   "pacote": 3,
-  "plano_mestre": 153,
+  "plano_mestre": 154,
   "rota_api": 487,
   "tela_web": 52,
   "testes": 3,
@@ -6042,6 +6042,16 @@
    "source": {
     "path": "docs/product/PLANO_MESTRE_NEXO.md",
     "line": 4272,
+    "commit": "ea0cab8"
+   }
+  },
+  {
+   "kind": "plano_mestre",
+   "id": "28.5. Encerramento do CFG-01",
+   "state": "planejado",
+   "source": {
+    "path": "docs/product/PLANO_MESTRE_NEXO.md",
+    "line": 4276,
     "commit": "ea0cab8"
    }
   },
@@ -14681,5 +14691,5 @@
    }
   }
  ],
- "contentDigest": "8db04ba33724aceb"
+ "contentDigest": "279c8932654e6d0d"
 }

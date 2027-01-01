@@ -4226,7 +4226,7 @@ William autorizou a alternativa A. O motor passou a ser `scripts/db/nexo-db.sh`,
 
 ## 28. Conta, empresa e configurações (frente CFG; aberta em 31/12/2026)
 
-**Situação:** CFG-01 autorizado pelo William em 31/12/2026 e implementado, em PR de rascunho. Sem merge, migração ou publicação. Frente independente do Comercial: Dashboard, PDV, Lote A, Luma e Timeline V2 ficam fora.
+**Situação em 01/01/2027:** CFG-01 autorizado pelo William em 31/12/2026, implementado e integrado pela #1461, sem migração. Publicado em homologação e validado ali em parte, com conta de administrador. **Não está encerrado nem publicado em produção.** Frente independente do Comercial: Dashboard, PDV, Lote A, Luma e Timeline V2 ficam fora.
 
 ### 28.1. Escopo
 
@@ -4237,7 +4237,7 @@ Minha conta (perfil, senha e sessões), Minha empresa (dados, equipe e convites)
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | CFG-00 | Inventário, reconciliação, matriz e plano | Recebido e cruzado com o CFG-01 em 31/12/2026 |
-| CFG-01 | Segurança, integridade e consistência | PR em rascunho; merge só com autorização |
+| CFG-01 | Segurança, integridade e consistência | Integrado e em homologação; aberto até cumprir o encerramento (28.5) |
 | CFG-02 | Navegação, busca e layout pessoal e administrativo | Não iniciado; protótipo primeiro |
 | CFG-03 | Perfil e preferências pessoais | Não iniciado |
 | CFG-04 | Segurança, dispositivos e privacidade | Não iniciado |
@@ -4272,3 +4272,18 @@ As pendências de cada lote ficam no repasse privado da frente. Nenhum lote come
 ### 28.4. Aceite
 
 Cada correção com teste em PostgreSQL real, que falha antes e passa depois. HTTP para os cinco papéis e entre empresas. Uma PR em rascunho só depois da revisão de segurança; merge só mediante autorização.
+
+### 28.5. Encerramento do CFG-01
+
+O CFG-01 só encerra com prova em homologação, usando contas e empresa fictícias, de:
+
+1. os cinco papéis: o que cada um pode e o que o servidor recusa;
+2. troca de papel, desativação e reativação, com a sessão anterior recusada;
+3. isolamento entre duas empresas, em leitura e gravação;
+4. convite, aceite e limite de usuários;
+5. entrada com senha, troca e recuperação;
+6. encerrar outra sessão e todas as sessões;
+7. revisão de acessos;
+8. correções indicadas pela validação, cada uma em PR própria.
+
+Exceção só com aceite expresso do William, item a item. A situação de cada item fica no repasse privado da frente. A publicação em produção tem autorização própria, e o CFG-02 não começa sem a dele.
