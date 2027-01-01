@@ -95,8 +95,11 @@ export async function applyRetention(
         await tx.$queryRaw`SELECT set_config('lock_timeout', '5s', true), set_config('statement_timeout', '60s', true)`
         await lockMaintenance(tx, input.orgId, input.category)
         const expired = await assertEnabled(tx, input.orgId, input.category, now)
-        const n = await tx.$executeRaw(Prisma.sql`DELETE FROM ${rule.table} WHERE id IN (
-          SELECT t.id FROM ${rule.from(input.orgId)} AND ${expired} LIMIT ${batch} FOR UPDATE OF t SKIP LOCKED)`)
+        // O conjunto de ids é fixado uma vez por lote, antes de excluir.
+        const n = await tx.$executeRaw(Prisma.sql`DELETE FROM ${rule.table} WHERE id = ANY(ARRAY(
+          SELECT t.id FROM ${rule.from(input.orgId)} AND ${expired} LIMIT ${batch} FOR UPDATE OF t SKIP LOCKED))`)
+        // O erro desfaz este lote inteiro; os anteriores já estão gravados e contados.
+        if (n > batch) throw new Error(`O lote passou do limite (${n} de ${batch}) e foi desfeito.`)
         // Na mesma transação: o total registrado é sempre o que foi apagado de fato.
         await tx.maintenanceRun.update({ where: { id: runId }, data: { affected: { increment: n } } })
         return n
