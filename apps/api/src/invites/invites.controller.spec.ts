@@ -17,13 +17,13 @@ describe('InvitesController administrative boundary', () => {
     const service = { resendInvite: jest.fn().mockResolvedValue({ id: 'invite-1' }) };
     const controller = new InvitesController(service as any);
     await controller.resendInvite({ user: { orgId: 'org-1', email: 'admin@example.com', sub: 'admin-1' }, body: { orgId: 'other' } }, 'invite-1');
-    expect(service.resendInvite).toHaveBeenCalledWith('org-1', 'invite-1', 'admin@example.com', 'admin-1');
+    expect(service.resendInvite).toHaveBeenCalledWith('org-1', 'invite-1', 'admin@example.com', expect.objectContaining({ userId: 'admin-1', orgId: 'org-1' }));
   });
   it('forwards revocation using only the authenticated tenant and actor', async () => {
     const service = { revokeInvite: jest.fn().mockResolvedValue({ success: true }) };
     const controller = new InvitesController(service as any);
     await controller.revokeInvite({ user: { orgId: 'org-1', sub: 'admin-1' }, body: { orgId: 'other' } }, 'invite-1');
-    expect(service.revokeInvite).toHaveBeenCalledWith('org-1', 'invite-1', 'admin-1');
+    expect(service.revokeInvite).toHaveBeenCalledWith('org-1', 'invite-1', expect.objectContaining({ userId: 'admin-1', orgId: 'org-1' }));
   });
 
   it('uses only the authenticated tenant for listing members', async () => {

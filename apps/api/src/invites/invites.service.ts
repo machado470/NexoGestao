@@ -6,8 +6,14 @@ import * as bcrypt from 'bcrypt';
 import { ConfigService } from '@nestjs/config';
 import type { UserRole } from '@prisma/client';
 import type { InviteUserRole } from './dto/create-invite.dto';
+import type { ActorSession } from '../auth/actor-session';
 import { AuthService } from '../auth/auth.service';
 import { BCRYPT_ROUNDS, compareSecretOrDummy } from '../auth/password-hashing';
+import { assertActiveAdmin, assertIdentityVerified, holdOrganization, lockOrganization } from '../auth/identity-gate';
+import { assertSeatAvailable } from '../quotas/seat-limit';
+import { emailInUse, lockInviteOrganizations, releaseRevokedInvite } from './revoked-invite';
+
+const EMAIL_IN_USE_MESSAGE = 'Este e-mail já possui uma conta ou convite.';
 
 /** Same answer for an unknown e-mail, no pending invite, an expired invite and a wrong token. */
 export const INVALID_INVITE_MESSAGE = 'Convite inválido ou expirado.';
@@ -22,7 +28,8 @@ export class InvitesService {
     private authService: AuthService,
   ) {}
 
-  async createInvite(orgId: string, invitedEmail: string, inviterName: string, role: InviteUserRole) {
+  async createInvite(orgId: string, invitedEmail: string, inviterName: string, role: InviteUserRole, actor: ActorSession) {
+    const actorUserId = actor.userId;
     const prismaRole = role as UserRole;
     invitedEmail = invitedEmail.trim().toLowerCase();
     const frontendUrl = this.configService.get<string>('FRONTEND_URL');
@@ -30,28 +37,31 @@ export class InvitesService {
       throw new ServiceUnavailableException('Envio de convites indisponível.');
     }
 
-    // E-mail é globalmente único: um convite jamais pode transferir uma conta.
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: invitedEmail },
-    });
-    if (existingUser) {
-      throw new BadRequestException('Este e-mail já possui uma conta ou convite.');
-    }
-
     const token = uuidv4();
     const hashedToken = await bcrypt.hash(token, BCRYPT_ROUNDS);
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 
-    const invite = await this.prisma.user.create({
-      data: {
-        email: invitedEmail,
-        inviteToken: hashedToken,
-        orgId,
-        inviteExpiresAt: expiresAt,
-        role: prismaRole,
-        active: false,
-      },
+    const invite = await this.prisma.$transaction(async tx => {
+      const originOrgId = await lockInviteOrganizations(tx, invitedEmail, orgId);
+      await assertActiveAdmin(tx, orgId, actor);
+      await assertIdentityVerified(tx, orgId, actorUserId);
+      await releaseRevokedInvite(tx, invitedEmail, originOrgId);
+      // E-mail é globalmente único: um convite jamais pode transferir uma conta.
+      if (await emailInUse(tx, invitedEmail)) throw new BadRequestException(EMAIL_IN_USE_MESSAGE);
+      await assertSeatAvailable(tx, orgId);
+      const created = await tx.user.create({
+        data: { email: invitedEmail, inviteToken: hashedToken, orgId, inviteExpiresAt: expiresAt, role: prismaRole, active: false },
+      });
+      await tx.auditEvent.create({ data: {
+        orgId, actorUserId, action: 'INVITE_CREATED', entityType: 'USER', entityId: created.id,
+        context: 'Convite criado', metadata: { role },
+      } });
+      return created;
+    }).catch((error: unknown) => {
+      // Outra empresa convidou o mesmo e-mail no mesmo instante.
+      if ((error as { code?: string })?.code === 'P2002') throw new ConflictException(EMAIL_IN_USE_MESSAGE);
+      throw error;
     });
 
     const inviteLink = `${frontendUrl}/auth/accept-invite?token=${token}&email=${encodeURIComponent(invitedEmail)}`;
@@ -63,8 +73,10 @@ export class InvitesService {
       delivered = false;
     }
     if (!delivered) {
-      await this.prisma.user.deleteMany({
-        where: { id: invite.id, orgId, active: false, inviteToken: hashedToken },
+      await this.prisma.$transaction(async tx => {
+        await holdOrganization(tx, orgId);
+        await tx.user.deleteMany({ where: { id: invite.id, orgId, active: false, inviteToken: hashedToken } });
+        await tx.auditEvent.create({ data: { orgId, actorUserId, action: 'INVITE_DELIVERY_FAILED', entityType: 'USER', entityId: invite.id, metadata: { role } } });
       });
       throw new ServiceUnavailableException('Não foi possível enviar o convite. Tente novamente.');
     }
@@ -72,11 +84,13 @@ export class InvitesService {
     return { id: invite.id, email: invite.email, role: invite.role, inviteExpiresAt: invite.inviteExpiresAt };
   }
 
+  /** Convite não aceito: conta inativa, sem pessoa. A senha não entra na regra (há convites antigos com senha gravada pela redefinição). */
   private invitationWhere(orgId: string, id: string) {
-    return { id, orgId, active: false, password: null, inviteExpiresAt: { not: null }, person: { is: null } };
+    return { id, orgId, active: false, inviteExpiresAt: { not: null }, person: { is: null } };
   }
 
-  async resendInvite(orgId: string, id: string, inviterName: string, actorUserId?: string) {
+  async resendInvite(orgId: string, id: string, inviterName: string, actor: ActorSession) {
+    const actorUserId = actor.userId;
     const frontendUrl = this.configService.get<string>('FRONTEND_URL');
     if (!frontendUrl) throw new ServiceUnavailableException('Envio de convites indisponível.');
     const where = this.invitationWhere(orgId, id);
@@ -86,6 +100,12 @@ export class InvitesService {
     const hashedToken = await bcrypt.hash(token, BCRYPT_ROUNDS);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     await this.prisma.$transaction(async tx => {
+      await lockOrganization(tx, orgId);
+      await assertActiveAdmin(tx, orgId, actor);
+      await assertIdentityVerified(tx, orgId, actorUserId);
+      // Convite vencido ou revogado não ocupa vaga; reenviar volta a ocupar.
+      const occupiesSeat = Boolean(previous.inviteToken) && previous.inviteExpiresAt! > new Date();
+      if (!occupiesSeat) await assertSeatAvailable(tx, orgId);
       const result = await tx.user.updateMany({
         where: { ...where, inviteToken: previous.inviteToken, inviteExpiresAt: previous.inviteExpiresAt },
         data: { inviteToken: hashedToken, inviteExpiresAt: expiresAt },
@@ -101,6 +121,7 @@ export class InvitesService {
     if (!delivered) {
       // Não sobrescreve um aceite, revogação ou reenvio posterior.
       await this.prisma.$transaction(async tx => {
+        await holdOrganization(tx, orgId);
         await tx.user.updateMany({
           where: { ...where, inviteToken: hashedToken },
           data: { inviteToken: previous.inviteToken, inviteExpiresAt: previous.inviteExpiresAt },
@@ -112,25 +133,35 @@ export class InvitesService {
     return { id, email: previous.email, role: previous.role, inviteExpiresAt: expiresAt };
   }
 
-  async revokeInvite(orgId: string, id: string, actorUserId?: string) {
+  /** Revogar libera o e-mail para outro convite, em qualquer empresa. O registro fica na Auditoria. */
+  async revokeInvite(orgId: string, id: string, actor: ActorSession) {
+    const actorUserId = actor.userId;
     const where = this.invitationWhere(orgId, id);
     return this.prisma.$transaction(async tx => {
+      await lockOrganization(tx, orgId);
+      await assertActiveAdmin(tx, orgId, actor);
       const invitation = await tx.user.findFirst({ where });
-      if (!invitation) throw new NotFoundException('Convite não encontrado.');
-      if (!invitation.inviteToken) return { success: true };
-      const result = await tx.user.updateMany({
+      if (!invitation) {
+        // Repetir o pedido não é erro, tenha o e-mail sido liberado por revogação ou por limpeza de convite antigo.
+        const revoked = await tx.auditEvent.findFirst({ where: { orgId, action: { in: ['INVITE_REVOKED', 'INVITE_EMAIL_RELEASED'] }, entityType: 'USER', entityId: id }, select: { id: true } });
+        if (revoked) return { success: true };
+        throw new NotFoundException('Convite não encontrado.');
+      }
+      const result = await tx.user.deleteMany({
         where: { ...where, inviteToken: invitation.inviteToken, inviteExpiresAt: invitation.inviteExpiresAt },
-        data: { inviteToken: null },
       });
       if (result.count !== 1) throw new ConflictException('O convite foi alterado. Atualize a lista.');
-      await tx.auditEvent.create({ data: { orgId, actorUserId, action: 'INVITE_REVOKED', entityType: 'USER', entityId: id } });
+      await tx.auditEvent.create({ data: {
+        orgId, actorUserId, action: invitation.inviteToken ? 'INVITE_REVOKED' : 'INVITE_EMAIL_RELEASED', entityType: 'USER', entityId: id,
+        context: 'Convite revogado e e-mail liberado', metadata: { invitedEmail: invitation.email, role: invitation.role },
+      } });
       return { success: true };
     });
   }
 
   async acceptInvite(email: string, rawToken: string, name: string, password?: string) {
     const user = await this.prisma.user.findFirst({
-      where: { email: email.trim().toLowerCase(), active: false, password: null, inviteExpiresAt: { gt: new Date() } },
+      where: { email: email.trim().toLowerCase(), active: false, inviteToken: { not: null }, inviteExpiresAt: { gt: new Date() }, person: { is: null } },
     });
 
     // One answer and one bcrypt comparison whether or not this e-mail has a pending invite.
@@ -147,9 +178,11 @@ export class InvitesService {
     const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
     const updatedUser = await this.prisma.$transaction(async tx => {
+      await holdOrganization(tx, user.orgId);
       const claimed = await tx.user.updateMany({
-        where: { id: user.id, orgId: user.orgId, active: false, password: null, inviteToken: user.inviteToken, inviteExpiresAt: { gt: new Date() } },
-        data: { password: hashedPassword, active: true, inviteToken: null, inviteExpiresAt: null },
+        where: { id: user.id, orgId: user.orgId, active: false, inviteToken: user.inviteToken, inviteExpiresAt: { gt: new Date() } },
+        // O link só chegou a este e-mail: aceitar também comprova o endereço.
+        data: { password: hashedPassword, active: true, inviteToken: null, inviteExpiresAt: null, resetToken: null, resetTokenExpiresAt: null, emailVerifiedAt: new Date() },
       });
       if (claimed.count !== 1) throw new ConflictException('Convite alterado, revogado ou já utilizado.');
       const activated = await tx.user.update({
@@ -176,7 +209,7 @@ export class InvitesService {
 
     const evaluatedAt = new Date();
     const records = await this.prisma.user.findMany({
-      where: { orgId, active: false, password: null, inviteExpiresAt: { not: null }, person: { is: null } },
+      where: { orgId, active: false, inviteExpiresAt: { not: null }, person: { is: null } },
       select: { id: true, email: true, inviteExpiresAt: true, inviteToken: true, role: true, createdAt: true },
     });
     const invitations = records.map(({ inviteToken, ...invitation }) => ({

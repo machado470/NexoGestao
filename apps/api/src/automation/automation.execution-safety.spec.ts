@@ -7,6 +7,9 @@ describe('Automation execution safety while the engine is unavailable', () => {
     const service = new AutomationService({} as any, {} as any, {} as any, {} as any, queue as any, {} as any, {} as any)
     await expect(service.executeActionJob({ orgId: 'org', action: { type }, payload: {} })).rejects.toBeInstanceOf(ServiceUnavailableException)
     expect(queue.addJob).not.toHaveBeenCalled()
-    await expect(service.executeTrigger({ orgId: 'org', trigger: 'test', payload: {} })).resolves.toMatchObject({ disabled: true, matchedRules: 0 })
+    // Criar regra não pode responder sucesso sem gravar nada.
+    await expect(service.createRule('org', 'admin', { name: 'Regra', trigger: 'SERVICE_ORDER_DONE', actionSet: [{ type }] } as any)).rejects.toBeInstanceOf(ServiceUnavailableException)
+    // Nem responder "zero regras" como se tivesse avaliado alguma.
+    await expect(service.executeTrigger({ orgId: 'org', trigger: 'test', payload: {} })).rejects.toBeInstanceOf(ServiceUnavailableException)
   })
 })

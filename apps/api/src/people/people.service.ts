@@ -1,9 +1,18 @@
 import { Injectable, BadRequestException, ConflictException, NotFoundException, ForbiddenException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
+import { isEmail } from 'class-validator'
 import { PrismaService } from '../prisma/prisma.service'
 import { AuditService } from '../audit/audit.service'
 import { TimelineService } from '../timeline/timeline.service'
+import type { ActorSession } from '../auth/actor-session'
+import { assertActiveAdmin, assertIdentityVerified, lockOrganization } from '../auth/identity-gate'
+import { markSessionsRevoked } from '../auth/session-revocation-records'
+import { assertSeatAvailable } from '../quotas/seat-limit'
 import { normalizeWeeklyWorkSchedule } from './person-weekly-work-schedule'
+
+/** Códigos de papel de acesso: a função na equipe é texto livre e não pode parecer uma permissão. */
+const ACCESS_ROLE_CODES = new Set(['ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'CONTRACTOR'])
+const PROFILE_FIELDS = ['name', 'role', 'email'] as const
 
 type ActivityEvent = { input: Parameters<TimelineService['logInTransaction']>[0]; id: string }
 
@@ -47,6 +56,31 @@ export class PeopleService {
     }
   }
 
+  /**
+   * Um contrato só para criar e alterar: tira espaços e recusa nome vazio, função que é código de permissão e e-mail
+   * inválido. `current` é o que já está gravado: valor antigo fora da regra não impede mudar outro campo.
+   */
+  private normalizeProfile<T extends Record<string, any>>(data: T, current?: { role: string; email: string | null }): T {
+    this.validateProfilePatch(data)
+    const patch: Record<string, any> = { ...data }
+    for (const field of PROFILE_FIELDS) if (typeof patch[field] === 'string') patch[field] = patch[field].trim()
+    if (patch.email === '') patch.email = null
+    if (patch.role !== undefined && patch.role !== current?.role && ACCESS_ROLE_CODES.has(patch.role.toUpperCase())) {
+      throw new BadRequestException('Esta função é um código de permissão. O papel de acesso é alterado em Configurações, Equipe e acessos.')
+    }
+    if (patch.email && patch.email !== current?.email && !isEmail(patch.email)) throw new BadRequestException('E-mail inválido.')
+    return patch as T
+  }
+
+  private validateProfilePatch(data: any) {
+    for (const [field, label] of [['name', 'Nome'], ['role', 'Função na equipe']] as const) {
+      const value = data?.[field]
+      if (value !== undefined && (typeof value !== 'string' || !value.trim())) throw new BadRequestException(`${label} é obrigatório.`)
+    }
+    const email = data?.email
+    if (email !== undefined && email !== null && typeof email !== 'string') throw new BadRequestException('E-mail inválido.')
+  }
+
   async listAssignees(orgId: string) {
     return this.prisma.person.findMany({
       where: { active: true, orgId },
@@ -88,14 +122,20 @@ export class PeopleService {
     })
   }
 
-  async updatePerson(id: string, orgId: string, data: any, actorUserId: string | null = null) {
+  async updatePerson(id: string, orgId: string, data: any, actor: ActorSession | null = null) {
+    const actorUserId = actor?.userId ?? null
+    this.validateProfilePatch(data)
     const scheduleChanged = data?.weeklyWorkSchedule !== undefined
     if (scheduleChanged && !actorUserId) throw new ForbiddenException('Administrador autenticado obrigatório para configurar jornada.')
     if (data?.active !== undefined || scheduleChanged) {
       if (data?.active !== undefined && typeof data.active !== 'boolean') throw new BadRequestException('active deve ser booleano.')
-      return this.withActivityTransaction(orgId, actorUserId, (tx, events) =>
+      return this.withActivityTransaction(orgId, actor, (tx, events) =>
         this.updatePersonRecord(id, orgId, data, tx, actorUserId, events),
       )
+    }
+    if (PROFILE_FIELDS.some(field => data?.[field] !== undefined)) {
+      this.parseExpectedUpdatedAt(data?.expectedUpdatedAt)
+      return this.prisma.$transaction(tx => this.updatePersonRecord(id, orgId, data, tx, actorUserId))
     }
     return this.updatePersonRecord(id, orgId, data, this.prisma, actorUserId)
   }
@@ -106,7 +146,7 @@ export class PeopleService {
   ) {
     const person = await db.person.findFirst({
       where: { id, orgId },
-      select: { id: true, updatedAt: true, active: true },
+      select: { id: true, updatedAt: true, active: true, name: true, role: true, email: true, user: { select: { id: true, active: true } } },
     })
     if (!person) throw new NotFoundException('Pessoa não encontrada')
     const expectedUpdatedAt = this.parseExpectedUpdatedAt(data?.expectedUpdatedAt)
@@ -114,7 +154,13 @@ export class PeopleService {
     const weeklyWorkSchedule = data?.weeklyWorkSchedule !== undefined ? normalizeWeeklyWorkSchedule(data.weeklyWorkSchedule) : undefined
     const activityChanged = data?.active !== undefined && data.active !== person.active
     if (activityChanged && !data.active) await this.assertCanDeactivate(db, id, orgId, actorUserId)
-    const { expectedUpdatedAt: _expectedUpdatedAt, ...patch } = data ?? {}
+    const { expectedUpdatedAt: _expectedUpdatedAt, ...patch } = this.normalizeProfile(data ?? {}, person)
+    const account = activityChanged ? person.user : null
+    if (account?.active && data.active) {
+      // Reativar a pessoa devolve o acesso da conta ligada a ela: vale a mesma regra de conceder acesso.
+      if (actorUserId) await assertIdentityVerified(db, orgId, actorUserId)
+      await assertSeatAvailable(db, orgId)
+    }
     const mutation = await db.person.updateMany({
       where: { id, orgId, updatedAt: expectedUpdatedAt },
       data: {
@@ -145,6 +191,19 @@ export class PeopleService {
         },
       })
     }
+    if (account) {
+      // Sessão emitida antes do desligamento não volta a valer quando a pessoa é reativada.
+      await db.user.updateMany({ where: { id: account.id, orgId }, data: { sessionVersion: { increment: 1 } } })
+      await markSessionsRevoked(db, account.id, orgId, data.active ? 'PERSON_REACTIVATED' : 'PERSON_DEACTIVATED')
+    }
+    const profileChanges = PROFILE_FIELDS.filter(field => patch[field] !== undefined && patch[field] !== person[field])
+    if (profileChanges.length) {
+      await db.auditEvent.create({ data: {
+        orgId, personId: id, actorUserId, action: 'PERSON_UPDATED', entityType: 'Person', entityId: id,
+        context: 'Dados da pessoa atualizados',
+        metadata: Object.fromEntries(profileChanges.flatMap(field => [[`${field}Before`, person[field]], [`${field}After`, patch[field]]])),
+      } })
+    }
     if (weeklyWorkSchedule !== undefined) {
       await db.auditEvent.create({ data: {
         orgId, personId: id, actorUserId, action: 'PERSON_WORK_SCHEDULE_UPDATED',
@@ -170,12 +229,13 @@ export class PeopleService {
   }
 
   private async withActivityTransaction<T>(
-    orgId: string, actorUserId: string | null,
+    orgId: string, actor: ActorSession | null,
     work: (tx: Prisma.TransactionClient, events: ActivityEvent[]) => Promise<T>,
   ): Promise<T> {
     const events: ActivityEvent[] = []
     const result = await this.prisma.$transaction(async tx => {
-      await this.lockActivityChange(tx, orgId, actorUserId)
+      await lockOrganization(tx, orgId)
+      await assertActiveAdmin(tx, orgId, actor)
       return work(tx, events)
     })
     // External delivery only sees committed evidence, never a rolled-back event.
@@ -183,17 +243,6 @@ export class PeopleService {
       await this.timeline.dispatchPersistedEventWebhook(event.input, event.id)
     }
     return result
-  }
-
-  private async lockActivityChange(tx: Prisma.TransactionClient, orgId: string, actorUserId: string | null) {
-    // Share the member-administration lock and revalidate an actor that may have waited for it.
-    await tx.$queryRaw(Prisma.sql`SELECT id FROM "Organization" WHERE id = ${orgId} FOR UPDATE`)
-    if (actorUserId) {
-      const actor = await tx.user.findFirst({ where: {
-        id: actorUserId, orgId, role: 'ADMIN', active: true, person: { is: { active: true } },
-      } })
-      if (!actor) throw new ForbiddenException('Somente administradores ativos podem alterar acessos.')
-    }
   }
 
   private async assertCanDeactivate(tx: Prisma.TransactionClient, id: string, orgId: string, actorUserId: string | null) {
@@ -227,8 +276,9 @@ export class PeopleService {
   }
 
   /** Both entry points use the same transaction, protections and authoritative evidence. */
-  async deactivatePerson(id: string, orgId: string, actorUserId: string | null) {
-    return this.withActivityTransaction(orgId, actorUserId, async (tx, events) => {
+  async deactivatePerson(id: string, orgId: string, actor: ActorSession | null) {
+    const actorUserId = actor?.userId ?? null
+    return this.withActivityTransaction(orgId, actor, async (tx, events) => {
       const person = await tx.person.findFirst({ where: { id, orgId } })
       if (!person) throw new NotFoundException('Pessoa não encontrada')
       if (!person.active) return { ok: true, message: 'Pessoa já estava inativa', person }
@@ -249,12 +299,13 @@ export class PeopleService {
     if (!params.name || !params.role) {
       throw new BadRequestException('Nome e papel são obrigatórios')
     }
+    const profile = this.normalizeProfile({ name: params.name, role: params.role, email: params.email })
 
     const person = await this.prisma.person.create({
       data: {
-        name: params.name,
-        role: params.role,
-        email: params.email ?? null,
+        name: profile.name,
+        role: profile.role,
+        email: profile.email ?? null,
         active: true,
         riskScore: 0,
         orgId: params.orgId,
@@ -274,7 +325,7 @@ export class PeopleService {
       description: 'Pessoa criada no sistema',
       metadata: {
         createdBy: params.createdBy,
-        role: params.role,
+        role: profile.role,
       },
     })
 

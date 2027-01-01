@@ -14,7 +14,12 @@ describe("F2 · Lote 12 — administração, segurança e integrações", () => 
   it("lets the person end every session and change the password, both ending the sessions", () => {
     const service = read("../api/src/auth/auth.service.ts");
     expect(service).toContain("async revokeAllSessions(");
-    expect(service).toContain("sessionVersion: { increment: 1 } } })");
+    // CFG-01: as duas operações incrementam a versão e encerram as sessões na mesma transação.
+    for (const [method, reason] of [["async revokeAllSessions(", "ALL_SESSIONS"], ["async changePassword(", "PASSWORD_CHANGED"]]) {
+      const body = service.slice(service.indexOf(method), service.indexOf("return {", service.indexOf(`'${reason}'`)));
+      expect(body).toContain("sessionVersion: { increment: 1 }");
+      expect(body).toContain(`markSessionsRevoked(tx, `);
+    }
     expect(service).toContain("CURRENT_PASSWORD_INVALID");
     const bff = read("server/routers/auth.ts");
     expect(bff).toContain('"/auth/sessions/revoke-all"');
@@ -24,6 +29,8 @@ describe("F2 · Lote 12 — administração, segurança e integrações", () => 
     const ui = read("client/src/components/profile/AccountSecurity.tsx");
     expect(ui).toContain('autoComplete="current-password"');
     expect(ui).toContain("Encerrar sessões em todos os aparelhos");
+    // Lista limitada a 20: a tela avisa que há outras.
+    expect(ui).toContain("sessions.data.hasMore ?? sessions.data.sessions.length >= 20");
   });
 
   it("keeps the menu when a role opens an area it does not have", () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasSettingsChanges,
   initialSettingsDraft,
+  settingsConflicts,
   settingsDraftReducer as reduce,
   type SettingsValues,
 } from "./settings-draft";
@@ -91,6 +92,27 @@ describe("settings draft across query refreshes", () => {
         })
       )
     ).toBe(false);
+  });
+  it("a refresh while editing keeps what the person had seen and reports the conflict", () => {
+    let state = reduce(loaded(), { type: "edit", values: { name: "Meu nome" } });
+    state = reduce(state, { type: "received", values: { ...original, name: "Nome da outra pessoa", currency: "EUR" } });
+    // É isto que vai em `expected`: a API precisa recusar enquanto ninguém reconheceu a mudança.
+    expect(state.seen).toEqual({ name: "Oficina", timezone: "UTC", currency: "EUR" });
+    expect(settingsConflicts(state)).toEqual([{ field: "name", current: "Nome da outra pessoa", typed: "Meu nome" }]);
+    state = reduce(state, { type: "received", values: { ...original, name: "Terceiro nome", currency: "EUR" } });
+    expect(state.seen?.name).toBe("Oficina");
+    const accepted = reduce(state, { type: "acknowledge" });
+    expect(accepted.seen?.name).toBe("Terceiro nome");
+    expect(accepted.values.name).toBe("Meu nome");
+    expect(settingsConflicts(accepted)).toEqual([]);
+    // Nova mudança depois do reconhecimento volta a ser conflito.
+    expect(settingsConflicts(reduce(accepted, { type: "received", values: { ...original, name: "Quarto nome" } }))).toHaveLength(1);
+  });
+  it("does not report a conflict for a field the person is not editing or that ended up equal", () => {
+    const editing = reduce(loaded(), { type: "edit", values: { name: "Meu nome" } });
+    expect(settingsConflicts(reduce(editing, { type: "received", values: { ...original, timezone: "Europe/Lisbon" } }))).toEqual([]);
+    expect(settingsConflicts(reduce(editing, { type: "received", values: { ...original, name: "Meu nome" } }))).toEqual([]);
+    expect(settingsConflicts(reduce(editing, { type: "discard" }))).toEqual([]);
   });
   it("updates a reverted field on the next refresh", () => {
     let state = reduce(loaded(), {

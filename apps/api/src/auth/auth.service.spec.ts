@@ -5,7 +5,7 @@ import { AuthService } from './auth.service'
 describe('AuthService Google OAuth', () => {
   const persistedUser = {
     id: 'user-persisted',
-    email: 'existing@example.com',
+    email: 'existing@gmail.com',
     role: 'MEMBER',
     orgId: 'org-persisted',
     active: true,
@@ -41,14 +41,14 @@ describe('AuthService Google OAuth', () => {
     const { service, prisma, jwt } = createSubject()
 
     const result = await service.validateGoogleUser({
-      email: ' Existing@Example.com ',
+      email: ' Existing@Gmail.com ',
       emailVerified: true,
       role: 'ADMIN',
       orgId: 'org-from-client',
     })
 
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
-      where: { email: 'existing@example.com' },
+      where: { email: 'existing@gmail.com' },
       include: { person: true },
     })
     expect(jwt.sign).toHaveBeenCalledWith({
@@ -70,7 +70,7 @@ describe('AuthService Google OAuth', () => {
     const { service, prisma, jwt } = createSubject(null)
 
     await expect(
-      service.validateGoogleUser({ email: 'unknown@example.com', emailVerified: true }),
+      service.validateGoogleUser({ email: 'unknown@gmail.com', emailVerified: true }),
     ).rejects.toBeInstanceOf(UnauthorizedException)
 
     expect(prisma.user.create).not.toHaveBeenCalled()
@@ -111,4 +111,16 @@ describe('AuthService Google OAuth', () => {
     expect(jwt.sign).not.toHaveBeenCalled()
   })
 
+  // CFG-01: endereço de outro provedor não é prova, nem para conta já confirmada.
+  it.each([null, undefined, '  '])('denies an e-mail Google does not answer for before looking the account up (hd: %s)', async hostedDomain => {
+    const { service, prisma, jwt } = createSubject({ ...persistedUser, email: 'dono@provedor.test' })
+    await expect(service.validateGoogleUser({ email: 'dono@provedor.test', emailVerified: true, hostedDomain }))
+      .rejects.toMatchObject({ status: 401, response: expect.objectContaining({ code: 'GOOGLE_EMAIL_NOT_AUTHORITATIVE' }) })
+    expect(prisma.user.findUnique).not.toHaveBeenCalled()
+    expect(jwt.sign).not.toHaveBeenCalled()
+  })
+  it('accepts a managed company address', async () => {
+    const { service } = createSubject()
+    await expect(service.validateGoogleUser({ email: 'ana@empresa.test', emailVerified: true, hostedDomain: 'empresa.test' })).resolves.toMatchObject({ token: 'signed-test-token' })
+  })
 })

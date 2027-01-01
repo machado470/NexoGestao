@@ -58,7 +58,10 @@ export class GoogleIdTokenVerifier {
           typeof claims.email !== 'string' || !claims.email.trim() || claims.email_verified !== true) {
         throw new Error('Invalid claims')
       }
-      return { email: claims.email, sub: claims.sub, emailVerified: true }
+      return {
+        email: claims.email, sub: claims.sub, emailVerified: true,
+        hostedDomain: typeof claims.hd === 'string' && claims.hd.trim() ? claims.hd.trim() : null,
+      }
     } catch {
       throw new UnauthorizedException('Credencial Google inválida ou expirada.')
     }

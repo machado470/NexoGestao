@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Request, UseGuards } from '@nestjs/common'
+import { actorSession } from '../auth/actor-session'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
@@ -17,7 +18,7 @@ export class WebhookController {
   @Roles('ADMIN', 'MANAGER')
   async create(@Request() req: any, @Body() body: CreateWebhookDto) {
     const orgId = req.user.orgId
-    const data = await this.webhookService.createEndpoint(orgId, body)
+    const data = await this.webhookService.createEndpoint(orgId, body, actorSession(req.user))
     return { ok: true, data }
   }
 
@@ -33,7 +34,7 @@ export class WebhookController {
   @Roles('ADMIN', 'MANAGER')
   async update(@Request() req: any, @Param('id') id: string, @Body() body: UpdateWebhookDto) {
     const orgId = req.user.orgId
-    const data = await this.webhookService.updateEndpoint(orgId, id, body)
+    const data = await this.webhookService.updateEndpoint(orgId, id, body, actorSession(req.user))
     return { ok: true, data }
   }
 
@@ -41,7 +42,7 @@ export class WebhookController {
   @Roles('ADMIN', 'MANAGER')
   async remove(@Request() req: any, @Param('id') id: string) {
     const orgId = req.user.orgId
-    const data = await this.webhookService.deleteEndpoint(orgId, id)
+    const data = await this.webhookService.deleteEndpoint(orgId, id, actorSession(req.user))
     return { ok: true, data }
   }
 
@@ -59,7 +60,7 @@ export class WebhookController {
     const data = await this.webhookService.replayFailedDelivery({
       orgId: req.user.orgId,
       deliveryId,
-      actorUserId: req.user.sub,
+      actor: actorSession(req.user),
     })
     return { ok: true, data }
   }

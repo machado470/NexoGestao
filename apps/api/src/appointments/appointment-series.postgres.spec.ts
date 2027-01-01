@@ -11,7 +11,7 @@ describePostgres('appointment series with isolated PostgreSQL', () => {
   const db = new PrismaClient({ datasources: { db: { url } } })
   const orgId = randomUUID()
   const outbox = new OutboxService({} as any)
-  const service = new AppointmentsService(db as PrismaService, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, outbox)
+  const service = new AppointmentsService(db as PrismaService, {} as any, {} as any, {} as any, {} as any, {} as any, outbox)
 
   beforeAll(async () => {
     await db.organization.create({ data: { id: orgId, name: 'Agenda de teste', slug: orgId } })
@@ -122,7 +122,7 @@ describePostgres('appointment series with isolated PostgreSQL', () => {
         },
       } },
     })
-    const racingService = new AppointmentsService(racingDb as unknown as PrismaService, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, outbox)
+    const racingService = new AppointmentsService(racingDb as unknown as PrismaService, {} as any, {} as any, {} as any, {} as any, {} as any, outbox)
     await expect(racingService.rescheduleSeries(orgId, selected, actor, {
       ...replacement, expectedUpdatedAt: current.updatedAt.toISOString(),
     })).rejects.toMatchObject({ status: 409 })

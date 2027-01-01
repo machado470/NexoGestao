@@ -14,6 +14,8 @@ import { sendWebhook } from '../../webhooks/webhook-http'
 export class WebhookProcessor implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(WebhookProcessor.name)
   private worker?: Worker
+  /** Tentativa admitida por este processo, para que a falha dela não altere outra. */
+  private readonly admissions = new WeakMap<object, Date>()
 
   constructor(
     @Inject(QUEUE_CONNECTION) private readonly connection: IORedis,
@@ -30,8 +32,11 @@ export class WebhookProcessor implements OnModuleInit, OnModuleDestroy {
           await this.queueService.updateJobStatus({ queue: QUEUE_NAMES.WEBHOOKS, jobId: job.id?.toString() ?? '', status: 'ACTIVE' })
           if (job.name !== WEBHOOK_QUEUE_JOB_NAMES.DISPATCH) return
 
-          const delivery = await this.webhookService.getDeliveryContext(job.data.deliveryId)
-          if (!delivery || !delivery.endpoint?.active) return
+          this.admissions.delete(job)
+          // Já confirmada, removida ou com endereço desligado: não envia nada.
+          const delivery = await this.webhookService.admitDelivery(job.data.deliveryId)
+          if (!delivery) return
+          this.admissions.set(job, delivery.admittedAt)
           const correlationId = job.data?.meta?.correlationId ?? job.data?.correlationId ?? null
 
           const payloadText = JSON.stringify(delivery.payload)
@@ -39,13 +44,15 @@ export class WebhookProcessor implements OnModuleInit, OnModuleDestroy {
           const webhookStartedAt = Date.now()
           await sendWebhook(delivery.endpoint.url, payloadText, {
             'content-type': 'application/json', 'x-nexo-signature': signature,
+            // Igual em toda tentativa e reenvio: permite ao destino descartar o que já recebeu.
+            'x-nexo-delivery-id': delivery.id,
             ...(correlationId ? { 'x-correlation-id': String(correlationId) } : {}),
           })
 
           const webhookLatencyMs = Date.now() - webhookStartedAt
           this.queueMetrics.observeDuration('webhook.dispatch.latency_ms', webhookLatencyMs)
 
-          await this.webhookService.markDeliveryAttempt({ deliveryId: delivery.id, attempts: job.attemptsMade + 1, status: 'SUCCESS' })
+          await this.webhookService.recordSuccess({ deliveryId: delivery.id, attempts: job.attemptsMade + 1, admittedAt: delivery.admittedAt })
           await this.queueService.updateJobStatus({ queue: QUEUE_NAMES.WEBHOOKS, jobId: job.id?.toString() ?? '', status: 'COMPLETED', completed: true })
         }),
         { connection: this.connection, ...QUEUE_DEFAULT_WORKER_OPTIONS },
@@ -94,9 +101,12 @@ export class WebhookProcessor implements OnModuleInit, OnModuleDestroy {
 
     if (!job || !deliveryId) return
 
-    await this.webhookService.markDeliveryAttempt({ deliveryId, attempts: attemptsMade, status: finalFailure ? 'FAILED' : 'PENDING' })
+    const recorded = await this.webhookService.recordFailure({
+      deliveryId, attempts: attemptsMade, final: finalFailure, admittedAt: this.admissions.get(job), finishedAt: new Date(job.finishedOn ?? Date.now()),
+    })
 
-    if (!finalFailure) return
+    // Sem registro, a entrega já tem resultado ou pedido mais novo: esta falha não vale mais.
+    if (!finalFailure || !recorded) return
 
     await this.queueService.addJob(QUEUE_NAMES.WEBHOOKS_DLQ, WEBHOOK_QUEUE_JOB_NAMES.DISPATCH_DLQ, {
       deliveryId,

@@ -9,7 +9,6 @@ import { TimelineModule } from '../timeline/timeline.module'
 import { AuditModule } from '../audit/audit.module'
 import { PeopleModule } from '../people/people.module'
 import { FinanceModule } from '../finance/finance.module'
-import { AutomationModule } from '../automation/automation.module'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { OnboardingModule } from '../onboarding/onboarding.module'
 import { WhatsAppModule } from '../whatsapp/whatsapp.module'
@@ -28,7 +27,6 @@ import { ServiceOrderReturnsController, ServiceOrderReturnsService } from './ser
     AuditModule,
     PeopleModule,
     FinanceModule,
-    AutomationModule,
     NotificationsModule,
     OnboardingModule,
     WhatsAppModule,

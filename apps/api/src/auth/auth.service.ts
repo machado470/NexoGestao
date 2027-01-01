@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -21,6 +22,12 @@ import { v4 as uuidv4 } from 'uuid'
 import { AnalyticsService, UsageMetricEvent } from '../analytics/analytics.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { BCRYPT_ROUNDS, compareSecretOrDummy, dummyBcryptHash } from './password-hashing'
+import { actorSession, type ActorSession } from './actor-session'
+import { assertGoogleOwnsEmail } from './google-authority'
+import { acceptedInvite, assertOwnSession, holdOrganization } from './identity-gate'
+import { validatePersistedSession } from './persisted-session'
+import { markSessionsRevoked } from './session-revocation-records'
+import { lockInviteOrganizations, releaseRevokedInvite } from '../invites/revoked-invite'
 
 /**
  * Single answer for an unknown e-mail, an account without password (pending invite, Google-only)
@@ -47,6 +54,9 @@ export function readAuthEmailResponseFloorMs(raw: string | undefined): number {
   }
   return Number(value)
 }
+
+/** Sessão que serviu de prova ao confirmar o e-mail; é conferida de novo na gravação. */
+export type SessionProof = Pick<ActorSession, 'userId' | 'sessionVersion' | 'sid' | 'exp'>
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -158,9 +168,10 @@ export class AuthService implements OnModuleInit {
     const decoded = typeof this.jwt.decode === 'function' ? (this.jwt.decode(token) as { exp?: number } | null) : null
     const expiresAt = new Date(decoded?.exp ? decoded.exp * 1000 : Date.now() + 7 * 86_400_000)
     const userAgent = (this.cls?.get<string>('clientUserAgent') ?? '').slice(0, 300) || null
+    // As datas guardam UTC sem fuso; o padrão da coluna usaria a hora local de um banco em outro fuso.
     await this.prisma.$executeRaw`
-      INSERT INTO "UserSession" ("id", "orgId", "userId", "sessionVersion", "deviceLabel", "userAgent", "expiresAt")
-      VALUES (${sid}, ${user.orgId}, ${user.id}, ${sessionVersion}, ${describeDevice(userAgent)}, ${userAgent}, ${expiresAt})`
+      INSERT INTO "UserSession" ("id", "orgId", "userId", "sessionVersion", "deviceLabel", "userAgent", "createdAt", "lastSeenAt", "expiresAt")
+      VALUES (${sid}, ${user.orgId}, ${user.id}, ${sessionVersion}, ${describeDevice(userAgent)}, ${userAgent}, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', ${expiresAt})`
 
     return {
       token,
@@ -202,18 +213,20 @@ export class AuthService implements OnModuleInit {
 
     const emailInUse = await this.prisma.user.findUnique({
       where: { email },
-      select: { id: true },
+      select: { id: true, active: true, inviteToken: true, inviteExpiresAt: true, person: { select: { id: true } } },
     })
+    // Convite revogado não é conta: o e-mail volta a ficar livre para a própria pessoa criar a empresa dela.
+    const revokedInvite = Boolean(emailInUse && !emailInUse.active && !emailInUse.inviteToken && emailInUse.inviteExpiresAt && !emailInUse.person)
 
-    if (emailInUse) {
+    if (emailInUse && !revokedInvite) {
       throw new ConflictException('Email já cadastrado')
     }
 
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS)
     const baseSlug = this.slugify(orgName)
-    const slug = await this.uniqueOrgSlug(baseSlug)
 
-    const createdUser = await this.prisma.$transaction(async (tx) => {
+    const createAccount = (slug: string) => this.prisma.$transaction(async (tx) => {
+      if (revokedInvite) await releaseRevokedInvite(tx, email, await lockInviteOrganizations(tx, email))
       const org = await tx.organization.create({
         data: {
           name: orgName,
@@ -245,6 +258,17 @@ export class AuthService implements OnModuleInit {
         },
       })
     })
+    const conflictOn = (error: any, field: string) => error?.code === 'P2002' && String(error?.meta?.target ?? '').includes(field)
+    let createdUser: Awaited<ReturnType<typeof createAccount>> | undefined
+    for (let attempt = 1; !createdUser; attempt++) {
+      try {
+        createdUser = await createAccount(await this.uniqueOrgSlug(baseSlug))
+      } catch (error) {
+        if (conflictOn(error, 'email')) throw new ConflictException('Email já cadastrado')
+        // Outra empresa com o mesmo nome nasceu no mesmo instante: escolhe o próximo código, não culpa o e-mail.
+        if (!conflictOn(error, 'slug') || attempt === 3) throw error
+      }
+    }
 
     let verificationEmailStatus: 'sent' | 'failed' | 'provider_unavailable' =
       'provider_unavailable'
@@ -294,6 +318,7 @@ export class AuthService implements OnModuleInit {
     if (!email || googleUser?.emailVerified !== true) {
       throw new UnauthorizedException('Usuário Google inválido')
     }
+    assertGoogleOwnsEmail({ email, emailVerified: true, hostedDomain: googleUser.hostedDomain })
 
     const user = await this.prisma.user.findUnique({
       where: { email },
@@ -314,7 +339,48 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Usuário sem identidade operacional ativa')
     }
 
-    return await this.createSessionPayload(user)
+    if (user.emailVerifiedAt) return await this.createSessionPayload(user)
+
+    const claimed = await this.claimGoogleIdentity(user.id, user.orgId)
+    return { ...(await this.createSessionPayload(claimed.user)), ...(claimed.credentialsReset ? { credentialsReset: true } : {}) }
+  }
+
+  /**
+   * CFG-01 — primeira entrada com Google de uma conta cujo e-mail ninguém comprovou. O Google prova quem é a dona do
+   * e-mail; a senha pode ter sido criada por outra pessoa. Numa só transação: anula a senha e os links pendentes,
+   * encerra as sessões, marca o e-mail e audita. Quem já aceitou convite provou o e-mail e mantém a senha.
+   */
+  private async claimGoogleIdentity(userId: string, orgId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await holdOrganization(tx, orgId)
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
+      const current = await tx.user.findUnique({ where: { id: userId }, include: { person: true } })
+      if (!current?.active || !current.person?.active) throw new UnauthorizedException('Conta não ativada')
+      // Outra entrada simultânea já concluiu a verificação.
+      if (current.emailVerifiedAt) return { user: current, credentialsReset: false }
+
+      const proven = await acceptedInvite(tx, current.orgId, current.id)
+      const credentialsReset = !proven && current.password !== null
+      const user = await tx.user.update({
+        where: { id: current.id },
+        data: {
+          emailVerifiedAt: new Date(),
+          emailVerifyTokenHash: null,
+          emailVerifyTokenExpiresAt: null,
+          ...(proven ? {} : { password: null, resetToken: null, resetTokenExpiresAt: null, sessionVersion: { increment: 1 } }),
+        },
+        include: { person: true },
+      })
+      if (!proven) await markSessionsRevoked(tx, current.id, current.orgId, 'IDENTITY_VERIFIED')
+      await tx.auditEvent.create({
+        data: {
+          orgId: current.orgId, action: 'IDENTITY_VERIFIED', actorUserId: current.id, actorPersonId: current.person.id,
+          entityType: 'USER', entityId: current.id, context: 'E-mail comprovado pela entrada com Google',
+          metadata: { method: 'GOOGLE', credentialsReset },
+        },
+      })
+      return { user, credentialsReset }
+    })
   }
 
   async forgotPassword(email: string) {
@@ -329,7 +395,8 @@ export class AuthService implements OnModuleInit {
     this.ensureEmailAvailable()
     const startedAt = performance.now()
     const user = await this.prisma.user.findUnique({ where: { email: normalizedEmail } })
-    if (user) {
+    // Conta inativa e convite pendente recebem a mesma resposta pública, sem link: a redefinição não ativa acesso.
+    if (user?.active) {
       try {
         // Sent before answering, as before C7.2b: a crash or restart never acknowledges an
         // e-mail that was not attempted.
@@ -394,13 +461,9 @@ export class AuthService implements OnModuleInit {
       throw new BadRequestException('A senha precisa ter ao menos 8 caracteres')
     }
 
+    const resetToken = this.hashToken(normalizedToken)
     const user = await this.prisma.user.findFirst({
-      where: {
-        resetToken: this.hashToken(normalizedToken),
-        resetTokenExpiresAt: {
-          gt: new Date(),
-        },
-      },
+      where: { resetToken, active: true, resetTokenExpiresAt: { gt: new Date() } },
     })
 
     if (!user) {
@@ -409,22 +472,30 @@ export class AuthService implements OnModuleInit {
 
     const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS)
 
-    const updated = await this.prisma.user.updateMany({
-      where: {
-        id: user.id,
-        resetToken: this.hashToken(normalizedToken),
-        resetTokenExpiresAt: { gt: new Date() },
-      },
-      data: {
-        password: hashedPassword,
-        sessionVersion: { increment: 1 },
-        resetToken: null,
-        resetTokenExpiresAt: null,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await holdOrganization(tx, user.orgId)
+      const updated = await tx.user.updateMany({
+        where: { id: user.id, active: true, resetToken, resetTokenExpiresAt: { gt: new Date() } },
+        data: {
+          password: hashedPassword,
+          sessionVersion: { increment: 1 },
+          resetToken: null,
+          resetTokenExpiresAt: null,
+          // O link chegou ao e-mail da conta e a senha anterior deixou de valer: o e-mail está comprovado.
+          ...(user.emailVerifiedAt ? {} : { emailVerifiedAt: new Date(), emailVerifyTokenHash: null, emailVerifyTokenExpiresAt: null }),
+        },
+      })
+      if (updated.count !== 1) {
+        throw new UnauthorizedException('Token inválido ou expirado')
+      }
+      await markSessionsRevoked(tx, user.id, user.orgId, 'PASSWORD_RESET')
+      await tx.auditEvent.create({
+        data: {
+          orgId: user.orgId, action: 'PASSWORD_RESET', actorUserId: user.id, entityType: 'USER', entityId: user.id,
+          context: 'Senha redefinida pelo link enviado ao e-mail', metadata: { emailVerified: !user.emailVerifiedAt },
+        },
+      })
     })
-    if (updated.count !== 1) {
-      throw new UnauthorizedException('Token inválido ou expirado')
-    }
 
     return {
       success: true,
@@ -507,7 +578,23 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async verifyEmail(rawToken: string) {
+  /** Sessão aberta em quem confirma o e-mail; sem sessão válida, `null`. */
+  async sessionProof(authorization: unknown): Promise<SessionProof | null> {
+    const token = typeof authorization === 'string' ? /^Bearer (\S+)$/i.exec(authorization)?.[1] : undefined
+    if (!token) return null
+    try {
+      return actorSession(await validatePersistedSession(this.prisma, this.jwt.verify(token)))
+    } catch (error) {
+      if (error instanceof UnauthorizedException || /^(JsonWebToken|TokenExpired|NotBefore)Error$/.test((error as Error)?.name)) return null
+      throw error
+    }
+  }
+
+  /**
+   * CFG-01: abrir o link prova o e-mail, mas não quem criou a conta. Só confirma com a sessão da própria conta ou a
+   * senha dela; quem não tem nenhuma das duas usa "Esqueci minha senha", que troca a senha e encerra as sessões.
+   */
+  async verifyEmail(rawToken: string, proof: { session?: SessionProof | null; password?: string } = {}) {
     const token = (rawToken ?? '').trim()
     if (!token) {
       throw new BadRequestException('Token é obrigatório')
@@ -516,6 +603,7 @@ export class AuthService implements OnModuleInit {
     const tokenHash = this.hashToken(token)
     const user = await this.prisma.user.findFirst({
       where: {
+        active: true,
         emailVerifyTokenHash: tokenHash,
         emailVerifyTokenExpiresAt: {
           gt: new Date(),
@@ -527,13 +615,44 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Token inválido ou expirado')
     }
 
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        emailVerifiedAt: new Date(),
-        emailVerifyTokenHash: null,
-        emailVerifyTokenExpiresAt: null,
-      },
+    const session = proof.session?.userId === user.id ? proof.session : null
+    const expired = () => session?.exp != null && session.exp * 1000 <= Date.now()
+    if (!session) {
+      if (!proof.password) {
+        throw new ForbiddenException({ code: 'EMAIL_CONFIRMATION_PROOF_REQUIRED', message: 'Informe a senha da conta para confirmar o e-mail.' })
+      }
+      if (!(await compareSecretOrDummy(proof.password, user.password))) {
+        throw new ForbiddenException({ code: 'EMAIL_CONFIRMATION_PASSWORD_INVALID', message: 'Senha incorreta. Se você não criou esta conta ou não lembra a senha, use "Esqueci minha senha".' })
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await holdOrganization(tx, user.orgId)
+      // Trava a conta e confere tudo de novo: prazo, acesso e a prova usada podem ter mudado desde a leitura.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`
+      if (session?.sid) {
+        const live = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "UserSession" WHERE id = ${session.sid} AND "userId" = ${user.id} AND "revokedAt" IS NULL
+            AND "expiresAt" > clock_timestamp() AT TIME ZONE 'UTC' FOR UPDATE`
+        if (!live.length) throw new UnauthorizedException('Sessão revogada. Entre novamente.')
+      }
+      if (expired()) throw new UnauthorizedException('Sessão revogada. Entre novamente.')
+      const confirmed = await tx.user.updateMany({
+        where: {
+          id: user.id, active: true, person: { is: { active: true } },
+          emailVerifyTokenHash: tokenHash, emailVerifyTokenExpiresAt: { gt: new Date() },
+          // A senha conferida precisa ser a que ainda vale; a sessão usada, da versão atual.
+          ...(session ? { sessionVersion: session.sessionVersion } : { password: user.password }),
+        },
+        data: { emailVerifiedAt: new Date(), emailVerifyTokenHash: null, emailVerifyTokenExpiresAt: null },
+      })
+      if (confirmed.count !== 1) throw new UnauthorizedException('Token inválido ou expirado')
+      await tx.auditEvent.create({
+        data: {
+          orgId: user.orgId, action: 'IDENTITY_VERIFIED', actorUserId: user.id, entityType: 'USER', entityId: user.id,
+          context: 'E-mail confirmado pelo link', metadata: { method: session ? 'LINK_SESSION' : 'LINK_PASSWORD' },
+        },
+      })
     })
 
     return {
@@ -552,9 +671,10 @@ export class AuthService implements OnModuleInit {
     const startedAt = performance.now()
     const user = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
-      select: { id: true, email: true, emailVerifiedAt: true },
+      select: { id: true, email: true, active: true, emailVerifiedAt: true },
     })
-    if (user && !user.emailVerifiedAt) {
+    // Conta inativa e convite pendente recebem a mesma resposta, sem link: confirmar não ativa acesso.
+    if (user?.active && !user.emailVerifiedAt) {
       try {
         await this.sendVerificationEmail(user.id, normalizedEmail)
       } catch {
@@ -624,20 +744,27 @@ export class AuthService implements OnModuleInit {
    * F2 · Lote 12 — encerra todas as sessões da própria conta (todos os aparelhos, inclusive o atual). As sessões
    * carregam `sessionVersion`; incrementá-la invalida todos os tokens já emitidos na próxima requisição.
    */
-  async revokeAllSessions(params: { userId: string; orgId: string; personId?: string | null }) {
-    const updated = await this.prisma.user.updateMany({
-      where: { id: params.userId, orgId: params.orgId, active: true },
-      data: { sessionVersion: { increment: 1 } },
-    })
-    if (updated.count !== 1) throw new UnauthorizedException('Sessão inválida')
-    await this.markSessionsRevoked(params.userId, params.orgId, 'ALL_SESSIONS')
-    await this.prisma.auditEvent.create({
-      data: { orgId: params.orgId, action: 'SESSIONS_REVOKED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER', entityId: params.userId, context: 'Sessões encerradas em todos os aparelhos' },
+  async revokeAllSessions(params: ActorSession) {
+    await this.prisma.$transaction(async (tx) => {
+      await assertOwnSession(tx, params)
+      const updated = await tx.user.updateMany({
+        where: { id: params.userId, orgId: params.orgId, active: true },
+        data: { sessionVersion: { increment: 1 } },
+      })
+      if (updated.count !== 1) throw new UnauthorizedException('Sessão inválida')
+      await markSessionsRevoked(tx, params.userId, params.orgId, 'ALL_SESSIONS')
+      await tx.auditEvent.create({
+        data: { orgId: params.orgId, action: 'SESSIONS_REVOKED', actorUserId: params.userId, actorPersonId: params.personId, entityType: 'USER', entityId: params.userId, context: 'Sessões encerradas em todos os aparelhos' },
+      })
     })
     return { revoked: true }
   }
 
-  /** F2 · Lote 12 — troca de senha pela própria pessoa; confere a senha atual e encerra as outras sessões. */
+  /**
+   * F2 · Lote 12 — troca de senha pela própria pessoa; confere a senha atual e encerra as outras sessões.
+   * A prova aqui é a senha atual, conferida de novo na gravação, e não a sessão: quem sabe a senha pode trocá-la mesmo
+   * que este aparelho tenha sido encerrado durante o pedido. É a mesma prova que permitiria entrar de novo.
+   */
   async changePassword(params: { userId: string; orgId: string; personId?: string | null; currentPassword: string; newPassword: string }) {
     const user = await this.prisma.user.findFirst({ where: { id: params.userId, orgId: params.orgId, active: true }, select: { id: true, password: true } })
     if (!user) throw new UnauthorizedException('Sessão inválida')
@@ -651,54 +778,63 @@ export class AuthService implements OnModuleInit {
       throw new BadRequestException({ code: 'PASSWORD_UNCHANGED', message: 'A nova senha precisa ser diferente da atual.' })
     }
     const hashed = await bcrypt.hash(params.newPassword, BCRYPT_ROUNDS)
-    // Trocar a senha incrementa `sessionVersion` (middleware de revogação): todas as sessões terminam.
-    await this.prisma.user.update({ where: { id: user.id }, data: { password: hashed, resetToken: null, resetTokenExpiresAt: null, sessionVersion: { increment: 1 } } })
-    await this.markSessionsRevoked(user.id, params.orgId, 'PASSWORD_CHANGED')
-    await this.prisma.auditEvent.create({
-      data: { orgId: params.orgId, action: 'PASSWORD_CHANGED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER', entityId: params.userId, context: 'Senha alterada pela própria pessoa' },
+    // Uma operação só: senha, sessões e Auditoria valem juntas. A senha conferida precisa ser a que ainda está gravada.
+    await this.prisma.$transaction(async (tx) => {
+      await holdOrganization(tx, params.orgId)
+      const updated = await tx.user.updateMany({
+        where: { id: user.id, orgId: params.orgId, active: true, password: user.password },
+        data: { password: hashed, resetToken: null, resetTokenExpiresAt: null, sessionVersion: { increment: 1 } },
+      })
+      if (updated.count !== 1) {
+        throw new ConflictException({ code: 'PASSWORD_CHANGED_ELSEWHERE', message: 'A senha foi alterada em outra operação. Entre novamente.' })
+      }
+      await markSessionsRevoked(tx, user.id, params.orgId, 'PASSWORD_CHANGED')
+      await tx.auditEvent.create({
+        data: { orgId: params.orgId, action: 'PASSWORD_CHANGED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER', entityId: params.userId, context: 'Senha alterada pela própria pessoa' },
+      })
     })
     return { changed: true, sessionsRevoked: true }
   }
 
-  private async markSessionsRevoked(userId: string, orgId: string, reason: string, exceptId?: string) {
-    await this.prisma.$executeRaw`
-      UPDATE "UserSession" SET "revokedAt" = now(), "revokedReason" = ${reason}
-      WHERE "userId" = ${userId} AND "orgId" = ${orgId} AND "revokedAt" IS NULL AND (${exceptId ?? null}::text IS NULL OR id <> ${exceptId ?? null})`
-  }
-
   /** F2 · Lote 12.1 — sessões abertas da própria conta (aparelho, entrada e último acesso). */
-  async listSessions(params: { userId: string; orgId: string; currentSid?: string | null }) {
+  async listSessions(params: { userId: string; orgId: string; currentSid?: string | null; withMore?: boolean }) {
     const user = await this.prisma.user.findFirst({ where: { id: params.userId, orgId: params.orgId }, select: { sessionVersion: true } })
     if (!user) throw new UnauthorizedException('Sessão inválida')
     const rows = await this.prisma.$queryRaw<Array<{ id: string; deviceLabel: string | null; createdAt: Date; lastSeenAt: Date; expiresAt: Date }>>`
       SELECT id, "deviceLabel", "createdAt", "lastSeenAt", "expiresAt" FROM "UserSession"
       WHERE "userId" = ${params.userId} AND "orgId" = ${params.orgId} AND "revokedAt" IS NULL
-        AND "expiresAt" > now() AND "sessionVersion" = ${user.sessionVersion}
-      ORDER BY "lastSeenAt" DESC LIMIT 20`
+        AND "expiresAt" > now() AT TIME ZONE 'UTC' AND "sessionVersion" = ${user.sessionVersion}
+      ORDER BY "lastSeenAt" DESC LIMIT 21`
     return {
-      sessions: rows.map(row => ({ ...row, current: row.id === params.currentSid })),
+      // Mais de 20: a tela avisa. "Encerrar todas" alcança também as que não aparecem. Lista completa no CFG-04.
+      // Só para quem pede: o BFF anterior recusa campo que não conhece, e API e web não são publicadas juntas.
+      ...(params.withMore ? { hasMore: rows.length > 20 } : {}),
+      sessions: rows.slice(0, 20).map(row => ({ ...row, current: row.id === params.currentSid })),
       // Entradas anteriores a esta versão não aparecem na lista; "Encerrar todas" também as encerra.
       currentTracked: Boolean(params.currentSid),
     }
   }
 
   /** F2 · Lote 12.1 — encerra uma sessão da própria conta (outro aparelho ou esta). */
-  async revokeSession(params: { userId: string; orgId: string; sessionId: string; personId?: string | null }) {
-    const changed = await this.prisma.$executeRaw`
-      UPDATE "UserSession" SET "revokedAt" = now(), "revokedReason" = 'REVOKED_BY_USER'
-      WHERE id = ${params.sessionId} AND "userId" = ${params.userId} AND "orgId" = ${params.orgId} AND "revokedAt" IS NULL`
-    if (changed !== 1) throw new NotFoundException('Sessão não encontrada')
-    await this.prisma.auditEvent.create({
-      data: { orgId: params.orgId, action: 'SESSION_REVOKED', actorUserId: params.userId, actorPersonId: params.personId ?? null, entityType: 'USER_SESSION', entityId: params.sessionId, context: 'Sessão encerrada pela própria pessoa' },
+  async revokeSession(params: ActorSession & { sessionId: string }) {
+    await this.prisma.$transaction(async (tx) => {
+      await assertOwnSession(tx, params)
+      const changed = await tx.$executeRaw`
+        UPDATE "UserSession" SET "revokedAt" = now() AT TIME ZONE 'UTC', "revokedReason" = 'REVOKED_BY_USER'
+        WHERE id = ${params.sessionId} AND "userId" = ${params.userId} AND "orgId" = ${params.orgId} AND "revokedAt" IS NULL`
+      if (changed !== 1) throw new NotFoundException('Sessão não encontrada')
+      await tx.auditEvent.create({
+        data: { orgId: params.orgId, action: 'SESSION_REVOKED', actorUserId: params.userId, actorPersonId: params.personId, entityType: 'USER_SESSION', entityId: params.sessionId, context: 'Sessão encerrada pela própria pessoa' },
+      })
     })
     return { revoked: true }
   }
 
-  /** F2 · Lote 12.1 — "Sair": encerra no servidor a sessão deste token (tokens antigos, sem sessão, só expiram). */
+  /** F2 · Lote 12.1 — "Sair": encerra no servidor só a sessão deste token; repetir não é erro (tokens antigos, sem sessão, só expiram). */
   async logout(params: { userId: string; orgId: string; sid?: string | null }) {
     if (!params.sid) return { revoked: false, reason: 'LEGACY_TOKEN' as const }
     await this.prisma.$executeRaw`
-      UPDATE "UserSession" SET "revokedAt" = now(), "revokedReason" = 'LOGOUT'
+      UPDATE "UserSession" SET "revokedAt" = now() AT TIME ZONE 'UTC', "revokedReason" = 'LOGOUT'
       WHERE id = ${params.sid} AND "userId" = ${params.userId} AND "orgId" = ${params.orgId} AND "revokedAt" IS NULL`
     return { revoked: true }
   }

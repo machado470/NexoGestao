@@ -37,9 +37,12 @@ describe("SettingsPage golden-standard contract", () => {
   });
 
   it("edits only fields supported by the organization settings contract", () => {
-    expect(settingsPageSource).toMatch(
-      /updateMutation\.mutate\(\{\s*name: name\.trim\(\),\s*timezone: timezone\.trim\(\),\s*currency,?\s*\}\)/
-    );
+    // CFG-01: envia só o que mudou e o que a tela tinha lido, para não desfazer a alteração de outra pessoa.
+    expect(settingsPageSource).toContain("...(name.trim() !== saved.name ? { name: name.trim() } : {})");
+    expect(settingsPageSource).toContain("...(timezoneChanged ? { timezone: timezone.trim() } : {})");
+    expect(settingsPageSource).toContain("...(currencyChanged ? { currency } : {})");
+    expect(settingsPageSource).toContain("expected: draft.seen");
+    expect(settingsPageSource).toContain('error.data?.code === "CONFLICT"');
     expect(settingsPageSource).toContain("value={settings.slug}");
     expect(settingsPageSource).toContain("readOnly");
 

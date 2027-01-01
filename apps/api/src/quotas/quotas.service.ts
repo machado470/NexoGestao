@@ -2,50 +2,10 @@ import { Injectable, Logger, ForbiddenException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { SubscriptionStatus } from '@prisma/client'
 import { subscriptionAccess } from '../common/commercial/subscription-access'
+import { PLAN_LIMITS, type QuotaLimits } from './plan-limits'
+import { occupiedSeats } from './seat-limit'
 
-export interface QuotaLimits {
-  customers: number
-  appointments: number
-  messages: number
-  serviceOrders: number
-  users: number
-  storage: number
-}
-
-export const PLAN_LIMITS: Record<string, QuotaLimits> = {
-  FREE: {
-    customers: 5,
-    appointments: 20,
-    messages: 50,
-    serviceOrders: 10,
-    users: 2,
-    storage: 100,
-  },
-  STARTER: {
-    customers: 30,
-    appointments: 200,
-    messages: 500,
-    serviceOrders: 100,
-    users: 5,
-    storage: 500,
-  },
-  PRO: {
-    customers: 100,
-    appointments: 2000,
-    messages: 5000,
-    serviceOrders: 1000,
-    users: 10,
-    storage: 5000,
-  },
-  BUSINESS: {
-    customers: 999999,
-    appointments: 999999,
-    messages: 999999,
-    serviceOrders: 999999,
-    users: 999999,
-    storage: 999999,
-  },
-}
+export { PLAN_LIMITS, type QuotaLimits }
 
 @Injectable()
 export class QuotasService {
@@ -139,11 +99,7 @@ export class QuotasService {
 
     if (limits.users >= 999999) return true
 
-    const count = await this.prisma.user.count({
-      where: { orgId },
-    })
-
-    return count < limits.users
+    return (await occupiedSeats(this.prisma, orgId)) < limits.users
   }
 
   async getQuotaUsage(orgId: string) {
@@ -161,7 +117,7 @@ export class QuotasService {
       this.prisma.appointment.count({ where: { orgId } }),
       this.prisma.whatsAppMessage.count({ where: { orgId } }),
       this.prisma.serviceOrder.count({ where: { orgId } }),
-      this.prisma.user.count({ where: { orgId } }),
+      occupiedSeats(this.prisma, orgId),
     ])
 
     const pct = (used: number, limit: number) =>

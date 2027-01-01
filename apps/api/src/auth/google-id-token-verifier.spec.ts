@@ -22,7 +22,10 @@ describe('GoogleIdTokenVerifier', () => {
   })
   afterEach(() => jest.restoreAllMocks())
   it('accepts a signed verified identity and caches Google keys', async () => {
-    await expect(verifier.verify(token())).resolves.toEqual({ email: 'admin@example.invalid', sub: 'google-sub', emailVerified: true })
+    await expect(verifier.verify(token())).resolves.toEqual({ email: 'admin@example.invalid', sub: 'google-sub', emailVerified: true, hostedDomain: null })
+    await expect(verifier.verify(token({ hd: 'empresa.test' }))).resolves.toMatchObject({ hostedDomain: 'empresa.test' })
+    // Um valor que não é texto não vale como empresa gerenciada.
+    await expect(verifier.verify(token({ hd: true }))).resolves.toMatchObject({ hostedDomain: null })
     await verifier.verify(token())
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })

@@ -21,7 +21,7 @@ export class AutomationController {
   }
 
   @Post('rules')
-  @Roles('ADMIN', 'MANAGER')
+  @Roles('ADMIN')
   async createRule(@Request() req: any, @Body() body: CreateAutomationRuleDto) {
     const orgId = req.user.orgId
     const actorUserId = req.user.userId ?? req.user.sub ?? null
@@ -30,7 +30,7 @@ export class AutomationController {
   }
 
   @Patch('rules/:id')
-  @Roles('ADMIN', 'MANAGER')
+  @Roles('ADMIN')
   async updateRule(@Request() req: any, @Param('id') id: string, @Body() body: UpdateAutomationRuleDto) {
     const orgId = req.user.orgId
     const data = await this.automation.updateRule(orgId, id, body)

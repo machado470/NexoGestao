@@ -60,7 +60,7 @@ describe('C7.2b: account enumeration over HTTP', () => {
     user: {
       findUnique: jest.fn(async ({ where }: any) => users.find((u) => u.email === where.email) ?? null),
       findFirst: jest.fn(async ({ where }: any) => users.find((u) =>
-        u.email === where.email && u.active === where.active && u.password === where.password &&
+        u.email === where.email && u.active === where.active && !!u.inviteToken && !u.person &&
         !!u.inviteExpiresAt && u.inviteExpiresAt > new Date()) ?? null),
       update: jest.fn(async () => ({})),
       updateMany: jest.fn(async () => ({ count: 1 })),
@@ -301,6 +301,16 @@ describe('C7.2b: account enumeration over HTTP', () => {
       expect(known.ms).toBeGreaterThanOrEqual(FLOOR_MS - 5)
       expect(JSON.stringify(error.mock.calls)).toContain('password_reset_delivery_failed')
       expect(JSON.stringify(error.mock.calls)).not.toMatch(/token=|provider payload|other@org-b/)
+    })
+
+    it('a pending invite answers like an unknown account and never receives a reset link', async () => {
+      providerTaking(50)
+      const pending = await timedPost('forgot-password', 'pending@org-a.test')
+      const unknown = await timedPost('forgot-password', 'nobody-pending@nowhere.test')
+      expect(pending.res.body).toEqual(unknown.res.body)
+      expect(pending.ms).toBeGreaterThanOrEqual(FLOOR_MS - 5)
+      expect(send).not.toHaveBeenCalled()
+      expect(prisma.user.update).not.toHaveBeenCalled()
     })
 
     it('while the delivery has not completed (crash/restart window) nothing is acknowledged', async () => {

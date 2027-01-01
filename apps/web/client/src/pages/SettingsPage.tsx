@@ -27,6 +27,8 @@ import {
   AppPageShell,
   AppSectionBlock,
 } from "@/components/internal-page-system";
+import { AutomationModeCard } from "@/components/AutomationModeCard";
+import { AccessReviewCard } from "@/components/AccessReviewCard";
 import { OrganizationAccessSection } from "@/components/OrganizationAccessSection";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -35,6 +37,7 @@ import { trpc } from "@/lib/trpc";
 import {
   hasSettingsChanges,
   initialSettingsDraft,
+  settingsConflicts,
   settingsDraftReducer,
 } from "@/lib/settings-draft";
 import { isValidSettingsTimezone } from "@/lib/settings-validation";
@@ -53,6 +56,8 @@ type OrganizationSettings = {
 
 const EXAMPLE_VISIT = "2027-01-12T13:00:00Z";
 const EXAMPLE_AMOUNT_CENTS = 12345;
+
+const conflictLabels = { name: "Nome", timezone: "Fuso horário", currency: "Moeda" } as const;
 
 const currencyOptions = [
   { value: "BRL", label: "Real brasileiro (BRL)" },
@@ -97,7 +102,10 @@ export default function SettingsPage() {
       toast.success("Configurações da empresa salvas.");
     },
     onError: error => {
-      toast.error(error.message || "Não foi possível salvar as configurações.");
+      // API anterior, ainda sem o campo de conferência: a mensagem dela é técnica. O formulário explica o que fazer.
+      toast.error(!error.message || error.message.includes("should not exist") ? "Não foi possível salvar as configurações." : error.message);
+      // Conflito: traz os valores atuais; o que foi digitado continua no formulário.
+      if (error.data?.code === "CONFLICT") void settingsQuery.refetch();
     },
   });
 
@@ -107,6 +115,7 @@ export default function SettingsPage() {
   const hasRequiredValues = name.trim() !== "" && timezoneValid;
 
   const saved = draft.baseline;
+  const conflicts = settingsConflicts(draft);
   const timezoneChanged = Boolean(saved && timezone.trim() !== saved.timezone);
   const currencyChanged = Boolean(saved && currency !== saved.currency);
   const preferenceChanges = saved ? [
@@ -121,16 +130,19 @@ export default function SettingsPage() {
   const saveSettings = () => {
     if (!hasChanges || !hasRequiredValues || updateMutation.isPending) return;
     setReviewOpen(false);
+    if (!saved || !draft.seen || conflicts.length) return;
     updateMutation.mutate({
-      name: name.trim(),
-      timezone: timezone.trim(),
-      currency,
+      ...(name.trim() !== saved.name ? { name: name.trim() } : {}),
+      ...(timezoneChanged ? { timezone: timezone.trim() } : {}),
+      ...(currencyChanged ? { currency } : {}),
+      // O que a pessoa tinha visto ao começar a editar, não o que chegou depois numa atualização da tela.
+      expected: draft.seen,
     });
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!hasChanges || !hasRequiredValues || updateMutation.isPending) return;
+    if (!hasChanges || !hasRequiredValues || conflicts.length || updateMutation.isPending) return;
     if (timezoneChanged || currencyChanged) {
       setReviewOpen(true);
       return;
@@ -194,7 +206,7 @@ export default function SettingsPage() {
               type="submit"
               form="organization-settings-form"
               disabled={
-                !hasChanges || !hasRequiredValues || updateMutation.isPending
+                !hasChanges || !hasRequiredValues || conflicts.length > 0 || updateMutation.isPending
               }
             >
               {updateMutation.isPending ? "Salvando..." : "Salvar alterações"}
@@ -243,7 +255,7 @@ export default function SettingsPage() {
           ))}
         </nav>}
         <div id="settings-company" tabIndex={-1} className={cn("min-w-0 outline-none", premiumSkin && "scroll-mt-24 space-y-4")}>
-          {teamSection ? <OrganizationAccessSection /> : (
+          {teamSection ? <><AccessReviewCard /><OrganizationAccessSection /></> : (
             <>
               <AppSectionBlock
                 title="Dados e preferências"
@@ -382,9 +394,28 @@ export default function SettingsPage() {
                       </AppField>
                     </AppFieldGroup>
 
-                    {updateMutation.isError ? (
+                    {conflicts.length ? (
+                      <div role="alert" className="space-y-2 rounded-md border border-destructive p-3 text-sm">
+                        <p>Outra pessoa alterou o que você está editando. Nada seu foi salvo nem apagado.</p>
+                        <ul className="list-disc space-y-1 pl-5">
+                          {conflicts.map(({ field, current, typed }) => (
+                            <li key={field} className="break-words">
+                              {conflictLabels[field]}: agora está “{current}”; você digitou “{typed}”.
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="button" variant="outline" className="min-h-11" onClick={() => dispatch({ type: "edit", values: Object.fromEntries(conflicts.map(({ field, current }) => [field, current])) })}>Usar o valor atual</Button>
+                          <Button type="button" variant="outline" className="min-h-11" onClick={() => { dispatch({ type: "acknowledge" }); updateMutation.reset(); }}>Manter o que digitei</Button>
+                        </div>
+                      </div>
+                    ) : updateMutation.isError ? (
                       <p role="alert" className="text-sm text-destructive">
-                        A alteração não foi salva. Revise os dados e tente novamente.
+                        {updateMutation.error.data?.code === "CONFLICT"
+                          ? updateMutation.error.message
+                          : updateMutation.error.data?.code === "BAD_REQUEST"
+                          ? "O servidor recusou a alteração e nada foi salvo. Se os dados estão certos, atualize a página em alguns minutos: o sistema pode estar sendo atualizado."
+                          : "Não foi possível confirmar a alteração. O que você digitou foi mantido; tente novamente."}
                       </p>
                     ) : null}
                     {updateMutation.isSuccess && !hasChanges ? (
@@ -435,7 +466,8 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
-      {showConnections ? <ConnectionsMap /> : null}
+      {role === "ADMIN" && !teamSection ? <AutomationModeCard /> : null}
+              {showConnections ? <ConnectionsMap /> : null}
     </AppPageShell>
   );
 }

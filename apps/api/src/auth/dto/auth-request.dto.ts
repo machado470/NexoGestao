@@ -1,5 +1,5 @@
 import { Transform, type TransformFnParams } from 'class-transformer'
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator'
+import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator'
 
 // The application's global pipe enables implicit conversion. Inspect the raw
 // property so numbers/arrays cannot become valid credentials or names first.
@@ -52,6 +52,16 @@ export class AuthTokenDto {
   @IsNotEmpty()
   @MaxLength(256)
   token!: string
+}
+
+/** CFG-01: sem a sessão da própria conta, a confirmação pede a senha. */
+export class VerifyEmailDto extends AuthTokenDto {
+  @IsOptional()
+  @Transform(plainValue)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1024)
+  password?: string
 }
 
 export class ResetPasswordDto extends AuthTokenDto {

@@ -172,7 +172,7 @@ async function main() {
     { log: async () => undefined } as any,
     { syncAndLogStateChange: async () => undefined } as any,
     finance,
-    {} as any, {} as any, {} as any, {} as any, {} as any,
+    {} as any, {} as any, {} as any, {} as any,
     new IdempotencyService(db as any, requestContext as any, metrics as any),
     {} as any, {} as any,
   );

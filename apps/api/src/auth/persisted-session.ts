@@ -29,16 +29,16 @@ export async function validatePersistedSession(prisma: Pick<PrismaService, 'user
     const sid: string | null = typeof payload.sid === 'string' && payload.sid ? payload.sid : null
     const rows = await prisma.$queryRaw<SessionRow[]>`
       WITH touched AS (
-        UPDATE "UserSession" SET "lastSeenAt" = now()
+        UPDATE "UserSession" SET "lastSeenAt" = now() AT TIME ZONE 'UTC'
         WHERE ${sid}::text IS NOT NULL AND id = ${sid} AND "userId" = ${payload.sub} AND "revokedAt" IS NULL
-          AND "lastSeenAt" < now() - interval '5 minutes'
+          AND "lastSeenAt" < now() AT TIME ZONE 'UTC' - interval '5 minutes'
         RETURNING id
       )
       SELECT u.id, u."orgId", u.role::text AS role, u.active, u."sessionVersion",
              p.id AS "personId", p.active AS "personActive",
              (s.id IS NOT NULL) AS "sessionFound",
              (s."revokedAt" IS NOT NULL) AS "sessionRevoked",
-             (s."expiresAt" IS NOT NULL AND s."expiresAt" <= now()) AS "sessionExpired"
+             (s."expiresAt" IS NOT NULL AND s."expiresAt" <= now() AT TIME ZONE 'UTC') AS "sessionExpired"
       FROM "User" u
       LEFT JOIN "Person" p ON p."userId" = u.id
       LEFT JOIN "UserSession" s ON s.id = ${sid} AND s."userId" = u.id

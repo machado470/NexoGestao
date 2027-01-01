@@ -18,14 +18,14 @@ describe("F2 · Lote 8 — Ordens de Serviço e Agenda", () => {
 
   it("enforces availability, capacity and valid intervals in the API, keeping notifications out of the main path", () => {
     const api = read("../api/src/appointments/appointments.service.ts");
-    for (const code of ["APPOINTMENT_OUTSIDE_AVAILABILITY", "APPOINTMENT_CAPACITY_REACHED", "APPOINTMENT_INVALID_INTERVAL", "appointment_whatsapp_enqueue", "appointment_status_automation"])
+    for (const code of ["APPOINTMENT_OUTSIDE_AVAILABILITY", "APPOINTMENT_CAPACITY_REACHED", "APPOINTMENT_INVALID_INTERVAL", "appointment_whatsapp_enqueue"])
       expect(api).toContain(code);
     expect(api).toContain("Math.floor(Date.now() / 600_000)");
   });
 
   it("persists the O.S. fields the screen already sent and keeps the visit, charge and side effects in step", () => {
     const os = read("../api/src/service-orders/service-orders.service.ts");
-    for (const piece of ["data.priority = params.data.priority", "data.cancellationReason = reason", "data.outcomeSummary", "data.startedAt = new Date()", "data.finishedAt = new Date()", "closeLinkedAppointment", "service_order_done_automation", "resolveDueDateForServiceOrder({"])
+    for (const piece of ["data.priority = params.data.priority", "data.cancellationReason = reason", "data.outcomeSummary", "data.startedAt = new Date()", "data.finishedAt = new Date()", "closeLinkedAppointment", "resolveDueDateForServiceOrder({"])
       expect(os).toContain(piece);
     expect(read("client/src/lib/validations.ts")).toContain("mínimo de 3 caracteres");
     expect(read("client/src/components/ServiceOrderMaterials.tsx")).toContain("data-materials-close-note");

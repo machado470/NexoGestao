@@ -19,7 +19,7 @@ describeRealIntegration('Organization member administration with PostgreSQL and 
   jest.setTimeout(30000)
   const prisma = new PrismaClient()
   const secret = 'member-tests-only-explicit-secret'
-  const jwt = new JwtService({ secret })
+  const jwt = new JwtService({ secret, signOptions: { expiresIn: '1h' } })
   const orgIds: string[] = []
   let app: INestApplication
   let orgId: string
@@ -44,11 +44,14 @@ describeRealIntegration('Organization member administration with PostgreSQL and 
     const id = randomUUID()
     await prisma.organization.create({ data: { id, name: 'Member test', slug: `member-${id}` } })
     orgIds.push(id)
+    // Três pessoas por empresa: acima do limite do plano gratuito.
+    const plan = await prisma.plan.upsert({ where: { name: 'PRO' }, update: {}, create: { name: 'PRO', displayName: 'Pro', priceCents: 0 } })
+    await prisma.subscription.create({ data: { orgId: id, planId: plan.id, status: 'ACTIVE', currentPeriodStart: new Date(), currentPeriodEnd: new Date(Date.now() + 86_400_000) } })
     return id
   }
   async function member(role: UserRole, tenant = orgId) {
     return prisma.user.create({ data: {
-      orgId: tenant, role, email: `${randomUUID()}@members.test`, active: true, password: 'test-password-hash',
+      orgId: tenant, role, email: `${randomUUID()}@members.test`, active: true, password: 'test-password-hash', emailVerifiedAt: new Date(),
       person: { create: { orgId: tenant, name: 'Member', role: 'TECH', active: true } },
     }, include: { person: true } })
   }
@@ -60,6 +63,7 @@ describeRealIntegration('Organization member administration with PostgreSQL and 
   })
   afterAll(async () => {
     await app?.close()
+    await prisma.subscription.deleteMany({ where: { orgId: { in: orgIds } } })
     await prisma.auditEvent.deleteMany({ where: { orgId: { in: orgIds } } })
     await prisma.person.deleteMany({ where: { orgId: { in: orgIds } } })
     await prisma.user.deleteMany({ where: { orgId: { in: orgIds } } })

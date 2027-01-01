@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { actorSession } from '../auth/actor-session'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
 import { Roles } from '../auth/decorators/roles.decorator'
@@ -149,7 +150,7 @@ export class ExecutionController {
   }
 
   @Post('mode')
-  @Roles('ADMIN', 'MANAGER')
+  @Roles('ADMIN')
   async updateMode(
     @Org() orgId: string,
     @User() user: any,
@@ -163,50 +164,18 @@ export class ExecutionController {
       throw new BadRequestException('mode inválido')
     }
 
-    let modeChange: { before: ExecutionMode; after: ExecutionMode } | null = null
-    let policyChange:
-      | {
-          before: ExecutionPolicyConfig
-          after: ExecutionPolicyConfig
-          persistedOverride: Partial<ExecutionPolicyConfig>
-        }
-      | null = null
-
-    if (body?.mode) {
-      modeChange = await this.config.setExecutionModeForOrg(orgId, body.mode)
-    } else if (body?.resetToDefault) {
-      modeChange = await this.config.setExecutionModeForOrg(orgId, this.config.getDefaultMode())
+    const policy = body.policy !== undefined ? sanitizePolicyPatch(body.policy) : undefined
+    if (body.mode === undefined && !body.resetToDefault && !policy) {
+      return { ok: true, mode: await this.config.getExecutionMode({ orgId }), policy: await this.config.getPolicyConfig({ orgId }) }
     }
-
-    if (body?.policy !== undefined) {
-      const sanitized = sanitizePolicyPatch(body.policy)
-      policyChange = await this.config.setPolicyOverrideForOrg(orgId, sanitized)
-    }
-
-    if (modeChange || policyChange) {
-      await this.config.recordConfigHistory({
-        orgId,
-        actorUserId: typeof user?.id === 'string' ? user.id : null,
-        actorEmail: typeof user?.email === 'string' ? user.email : null,
-        source: 'execution.mode.update',
-        context: body?.resetToDefault ? 'reset_to_default' : 'manual_update',
-        before: {
-          mode: modeChange?.before,
-          policy: policyChange?.before,
-        },
-        after: {
-          mode: modeChange?.after,
-          policy: policyChange?.after,
-          persistedPolicyOverride: policyChange?.persistedOverride,
-        },
-      })
-    }
-
-    return {
-      ok: true,
-      mode: await this.config.getExecutionMode({ orgId }),
-      policy: await this.config.getPolicyConfig({ orgId }),
-    }
+    const updated = await this.config.updateConfigForOrg({
+      orgId,
+      actor: actorSession(user),
+      mode: body.mode,
+      resetToDefault: body.resetToDefault === true,
+      policy,
+    })
+    return { ok: true, ...updated }
   }
 
   @Get('mode-history')

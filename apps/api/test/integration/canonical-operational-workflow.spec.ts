@@ -42,7 +42,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET must be explicitly configured for integration tests')
   }
-  const jwt = new JwtService({ secret: process.env.JWT_SECRET })
+  const jwt = new JwtService({ secret: process.env.JWT_SECRET, signOptions: { expiresIn: '1h' } })
 
   const primaryOrgId = randomUUID()
   const secondaryOrgId = randomUUID()
@@ -810,7 +810,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
     const originalSettings = await request(app.getHttpServer()).get('/organization-settings').set(mainAuth).expect(200)
     const updatedName = `Workflow QA ${primaryOrgId}`
     try {
-      await request(app.getHttpServer()).patch('/organization-settings').set(mainAuth).send({ name: updatedName }).expect(200)
+      await request(app.getHttpServer()).patch('/organization-settings').set(mainAuth).send({ name: updatedName, expected: { name: originalSettings.body.name } }).expect(200)
       const reloadedSettings = await request(app.getHttpServer()).get('/organization-settings').set(mainAuth).expect(200)
       expect(reloadedSettings.body.name).toBe(updatedName)
       const viewerId = randomUUID(), viewerPersonId = randomUUID()
@@ -820,7 +820,7 @@ describeRealIntegration('Canonical Operational Workflow (e2e)', () => {
       await request(app.getHttpServer()).patch('/organization-settings').auth(viewerToken, { type: 'bearer' }).send({ name: 'Unauthorized edit' }).expect(403)
       expect((await prisma.organization.findUniqueOrThrow({ where: { id: primaryOrgId } })).name).toBe(updatedName)
     } finally {
-      await request(app.getHttpServer()).patch('/organization-settings').set(mainAuth).send({ name: originalSettings.body.name }).expect(200)
+      await request(app.getHttpServer()).patch('/organization-settings').set(mainAuth).send({ name: originalSettings.body.name, expected: { name: updatedName } }).expect(200)
     }
     const restoredSettings = await request(app.getHttpServer()).get('/organization-settings').set(mainAuth).expect(200)
     expect(restoredSettings.body.name).toBe(originalSettings.body.name)

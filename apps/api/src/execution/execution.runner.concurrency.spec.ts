@@ -128,6 +128,8 @@ describe('ExecutionRunner multi-instance concurrency', () => {
               jest.fn().mockResolvedValue('automatic'),
             getPolicyConfig:
               jest.fn().mockResolvedValue(policy),
+            readPersisted:
+              jest.fn().mockResolvedValue({ mode: 'automatic', policy, override: {} }),
             getBlockedRecentCooldownMs:
               jest.fn().mockReturnValue(60_000),
           } as any,
@@ -220,7 +222,7 @@ describe('ExecutionRunner multi-instance concurrency', () => {
        */
       expect(tenantLimit).toHaveBeenCalledTimes(1)
 
-      expect(tx.$queryRaw).toHaveBeenCalledTimes(2)
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(3) // 1 do owner e 1 do segundo pedido (chave) + 1 da configuração
 
       const sql = String(
         tx.$queryRaw.mock.calls[0][0]

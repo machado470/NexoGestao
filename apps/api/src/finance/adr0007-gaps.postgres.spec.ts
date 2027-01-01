@@ -1,3 +1,4 @@
+import { actorSession } from '../auth/actor-session'
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common'
 import { PrismaClient } from '@prisma/client'
 import { randomUUID as uuid } from 'crypto'
@@ -24,7 +25,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   const tz = 'America/Sao_Paulo'
   let db: PrismaClient, disputes: PaymentDisputesService, reports: FinancialReportsService, ledger: FinancialLedgerService
   let expenses: ExpensesService, commerce: CommerceService
-  const org = uuid(), foreign = uuid(), admin = uuid()
+  const org = uuid(), foreign = uuid(), admin = uuid(), adminPerson = uuid()
   const timeline = { log: jest.fn(async () => undefined) }
   const p = localParts(new Date(), tz)
   const two = (n: number) => String(n).padStart(2, '0')
@@ -49,7 +50,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   beforeAll(async () => {
     db = new PrismaClient({ datasources: { db: { url } } })
     await db.organization.createMany({ data: [org, foreign].map((id) => ({ id, name: 'Lacunas §36 ' + id.slice(0, 4), slug: id, currency: 'BRL', timezone: tz })) })
-    await db.user.create({ data: { id: admin, orgId: org, role: 'ADMIN', active: true, email: `u-${admin}@exemplo.invalid` } })
+    await db.user.create({ data: { id: admin, orgId: org, role: 'ADMIN', active: true, email: `u-${admin}@exemplo.invalid`, person: { create: { id: adminPerson, orgId: org, name: 'Administrador', role: 'Gestão' } } } as any })
     disputes = new PaymentDisputesService(db as any, timeline as any)
     reports = new FinancialReportsService(db as any)
     ledger = new FinancialLedgerService(db as any)
@@ -69,7 +70,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   })
   afterAll(async () => {
     const where = { orgId: { in: [org, foreign] } }
-    for (const model of ['paymentDispute', 'auditEvent', 'receiptSettlement', 'financialReceiptEntry', 'paymentRefund', 'payment', 'charge', 'customer', 'expense', 'user'])
+    for (const model of ['paymentDispute', 'auditEvent', 'receiptSettlement', 'financialReceiptEntry', 'paymentRefund', 'payment', 'charge', 'customer', 'expense', 'person', 'user'])
       await (db as any)[model].deleteMany({ where })
     await db.organization.deleteMany({ where: { id: { in: [org, foreign] } } })
     await db.$disconnect()
@@ -200,10 +201,10 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     expect((await reports.retroactiveChanges(foreign, cur.key)).items.map((i: any) => i.kind)).toEqual(['RECEIPT_ENTRY'])
 
     // A timezone change is listed as affecting every month.
-    await new OrganizationSettingsService(db as any).updateOrganizationSettings(org, { timezone: 'America/Manaus' } as any, { userId: admin, personId: null })
+    await new OrganizationSettingsService(db as any).updateOrganizationSettings(org, { timezone: 'America/Manaus', expected: { timezone: tz } } as any, actorSession({ sub: admin, personId: adminPerson, orgId: org, sessionVersion: 0, exp: 4_102_444_800 }))
     const tzReport = await reports.retroactiveChanges(org, cur.key)
     expect(tzReport.items.find((i: any) => i.kind === 'TIMEZONE_CHANGED')).toMatchObject({ affectedMonth: '*', detail: expect.stringContaining('America/Sao_Paulo') })
-    await new OrganizationSettingsService(db as any).updateOrganizationSettings(org, { timezone: tz } as any, { userId: admin, personId: null })
+    await new OrganizationSettingsService(db as any).updateOrganizationSettings(org, { timezone: tz, expected: { timezone: 'America/Manaus' } } as any, actorSession({ sub: admin, personId: adminPerson, orgId: org, sessionVersion: 0, exp: 4_102_444_800 }))
   })
 
   it('G3: financial health keeps its numbers and shows the official result with the differences explained', async () => {
