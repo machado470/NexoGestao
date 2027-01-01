@@ -71,6 +71,8 @@ node dist/maintenance/maintenance.cli.js restore --org ID --from 2026-02 --to 20
 `preview` não grava. `archive`, `verify` e `restore` não apagam. `policy`, `apply` e `prune` só depois de aprovação formal.
 Sem argumentos, a ferramenta lista todos os comandos.
 
+Cada lote apaga no máximo 1.000 registros. Se o banco informar mais que isso, o lote é desfeito e a execução termina como falha.
+
 Interrompido, basta repetir: mês já arquivado é só conferido, descarte continua do que restou e recuperação não duplica.
 
 ## Limites
