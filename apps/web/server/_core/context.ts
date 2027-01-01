@@ -36,7 +36,7 @@ export type Context = TrpcContext;
 class NexoBootstrapError extends Error {
   public readonly kind: "unavailable" | "upstream" | "malformed" | "forbidden" | "limited";
 
-  constructor(message: string, kind: NexoBootstrapError["kind"]) {
+  constructor(message: string, kind: NexoBootstrapError["kind"], public readonly retryAfter?: string) {
     super(message);
     this.name = "NexoBootstrapError";
     this.kind = kind;
@@ -288,7 +288,7 @@ export async function fetchNexoMe(req: any) {
         }
 
         if (response.status === 403) throw new NexoBootstrapError("Forbidden", "forbidden");
-        if (response.status === 429) throw new NexoBootstrapError("Rate limited", "limited");
+        if (response.status === 429) throw new NexoBootstrapError("Rate limited", "limited", response.headers?.get?.("retry-after") ?? undefined);
         const errorKind = response.status >= 500 ? "upstream" : "malformed";
         logWithSuppression(
           `status:${response.status}`,

@@ -110,7 +110,7 @@ function officialLabel(value?: string | null) {
 
 export default function CalendarPage() {
   const premiumSkin = isPremiumSkinEnabled();
-  const { timezone } = useOrganizationLocale();
+  const { timezone, loading: localeLoading } = useOrganizationLocale();
   const search = useSearch();
   const requestedDay = new URLSearchParams(search).get("date");
   const initialDay = premiumSkin && requestedDay && organizationDayRange(requestedDay, timezone) ? requestedDay : undefined;
@@ -554,9 +554,9 @@ export default function CalendarPage() {
                 ) : null}
                 {(appointmentsQuery.data?.meta.pages ?? 0) > 1 ? <div className="flex flex-wrap items-center gap-3 pb-3"><Button variant="outline" disabled={calendarPage <= 1 || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page - 1)}>Anterior</Button><span>Página {calendarPage} de {appointmentsQuery.data?.meta.pages} dos agendamentos deste período</span><Button variant="outline" disabled={calendarPage >= (appointmentsQuery.data?.meta.pages ?? 0) || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page + 1)}>Próxima</Button></div> : null}
                 <div className={cn("overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-2 md:block", premiumSkin && viewMode === "dayGridMonth" ? "block" : "hidden")}>
-                  <div className={premiumSkin && viewMode === "dayGridMonth" ? "min-w-0 md:min-w-[640px]" : "min-w-[640px]"}><FullCalendar
+                  <div className={premiumSkin && viewMode === "dayGridMonth" ? "min-w-0 md:min-w-[640px]" : "min-w-[640px]"}>{!timezone ? <AppPageLoadingState description={localeLoading ? "Carregando o fuso da empresa..." : "Horário indisponível até a confirmação do fuso da empresa."} /> : <FullCalendar
                     ref={calendarRef}
-                    timeZone={timezone ?? "local"}
+                    timeZone={timezone}
                     plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, luxon3Plugin]}
                     initialView={viewMode}
                     initialDate={initialDay}
@@ -585,7 +585,7 @@ export default function CalendarPage() {
                         </span>
                       </div>
                     )}
-                  /></div>
+                  />}</div>
                 </div>
                 <div
                   className="space-y-2 md:hidden"

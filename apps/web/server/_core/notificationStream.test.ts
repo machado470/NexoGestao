@@ -78,4 +78,26 @@ describe("notification SSE BFF proxy", () => {
       expect((await nativeFetch(`${baseUrl}/api/notifications/stream`, { headers: { Authorization: "Bearer token" } })).status).toBe(status);
     }
   });
+
+  it("repassa 429 com a espera do upstream, sem o corpo dele", async () => {
+    for (const wait of ["60", "Fri, 01 Jan 2027 12:00:30 GMT"]) {
+      upstreamFetch.mockResolvedValueOnce(new Response("segredo interno", { status: 429, headers: { "Retry-After": wait } }));
+      const response = await nativeFetch(`${baseUrl}/api/notifications/stream`, { headers: { Authorization: "Bearer token" } });
+      expect(response.status).toBe(429); expect(response.headers.get("retry-after")).toBe(wait);
+      expect(response.headers.get("content-type")).toContain("application/json"); expect(await response.text()).not.toContain("segredo");
+    }
+  });
+  it("descarta espera inválida e mantém outras falhas como indisponibilidade", async () => {
+    upstreamFetch.mockResolvedValueOnce(new Response("", { status: 429, headers: { "Retry-After": "60, 1" } }));
+    const odd = await nativeFetch(`${baseUrl}/api/notifications/stream`, { headers: { Authorization: "Bearer token" } });
+    expect(odd.status).toBe(429); expect(odd.headers.get("retry-after")).toBeNull();
+    upstreamFetch.mockResolvedValueOnce(new Response("", { status: 500, headers: { "Retry-After": "9" } }));
+    const broken = await nativeFetch(`${baseUrl}/api/notifications/stream`, { headers: { Authorization: "Bearer token" } });
+    expect(broken.status).toBe(503); expect(broken.headers.get("retry-after")).toBeNull();
+  });
+  it.each([["limited", 429], ["forbidden", 403], ["unavailable", 503], ["upstream", 503]])("conferência da sessão %s responde %i", async (kind, status) => {
+    vi.mocked(fetchNexoMe).mockRejectedValueOnce(Object.assign(new Error("x"), { kind, retryAfter: kind === "limited" ? "12" : undefined }));
+    const response = await nativeFetch(`${baseUrl}/api/notifications/stream`, { headers: { Authorization: "Bearer token" } });
+    expect(response.status).toBe(status); expect(response.headers.get("retry-after")).toBe(kind === "limited" ? "12" : null); expect(upstreamFetch).not.toHaveBeenCalled();
+  });
 });

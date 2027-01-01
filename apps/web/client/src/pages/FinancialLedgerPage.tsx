@@ -71,7 +71,7 @@ export function FinancialLedgerPage() {
   const { timezone } = useOrganizationLocale();
   const [selectedMonth, setMonth] = useState("");
   const month = selectedMonth || organizationToday(timezone).slice(0, 7);
-  const summary = trpc.ledger.summary.useQuery({ month }, { retry: false });
+  const summary = trpc.ledger.summary.useQuery({ month }, { retry: false, enabled: month !== "" });
   const money = (cents: number | null | undefined, currency?: string) => formatRecordedMoney(cents, currency, "—");
   const monitor = trpc.ledger.monitor.useQuery(undefined, { retry: false, enabled: premiumSkin });
   const [view, setView] = useState<LedgerArea>(() => ledgerAreaOf(typeof window === "undefined" ? "" : window.location.hash) ?? "summary");
@@ -111,7 +111,7 @@ export function FinancialLedgerPage() {
         Mês
         <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
       </label>}
-      {!timezone && <p role="note" className={muted}>Fuso da empresa ainda não confirmado; o mês padrão usa a data do dispositivo. Para confirmar novas liquidações, defina o fuso da empresa em Configurações.</p>}
+      {!timezone && <p role="note" className={muted}>Fuso da empresa ainda não confirmado: escolha o mês ou aguarde a confirmação. Para confirmar novas liquidações, defina o fuso da empresa em Configurações.</p>}
       {premiumSkin && monitor.data && monitor.data.state !== "OK" && view !== "recon" ? (
         <div role="alert" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--danger)] p-3 text-sm">
           <span className="min-w-0 font-medium text-[var(--danger)]">{monitorStateLabel[monitor.data.state]}</span>

@@ -12048,7 +12048,7 @@
    "kind": "testes",
    "id": "apps/api",
    "state": "implementado",
-   "files": 429,
+   "files": 431,
    "source": {
     "path": "apps/api",
     "line": null,
@@ -12059,7 +12059,7 @@
    "kind": "testes",
    "id": "apps/web",
    "state": "implementado",
-   "files": 285,
+   "files": 287,
    "source": {
     "path": "apps/web",
     "line": null,
@@ -13540,7 +13540,7 @@
    "flag": false,
    "source": {
     "path": "apps/web/client/src/components/MainLayout.tsx",
-    "line": 248,
+    "line": 251,
     "commit": "9b82210"
    }
   },
@@ -14681,5 +14681,5 @@
    }
   }
  ],
- "contentDigest": "8db04ba33724aceb"
+ "contentDigest": "89c31b0478a77dc5"
 }

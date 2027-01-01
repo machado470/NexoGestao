@@ -28,6 +28,7 @@ function RefundButton({ payments, limitCents, currency, onSaved }: { payments: P
   const form = useCommerceForm(
     { paymentId: first?.id ?? "", amount: first ? centsToMoneyInput(first.refundableCents) : "", date: today, reason: "" },
     values => {
+      if (!today) throw new Error("Aguarde a confirmação do fuso da empresa.");
       const payment = chosen(values), amountCents = parseMoneyInputToCents(values.amount);
       if (!payment) throw new Error("Escolha o pagamento que foi devolvido.");
       if (!amountCents) throw new Error("Informe o valor devolvido, como 54,00.");

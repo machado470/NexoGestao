@@ -39,6 +39,15 @@ export const SKIP_ALL_THROTTLERS = { [DEFAULT_THROTTLER]: true, [ANONYMOUS_THROT
 export const SENSITIVE_THROTTLE = 'nexo:throttle:sensitive'
 export const SensitiveThrottle = () => SetMetadata(SENSITIVE_THROTTLE, true)
 
+/**
+ * Reads that every page makes (company preferences, own commercial entitlements, notification list and stream).
+ * The default of 10/min refused people with a few tabs open. The higher limit exists only for requests carrying a
+ * verified session and is counted in that session's own bucket; without one, the route keeps the limit it had.
+ */
+export const SESSION_READ_LIMIT = 120
+export const SESSION_READ_THROTTLE = 'nexo:throttle:session-read'
+export const SessionReadThrottle = () => SetMetadata(SESSION_READ_THROTTLE, true)
+
 const IDENTITY = Symbol('nexoThrottleIdentity')
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32)
@@ -107,7 +116,7 @@ export class NexoThrottlerGuard extends ThrottlerGuard {
         // The anonymous ceiling is always per peer IP, even where a route keys "default" by account.
         return await super.handleRequest({ ...requestProps, getTracker: (r: Record<string, any>) => peerTracker(r) })
       }
-      return await super.handleRequest(requestProps)
+      return await super.handleRequest({ ...requestProps, limit: this.sessionReadLimit(requestProps) })
     } catch (error) {
       if (error instanceof ThrottlerStorageUnavailableException) {
         const { res } = this.getRequestResponse(requestProps.context)
@@ -115,6 +124,11 @@ export class NexoThrottlerGuard extends ThrottlerGuard {
       }
       throw error
     }
+  }
+
+  private sessionReadLimit({ context, limit }: ThrottlerRequest): number {
+    if (!this.reflector.get<boolean>(SESSION_READ_THROTTLE, context.getHandler())) return limit
+    return this.sessionIdentity(context.switchToHttp().getRequest()) ? Math.max(limit, SESSION_READ_LIMIT) : limit
   }
 
   /** Same hashed key as the library; sensitive routes are tagged so storage applies their failure policy. */

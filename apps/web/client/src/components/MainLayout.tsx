@@ -68,6 +68,7 @@ import {
   resolveSidebarToggleA11y,
   type SidebarMode,
 } from "@/components/sidebarLayout";
+import { isWaitingToRead, useReadAfterWait } from "@/lib/retry-after";
 import { trpc } from "@/lib/trpc";
 import { useNotificationStream } from "@/hooks/useNotificationStream";
 import { GlobalSearch } from "@/components/GlobalSearch";
@@ -160,6 +161,7 @@ export function MainLayout({ children }: MainLayoutProps) {
     { page: 1, limit: 6, category: "all" },
     { enabled: isAuthenticated, retry: false },
   );
+  useReadAfterWait(notificationQuery);
   // MOD-06a: direitos comerciais efetivos (somente leitura). Falha aberta: sem dados, a
   // navegação segue só o RBAC.
   const entitlementsQuery = trpc.billing.entitlements.useQuery(undefined, {
@@ -222,8 +224,9 @@ export function MainLayout({ children }: MainLayoutProps) {
   const localNotificationCount = useNotificationStore(state => state.notifications.length);
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
   const notificationStreamStatus = useNotificationStream(isAuthenticated, () => {
+    // Lista recusada há pouco: a releitura já está marcada para o fim da espera pedida pelo servidor.
     void Promise.all([
-      trpcUtils.dashboard.notificationCenter.list.invalidate(),
+      isWaitingToRead(notificationQuery) ? undefined : trpcUtils.dashboard.notificationCenter.list.invalidate(),
       trpcUtils.dashboard.notificationCenter.unreadCount.invalidate(),
       trpcUtils.dashboard.notifications.invalidate(),
     ]);
@@ -790,6 +793,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                           <span>Notificações</span>
                           <span className="text-xs font-normal text-[var(--text-muted)]">
                             {notificationStreamStatus === "connected" ? "Atualização em tempo real ativa" :
+                              notificationStreamStatus === "limited" ? "Atualização em tempo real em espera" :
                               notificationStreamStatus === "reconnecting" || notificationStreamStatus === "connecting" ? "Reconectando atualizações…" :
                                 "Dados disponíveis por consulta"}
                           </span>

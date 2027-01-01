@@ -1,0 +1,33 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextReadAttemptAt, retryAfterMs, waitUntil } from "./retry-after";
+
+describe("espera pedida pelo servidor", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2027-01-01T12:00:00Z")); });
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["60", 60_000], [" 5 ", 5_000], ["Fri, 01 Jan 2027 12:00:30 GMT", 30_000],
+    ["Fri, 01 Jan 2027 11:59:00 GMT", null], ["0", null], ["-3", null], ["1.5", null], ["amanhã", null], ["", null], [null, null],
+  ])("lê %s", (raw, expected) => expect(retryAfterMs(raw)).toBe(expected));
+
+  it("espera o prazo inteiro mesmo quando passa do teto de um temporizador", async () => {
+    const done = vi.fn(); const days = 40 * 86_400_000;
+    void waitUntil(Date.now() + days, new AbortController().signal).then(done);
+    await vi.advanceTimersByTimeAsync(days - 1_000); expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000); expect(done).toHaveBeenCalledOnce(); expect(vi.getTimerCount()).toBe(0);
+  });
+  it("cancelar não deixa temporizador", async () => {
+    const abort = new AbortController(); const wait = waitUntil(Date.now() + 90_000, abort.signal);
+    abort.abort(); await wait; expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const failed = (httpStatus: number | undefined, retryAfterSeconds?: number, errorUpdateCount = 1) =>
+    ({ isError: true, error: { data: { httpStatus, retryAfterSeconds } }, errorUpdatedAt: Date.now(), errorUpdateCount });
+  it("leitura recusada volta só depois do prazo; acesso negado não volta sozinho", () => {
+    expect(nextReadAttemptAt(failed(429, 60))).toBe(Date.now() + 60_000);
+    expect(nextReadAttemptAt(failed(503))).toBe(Date.now() + 30_000);
+    expect(nextReadAttemptAt(failed(undefined, undefined, 9))).toBe(Date.now() + 300_000);
+    expect(nextReadAttemptAt(failed(401))).toBeNull(); expect(nextReadAttemptAt(failed(403))).toBeNull();
+    expect(nextReadAttemptAt({ ...failed(429, 60), isError: false })).toBeNull();
+  });
+});

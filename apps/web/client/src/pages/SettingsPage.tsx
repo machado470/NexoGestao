@@ -33,6 +33,8 @@ import { OrganizationAccessSection } from "@/components/OrganizationAccessSectio
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { normalizeObjectPayload } from "@/lib/query-helpers";
+import { useQueryClient } from "@tanstack/react-query";
+import { organizationLocaleKey } from "@/lib/organization-locale-state";
 import { trpc } from "@/lib/trpc";
 import {
   hasSettingsChanges,
@@ -72,6 +74,7 @@ export default function SettingsPage() {
   const { isAuthenticated, role } = useAuth();
   const showConnections = isPremiumSkinEnabled() && isAuthenticated && role === "ADMIN" && !teamSection;
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
   const settingsQuery = trpc.settings.get.useQuery(undefined, {
     enabled: isAuthenticated && !teamSection,
     retry: false,
@@ -97,7 +100,9 @@ export default function SettingsPage() {
       if (!confirmed) return;
       utils.settings.get.setData(undefined, data);
       dispatch({ type: "confirmed", values: confirmed });
-      void utils.settings.displayPreferences.invalidate();
+      // O fuso novo vale na hora; a releitura em seguida confere com o servidor.
+      queryClient.setQueriesData({ queryKey: organizationLocaleKey() }, { timezone: confirmed.timezone, currency: confirmed.currency });
+      void queryClient.invalidateQueries({ queryKey: organizationLocaleKey() });
       setReviewOpen(false);
       toast.success("Configurações da empresa salvas.");
     },

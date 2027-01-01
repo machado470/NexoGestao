@@ -419,6 +419,7 @@ export function FinancialHealthPage() {
   const form = useCommerceForm(
     { title: "", amount: "", date: "" },
     v => {
+      if (!timezone) throw new Error("Aguarde a confirmação do fuso da empresa.");
       const date = parseLocalDateTimeInput(
         `${v.date}T12:00`,
         undefined,

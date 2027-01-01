@@ -1,4 +1,4 @@
-import { formatOrganizationDate } from "@/lib/organization-locale";
+import { UNAVAILABLE_TIME, formatOrganizationDate } from "@/lib/organization-locale";
 import { organizationToday } from "@/lib/local-date-time";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import type { CashSession, PosPaymentMethod, PosSaleDetail } from "@shared/pos";
@@ -96,6 +96,7 @@ export const refusalText = (error: unknown, fallback: string) => (error instance
 
 /** "hoje às 10:26", "ontem às 16:02", "29/12 às 13:04", no fuso da empresa. */
 export function when(at: string, timezone: string | undefined, now = new Date()) {
+  if (!timezone) return UNAVAILABLE_TIME.toLocaleLowerCase("pt-BR");
   const time = formatOrganizationDate(at, timezone, "--:--", { hour: "2-digit", minute: "2-digit" });
   const day = organizationToday(timezone, new Date(at)), today = organizationToday(timezone, now);
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);

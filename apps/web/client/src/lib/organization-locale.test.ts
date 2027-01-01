@@ -4,8 +4,12 @@ import {
   formatRecordedMoney,
   formatRecordedTotal,
 } from "./organization-locale";
+import { agendaTimelineTime } from "../components/appointments/agenda-timeline";
+import { when } from "../components/pos/pos-rules";
+import { waitingDays, waitingText } from "../components/shipping/picking-rules";
 import {
   organizationDayRange,
+  organizationToday,
   parseLocalDateTimeInput,
   toLocalDateTimeInput,
 } from "./local-date-time";
@@ -92,5 +96,13 @@ describe("organization timezone and recorded currency", () => {
     expect(formatRecordedMoney(NaN, "BRL")).toBe(
       "Moeda ou valor não informado"
     );
+  });
+  it("sem fuso confirmado não usa o relógio do aparelho", () => {
+    expect(formatOrganizationDate("2026-11-17T01:00:00Z", undefined)).toBe("Horário indisponível");
+    expect(formatOrganizationDate(null, undefined, "Sem data")).toBe("Sem data");
+    expect(organizationToday(undefined, new Date("2026-11-17T01:00:00Z"))).toBe("");
+    expect(agendaTimelineTime("2026-11-17T01:00:00Z", "2026-11-17T02:00:00Z")).toBeNull();
+    expect(when("2026-11-17T01:00:00Z", undefined)).toBe("horário indisponível");
+    expect(waitingText(waitingDays("", ""))).toBe("Espera indisponível");
   });
 });

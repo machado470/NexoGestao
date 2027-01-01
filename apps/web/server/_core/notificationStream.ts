@@ -6,6 +6,19 @@ import { internalApiHeaders } from "./internalAuth";
 const SAFE_EVENT_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const MAX_UPSTREAM_CHUNK_BYTES = 1024 * 1024;
 
+/** Só segundos inteiros ou data HTTP; qualquer outro texto do upstream é descartado. */
+function safeRetryAfter(raw: string | null | undefined): string | null {
+  const value = raw?.trim() ?? "";
+  if (/^[1-9]\d{0,8}$/.test(value)) return value;
+  return /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(value) && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+function refuse(res: Response, status: number, error: string, retryAfter?: string | null) {
+  const wait = status === 429 || status === 503 ? safeRetryAfter(retryAfter) : null;
+  if (wait) res.setHeader("Retry-After", wait);
+  res.status(status).json({ error });
+}
+
 function waitForDrain(res: Response, signal: AbortSignal) {
   return new Promise<boolean>(resolve => {
     const finish = (drained: boolean) => {
@@ -25,7 +38,13 @@ export function registerNotificationStreamRoute(app: Express) {
     if (!token) { res.status(401).json({ error: "Não autenticado" }); return; }
     let session;
     try { session = await fetchNexoMe(req); }
-    catch { res.status(503).json({ error: "Sessão temporariamente indisponível" }); return; }
+    catch (error) {
+      const { kind, retryAfter } = (error ?? {}) as { kind?: string; retryAfter?: string };
+      if (kind === "forbidden") refuse(res, 403, "Acesso negado");
+      else if (kind === "limited") refuse(res, 429, "Muitas solicitações", retryAfter);
+      else refuse(res, 503, "Sessão temporariamente indisponível");
+      return;
+    }
     if (!session) { res.status(401).json({ error: "Não autenticado" }); return; }
     if (!session.organizationId) { res.status(403).json({ error: "Sessão sem organização" }); return; }
 
@@ -49,8 +68,9 @@ export function registerNotificationStreamRoute(app: Express) {
         signal: abort.signal,
       });
       if (!upstream.ok || !upstream.body) {
-        res.status([401, 403, 503].includes(upstream.status) ? upstream.status : 503)
-          .json({ error: "Stream indisponível" }); return;
+        void upstream.body?.cancel().catch(() => undefined);
+        const known = [401, 403, 429, 503].includes(upstream.status);
+        refuse(res, known ? upstream.status : 503, upstream.status === 429 ? "Muitas solicitações" : "Stream indisponível", known ? upstream.headers.get("retry-after") : null); return;
       }
       res.status(200).set({
         "Content-Type": upstream.headers.get("content-type") ?? "text/event-stream; charset=utf-8",

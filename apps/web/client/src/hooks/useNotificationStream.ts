@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { retryAfterMs, waitUntil } from "@/lib/retry-after";
 
-export type NotificationStreamStatus = "connecting" | "connected" | "reconnecting" | "disconnected" | "unauthorized" | "forbidden" | "degraded";
+export type NotificationStreamStatus = "connecting" | "connected" | "reconnecting" | "disconnected" | "unauthorized" | "forbidden" | "degraded" | "limited";
 export type ParsedSseEvent = { id?: string; event: string; data: string };
 const MAX_SSE_BUFFER = 256 * 1024;
 const SAFE_EVENT_ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -28,6 +29,11 @@ export function parseSseBuffer(buffer: string): { events: ParsedSseEvent[]; rest
   return { events, rest };
 }
 
+/** Cada releitura atinge todas as abas abertas: avisos seguidos são agrupados e aba escondida espera voltar. */
+export const SYNC_INTERVAL_MS = 5_000;
+/** Espera pedida pelo servidor. Fica com o escopo, para remontar a tela não furar o prazo. */
+type StreamGate = { until: number; status: "limited" | "degraded" };
+const openGate = (): StreamGate => ({ until: 0, status: "degraded" });
 type StreamListener = { onStatus: (status: NotificationStreamStatus) => void; onSynchronize: () => void };
 /** Cada página monta o próprio layout. Este intervalo cobre a troca de rota sem fechar e reabrir a conexão. */
 export const STREAM_LINGER_MS = 3_000;
@@ -40,6 +46,7 @@ export function createNotificationStream(linger = STREAM_LINGER_MS) {
   let stop: (() => void) | null = null;
   let closing: ReturnType<typeof setTimeout> | undefined;
   let missed = false;
+  let gate = openGate(); let gateScope: string | null = null;
   const setStatus = (next: NotificationStreamStatus) => { status = next; listeners.forEach(item => item.onStatus(next)); };
   const synchronize = () => { if (listeners.size) listeners.forEach(item => item.onSynchronize()); else missed = true; };
   const close = () => {
@@ -54,7 +61,10 @@ export function createNotificationStream(linger = STREAM_LINGER_MS) {
       listeners.add(listener);
       // Sessão recusada (401/403) encerra o laço: uma nova montagem tenta de novo, como antes.
       if (stop && (status === "unauthorized" || status === "forbidden")) { stop(); stop = null; }
-      if (!stop) { scope = nextScope; stop = openStream(setStatus, synchronize); }
+      if (!stop) {
+        if (gateScope !== nextScope) { gate = openGate(); gateScope = nextScope; }
+        scope = nextScope; stop = openStream(setStatus, synchronize, gate);
+      }
       else {
         listener.onStatus(status);
         if (missed) { missed = false; listener.onSynchronize(); }
@@ -70,11 +80,19 @@ export function createNotificationStream(linger = STREAM_LINGER_MS) {
 }
 const sharedStream = createNotificationStream();
 
-function openStream(setStatus: (status: NotificationStreamStatus) => void, synchronize: () => void): () => void {
+function openStream(setStatus: (status: NotificationStreamStatus) => void, synchronize: () => void, gate: StreamGate): () => void {
   const lifecycle = new AbortController(); let active: AbortController | null = null;
   let lastEventId: string | undefined; let attempt = 0; let syncTimer: ReturnType<typeof setTimeout> | undefined;
   const seen = new Set<string>();
-  const coalescedSync = () => { if (!syncTimer) syncTimer = setTimeout(() => { syncTimer = undefined; synchronize(); }, 150); };
+  let lastSync = Number.NEGATIVE_INFINITY;
+  const coalescedSync = () => {
+    if (syncTimer || document.visibilityState === "hidden") return; // voltar à aba sempre sincroniza
+    syncTimer = setTimeout(() => {
+      syncTimer = undefined;
+      if (document.visibilityState === "hidden") return;
+      lastSync = Date.now(); synchronize();
+    }, Math.max(150, lastSync + SYNC_INTERVAL_MS - Date.now()));
+  };
   const wait = (ms: number) => new Promise<void>(resolve => {
     const timer = setTimeout(resolve, ms); lifecycle.signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
   });
@@ -86,6 +104,8 @@ function openStream(setStatus: (status: NotificationStreamStatus) => void, synch
   const run = async () => {
     while (!lifecycle.signal.aborted) {
       await online(); if (lifecycle.signal.aborted) break;
+      if (gate.until > Date.now()) { setStatus(gate.status); await waitUntil(gate.until, lifecycle.signal); continue; }
+      let failure: NotificationStreamStatus = "degraded";
       setStatus(attempt ? "reconnecting" : "connecting"); active = new AbortController();
       const abortActive = () => active?.abort(); lifecycle.signal.addEventListener("abort", abortActive, { once: true });
       try {
@@ -93,6 +113,12 @@ function openStream(setStatus: (status: NotificationStreamStatus) => void, synch
           headers: lastEventId ? { "Last-Event-ID": lastEventId } : undefined });
         if (response.status === 401) { setStatus("unauthorized"); return; }
         if (response.status === 403) { setStatus("forbidden"); return; }
+        if (response.status === 429 || response.status === 503) {
+          failure = gate.status = response.status === 429 ? "limited" : "degraded";
+          const asked = retryAfterMs(response.headers.get("Retry-After"));
+          // O acréscimo só soma: nenhuma tentativa antecipa o prazo do servidor. Sem prazo, vale a espera crescente.
+          if (asked !== null) { attempt++; gate.until = Date.now() + asked + Math.round(Math.random() * Math.min(5_000, asked * 0.1)); continue; }
+        }
         if (!response.ok || !response.body) throw new Error("stream unavailable");
         setStatus("connected"); let receivedEvent = false; let buffer = ""; const reader = response.body.getReader(); const decoder = new TextDecoder();
         try { while (!lifecycle.signal.aborted) {
@@ -110,7 +136,7 @@ function openStream(setStatus: (status: NotificationStreamStatus) => void, synch
           }
         } } finally { await reader.cancel().catch(() => undefined); }
         if (receivedEvent) attempt = 0;
-      } catch { if (!lifecycle.signal.aborted) setStatus("degraded"); }
+      } catch { if (!lifecycle.signal.aborted) setStatus(failure); }
       finally { lifecycle.signal.removeEventListener("abort", abortActive); active = null; }
       if (lifecycle.signal.aborted) break;
       const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempt++, 5));
