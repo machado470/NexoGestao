@@ -31,8 +31,10 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   const transfers = new ResponsibilityTransferService(db as any)
   const org = uuid(), foreign = uuid()
   let customer: any, ana: any, bia: any, caio: any, admin: any, otherAdmin: any
-  // 2027-01-04 é segunda-feira. Jornada seg–sex 08–12 e 13–18 (São Paulo).
-  const at = (hhmm: string, date = '2027-01-04') => new Date(`${date}T${hhmm}:00.000-03:00`).toISOString()
+  // Próxima segunda-feira em São Paulo: as visitas são sempre futuras, em qualquer dia de execução. Jornada seg–sex 08–12 e 13–18.
+  const today = new Date(`${new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })}T12:00:00.000Z`)
+  const day = (afterMonday: number) => new Date(today.getTime() + (8 - (today.getUTCDay() || 7) + afterMonday) * 86_400_000).toISOString().slice(0, 10)
+  const at = (hhmm: string, afterMonday = 0) => new Date(`${day(afterMonday)}T${hhmm}:00.000-03:00`).toISOString()
   const schedule = { version: 1, days: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, intervals: weekday <= 5 ? [{ startMinute: 480, endMinute: 720 }, { startMinute: 780, endMinute: 1080 }] : [] })) }
   const book = (personId: string | undefined, s: string, e: string, extra: any = {}) =>
     agenda.create({ orgId: org, createdBy: null, personId: null, customerId: customer.id, assignedToPersonId: personId, startsAt: s, endsAt: e, ...extra })
@@ -64,7 +66,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
 
   it('applies the individual validations to recurring series, with an audited manager exception', async () => {
     await expect(series(ana.id, at('19:00'), at('20:00'))).rejects.toMatchObject({ response: expect.objectContaining({ code: 'APPOINTMENT_OUTSIDE_AVAILABILITY', details: expect.objectContaining({ reason: 'OFF_HOURS', visits: expect.any(Array) }) }) })
-    await db.personAvailabilityException.create({ data: { orgId: org, personId: ana.id, startsAt: new Date(at('13:00', '2027-01-11')), endsAt: new Date(at('18:00', '2027-01-11')) } })
+    await db.personAvailabilityException.create({ data: { orgId: org, personId: ana.id, startsAt: new Date(at('13:00', 7)), endsAt: new Date(at('18:00', 7)) } })
     const preview = await agenda.previewSeries(org, { assignedToPersonId: ana.id, startsAt: at('14:00'), endsAt: at('15:00'), cadence: 'WEEKLY', count: 3 } as any)
     expect(preview.map(v => v.availability)).toEqual([null, 'ABSENCE', null])
     await expect(series(ana.id, at('14:00'), at('15:00'))).rejects.toMatchObject({ response: expect.objectContaining({ details: expect.objectContaining({ reason: 'ABSENCE', visits: [{ position: 1, reason: 'ABSENCE' }] }) }) })
@@ -83,11 +85,11 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   })
 
   it('lists visits already booked inside a new absence and counts them in the team summary', async () => {
-    await book(bia.id, at('15:00', '2027-01-05'), at('16:00', '2027-01-05'))
-    const created: any = await absences.create(bia.id, org, { startsAt: at('14:00', '2027-01-05'), endsAt: at('17:00', '2027-01-05'), reason: 'Treinamento' })
+    await book(bia.id, at('15:00', 1), at('16:00', 1))
+    const created: any = await absences.create(bia.id, org, { startsAt: at('14:00', 1), endsAt: at('17:00', 1), reason: 'Treinamento' })
     expect(created.affectedAppointments).toHaveLength(1)
     await db.serviceOrder.create({ data: { orgId: org, customerId: customer.id, title: 'Sem responsável', dueDate: new Date(Date.now() - 86400000) } })
-    await book(undefined, at('19:00', '2027-01-05'), at('20:00', '2027-01-05'))
+    await book(undefined, at('19:00', 1), at('20:00', 1))
     const result: any = await summary.getSummary(org, new Date())
     expect(result.unassigned).toMatchObject({ serviceOrders: 1, overdueServiceOrders: 1, appointments: 1 })
     expect(result.people.find((p: any) => p.personId === bia.id).appointmentsInAbsenceCount).toBe(1)
@@ -96,9 +98,9 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   it('transfers responsibilities without losing work and with full traceability', async () => {
     const os1 = await db.serviceOrder.create({ data: { orgId: org, customerId: customer.id, title: 'O.S. da Bia', assignedToPersonId: bia.id, status: 'ASSIGNED' } })
     await db.serviceOrder.create({ data: { orgId: org, customerId: customer.id, title: 'Concluída', assignedToPersonId: bia.id, status: 'DONE' } })
-    await book(bia.id, at('09:00', '2027-01-06'), at('10:00', '2027-01-06'))
-    await book(caio.id, at('09:00', '2027-01-07'), at('10:00', '2027-01-07')) // Caio cheio nesse dia
-    await book(bia.id, at('09:00', '2027-01-07'), at('10:00', '2027-01-07'))
+    await book(bia.id, at('09:00', 2), at('10:00', 2))
+    await book(caio.id, at('09:00', 3), at('10:00', 3)) // Caio cheio nesse dia
+    await book(bia.id, at('09:00', 3), at('10:00', 3))
     // Bia não pode ser desligada com pendências (inclusive só visitas).
     await expect(people.deactivatePerson(bia.id, org, admin.id)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PERSON_HAS_PENDING_RESPONSIBILITIES' }) })
     const preview: any = await transfers.preview(org, bia.id, caio.id)
@@ -120,9 +122,9 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   it('F2 · Lote 13: a visita em conflito não ocupa a vaga de outra que cabe no destino (revisão Codex)', async () => {
     const dani = await db.person.create({ data: { orgId: org, name: 'Dani', role: 'STAFF', weeklyWorkSchedule: schedule, dailyAppointmentCapacity: 2 } })
     const edu = await db.person.create({ data: { orgId: org, name: 'Edu', role: 'STAFF', weeklyWorkSchedule: schedule } })
-    await book(dani.id, at('10:00', '2027-01-08'), at('11:00', '2027-01-08')) // 1 de 2 vagas
-    await book(edu.id, at('10:00', '2027-01-08'), at('11:00', '2027-01-08')) // conflita com a da Dani
-    const fits = await book(edu.id, at('14:00', '2027-01-08'), at('15:00', '2027-01-08')) // cabe na vaga que resta
+    await book(dani.id, at('10:00', 4), at('11:00', 4)) // 1 de 2 vagas
+    await book(edu.id, at('10:00', 4), at('11:00', 4)) // conflita com a da Dani
+    const fits = await book(edu.id, at('14:00', 4), at('15:00', 4)) // cabe na vaga que resta
     const preview: any = await transfers.preview(org, edu.id, dani.id)
     expect(preview.appointments.map((a: any) => a.blockedReason)).toEqual(['CONFLICT', null])
     const result = await transfers.transfer({ orgId: org, fromPersonId: edu.id, targetPersonId: dani.id, unassignConflicts: true, actorUserId: admin.id, actorPersonId: null })
