@@ -30,6 +30,10 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   let app: INestApplication, db: PrismaClient, service: TenantOutboxHealthService
   const org = uuid(), foreign = uuid()
   const now = new Date('2026-12-04T12:00:00Z')
+  // Fictitious values stored with the events. The URL token uses letters no UUID can contain, so a random id never matches it.
+  const urlToken = 'TOKEN-FICTICIO-QUE-NAO-PODE-SAIR'
+  const secrets = ['ana@cliente.com.br', '12345678901', 'actor-secret', 'eyJsecret', 'hooks.example.com', '11999990000', 'worker-x', urlToken]
+  const exposedIn = (text: string) => secrets.filter((secret) => text.includes(secret))
   const minutes = (n: number) => new Date(now.getTime() - n * 60_000)
   const event = (data: Record<string, unknown>, orgId = org) =>
     db.operationalOutboxEvent.create({
@@ -56,7 +60,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await event({ status: 'PROCESSED', attempts: 0, processedAt: minutes(50) })
     await event({ status: 'PROCESSED', attempts: 2, processedAt: minutes(10), eventType: 'PAYMENT_RECEIVED' })
     await event({ status: 'PENDING', availableAt: minutes(1) }) // waiting, not delayed
-    await event({ status: 'RETRY', attempts: 3, availableAt: minutes(30), lastError: 'timeout em https://hooks.example.com/x?token=abc para ana@cliente.com.br' }) // delayed
+    await event({ status: 'RETRY', attempts: 3, availableAt: minutes(30), lastError: `timeout em https://hooks.example.com/x?token=${urlToken} para ana@cliente.com.br` }) // delayed
     await event({ status: 'PROCESSING', attempts: 1, lockedAt: minutes(20), lockedBy: 'worker-x' }) // stalled
     await event({ status: 'PROCESSING', attempts: 1, lockedAt: new Date(now.getTime() - 10_000), lockedBy: 'worker-y' }) // healthy lock
     await event({ status: 'FAILED', attempts: 8, lastError: 'Authorization: Bearer eyJsecret 401 telefone 11999990000' })
@@ -108,11 +112,17 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   it('never exposes payloads or identifiers and redacts error messages', async () => {
     const r = await service.health(org, {}, now)
     const text = JSON.stringify(r)
-    for (const secret of ['ana@cliente.com.br', '12345678901', 'actor-secret', 'eyJsecret', 'hooks.example.com', '11999990000', 'worker-x', 'abc']) {
-      expect(text).not.toContain(secret)
-    }
+    expect(exposedIn(text)).toEqual([])
     for (const key of ['payload', 'idempotencyKey', 'actorId', 'correlationId', 'lockedBy']) expect(text).not.toContain(`"${key}"`)
     expect(r.events.items.find((i) => i.status === 'FAILED')!.error).toContain('<redacted')
+  })
+
+  it('would fail if the stored error reached the response without redaction', async () => {
+    const r = await service.health(org, {}, now)
+    const retry = r.events.items.find((i) => i.status === 'RETRY')!
+    const stored = await db.operationalOutboxEvent.findUniqueOrThrow({ where: { id: retry.id } })
+    const leaking = JSON.stringify({ ...r, events: { ...r.events, items: [{ ...retry, error: stored.lastError }] } })
+    expect(exposedIn(leaking)).toEqual(['ana@cliente.com.br', 'hooks.example.com', urlToken])
   })
 
   it('filters by period, type and status (including derived ones) and validates input', async () => {
