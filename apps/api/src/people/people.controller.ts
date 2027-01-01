@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
+import { actorSession } from '../auth/actor-session'
 import { PeopleService } from './people.service'
 import { JwtAuthGuard } from '../auth/jwt-auth.guard'
 import { RolesGuard } from '../auth/guards/roles.guard'
@@ -207,7 +208,7 @@ export class PeopleController {
     @Body() body: any,
     @User() user: any,
   ) {
-    return this.people.updatePerson(id, orgId, body, user?.userId ?? null)
+    return this.people.updatePerson(id, orgId, body, actorSession(user))
   }
 
   /**
@@ -223,6 +224,6 @@ export class PeopleController {
     @Org() orgId: string,
     @User() user: any,
   ) {
-    return this.people.deactivatePerson(id, orgId, user?.userId ?? null)
+    return this.people.deactivatePerson(id, orgId, actorSession(user))
   }
 }

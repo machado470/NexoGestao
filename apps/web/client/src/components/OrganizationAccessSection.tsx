@@ -253,7 +253,7 @@ export function OrganizationAccessSection() {
           if (!open && !revoke.isPending) setRevoking(null);
         }}
         title="Revogar convite"
-        description={`O link enviado para ${revoking?.email ?? "este usuário"} deixará de permitir a ativação da conta.`}
+        description={`O link enviado para ${revoking?.email ?? "este usuário"} deixará de permitir a ativação da conta, e o e-mail ficará livre para outro convite.`}
         confirmLabel="Revogar convite"
         isPending={revoke.isPending}
         onConfirm={() => {

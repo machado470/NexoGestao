@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto'
 import { Prisma, WhatsAppMessageType } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { FinanceService } from '../finance/finance.service'
-import { ExecutionConfigService } from './execution.config'
+import { ExecutionConfigService, lockExecutionConfig } from './execution.config'
 import { ExecutionGovernanceService } from './execution.governance'
 import { ExecutionEventsService } from './execution.events'
 import { buildExecutionKey } from './execution.idempotency'
@@ -14,6 +14,7 @@ import type {
   ExecutionActionCandidate,
   ExecutionContext,
   ExecutionEventPayload,
+  ExecutionPolicyConfig,
   ExecutionPriority,
   ExecutionResult,
 } from './execution.types'
@@ -55,6 +56,22 @@ function isCommercialSkip(result: unknown): boolean {
 /** Lote A: a cobrança do pedido espera ajuste; não enviar é o esperado, e não conta como sucesso. */
 function isSuspendedSkip(result: unknown): boolean {
   return Boolean(result && typeof result === 'object' && (result as { reason?: unknown }).reason === 'charge_suspended')
+}
+
+/** Chave da política que liga cada ação e o motivo registrado quando ela está desligada. */
+const ACTION_POLICY: Record<string, { key: keyof ExecutionPolicyConfig; reasonCode: string }> = {
+  'action-generate-charge': { key: 'allowAutomaticCharge', reasonCode: 'policy_automatic_charge_disabled' },
+  'action-send-whatsapp-payment-link': { key: 'allowWhatsAppAuto', reasonCode: 'policy_whatsapp_automatic_disabled' },
+  'action-send-overdue-charge-reminder': { key: 'allowOverdueReminderAuto', reasonCode: 'policy_overdue_reminder_automatic_disabled' },
+  'action-notify-finance-team': { key: 'allowFinanceTeamNotifications', reasonCode: 'policy_finance_team_notification_disabled' },
+  'action-mark-operational-attention': { key: 'allowGovernanceFollowup', reasonCode: 'policy_operational_attention_disabled' },
+  'action-create-charge-followup': { key: 'allowChargeFollowupCreation', reasonCode: 'policy_charge_followup_creation_disabled' },
+  'action-escalate-risk-review': { key: 'allowRiskReviewEscalation', reasonCode: 'policy_risk_review_escalation_disabled' },
+}
+
+function disabledByPolicy(actionId: string, policy: ExecutionPolicyConfig) {
+  const rule = ACTION_POLICY[actionId]
+  return rule && !policy[rule.key] ? rule : null
 }
 
 @Injectable()
@@ -327,6 +344,21 @@ export class ExecutionRunner {
         if (recent?.id) {
           return {
             status: 'recent' as const,
+          }
+        }
+
+        // CFG-01: o cache serviu só para a triagem. Quem decide é o que está gravado agora, em qualquer réplica.
+        // A trava impede que um desligamento confirme entre esta leitura e a gravação da reserva.
+        await lockExecutionConfig(tx, params.candidate.orgId, 'read')
+        const persisted = await this.config.readPersisted(tx, params.candidate.orgId)
+        const disabled = disabledByPolicy(params.candidate.actionId, persisted.policy)
+        if (persisted.mode !== 'automatic' || disabled) {
+          return {
+            status: 'config_changed' as const,
+            persisted,
+            reason: persisted.mode === 'manual' ? 'mode_manual_explicit_configuration'
+              : persisted.mode === 'semi_automatic' ? 'mode_semi_automatic_requires_confirmation'
+              : disabled!.reasonCode,
           }
         }
 
@@ -1146,68 +1178,12 @@ export class ExecutionRunner {
       return 'requires_confirmation'
     }
 
-    if (candidate.actionId === 'action-generate-charge' && !policy.allowAutomaticCharge) {
-      await recordBlockedWithContext(executionKey, mode, 'policy_automatic_charge_disabled', 'blocked', {
+    const disabled = disabledByPolicy(candidate.actionId, policy)
+    if (disabled) {
+      await recordBlockedWithContext(executionKey, mode, disabled.reasonCode, 'blocked', {
         ruleId: candidate.decisionId,
-        policyKey: 'allowAutomaticCharge',
-        policyValue: policy.allowAutomaticCharge,
-      })
-      this.countOperationalStatus('blocked')
-      return 'blocked'
-    }
-
-    if (candidate.actionId === 'action-send-whatsapp-payment-link' && !policy.allowWhatsAppAuto) {
-      await recordBlockedWithContext(executionKey, mode, 'policy_whatsapp_automatic_disabled', 'blocked', {
-        ruleId: candidate.decisionId,
-        policyKey: 'allowWhatsAppAuto',
-        policyValue: policy.allowWhatsAppAuto,
-      })
-      this.countOperationalStatus('blocked')
-      return 'blocked'
-    }
-
-    if (candidate.actionId === 'action-send-overdue-charge-reminder' && !policy.allowOverdueReminderAuto) {
-      await recordBlockedWithContext(executionKey, mode, 'policy_overdue_reminder_automatic_disabled', 'blocked', {
-        ruleId: candidate.decisionId,
-        policyKey: 'allowOverdueReminderAuto',
-        policyValue: policy.allowOverdueReminderAuto,
-      })
-      this.countOperationalStatus('blocked')
-      return 'blocked'
-    }
-
-    if (candidate.actionId === 'action-notify-finance-team' && !policy.allowFinanceTeamNotifications) {
-      await recordBlockedWithContext(executionKey, mode, 'policy_finance_team_notification_disabled', 'blocked', {
-        ruleId: candidate.decisionId,
-        policyKey: 'allowFinanceTeamNotifications',
-        policyValue: policy.allowFinanceTeamNotifications,
-      })
-      this.countOperationalStatus('blocked')
-      return 'blocked'
-    }
-    if (candidate.actionId === 'action-mark-operational-attention' && !policy.allowGovernanceFollowup) {
-      await recordBlockedWithContext(executionKey, mode, 'policy_operational_attention_disabled', 'blocked', {
-        ruleId: candidate.decisionId,
-        policyKey: 'allowGovernanceFollowup',
-        policyValue: policy.allowGovernanceFollowup,
-      })
-      this.countOperationalStatus('blocked')
-      return 'blocked'
-    }
-    if (candidate.actionId === 'action-create-charge-followup' && !policy.allowChargeFollowupCreation) {
-      await recordBlockedWithContext(executionKey, mode, 'policy_charge_followup_creation_disabled', 'blocked', {
-        ruleId: candidate.decisionId,
-        policyKey: 'allowChargeFollowupCreation',
-        policyValue: policy.allowChargeFollowupCreation,
-      })
-      this.countOperationalStatus('blocked')
-      return 'blocked'
-    }
-    if (candidate.actionId === 'action-escalate-risk-review' && !policy.allowRiskReviewEscalation) {
-      await recordBlockedWithContext(executionKey, mode, 'policy_risk_review_escalation_disabled', 'blocked', {
-        ruleId: candidate.decisionId,
-        policyKey: 'allowRiskReviewEscalation',
-        policyValue: policy.allowRiskReviewEscalation,
+        policyKey: disabled.key,
+        policyValue: false,
       })
       this.countOperationalStatus('blocked')
       return 'blocked'
@@ -1325,6 +1301,16 @@ export class ExecutionRunner {
 
       this.countOperationalStatus('blocked')
       return 'blocked_recent_execution'
+      }
+
+      if (reservation.status === 'config_changed') {
+        this.config.remember(candidate.orgId, reservation.persisted)
+        const status = reservation.persisted.mode === 'semi_automatic' ? 'requires_confirmation' as const : 'blocked' as const
+        await recordBlockedWithContext(executionKey, reservation.persisted.mode, reservation.reason, status, {
+          ruleId: candidate.decisionId, ruleReason: 'configuração alterada depois da triagem',
+        })
+        this.countOperationalStatus(status)
+        return status
       }
 
       if (reservation.status === 'commercial_blocked') {

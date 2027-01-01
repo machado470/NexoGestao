@@ -3,7 +3,7 @@ import { AuthService } from './auth.service'
 
 describe('Auth email delivery and public account privacy', () => {
   function fixture(configured = true) {
-    const user: any = { id: 'user', orgId: 'org', email: 'known@test.invalid', role: 'ADMIN', emailVerifiedAt: null, person: { id: 'person' } }
+    const user: any = { id: 'user', orgId: 'org', email: 'known@test.invalid', role: 'ADMIN', active: true, emailVerifiedAt: null, person: { id: 'person' } }
     const prisma: any = {
       organization: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'org' }) },
       user: {
@@ -16,12 +16,16 @@ describe('Auth email delivery and public account privacy', () => {
         create: jest.fn().mockResolvedValue(user),
         update: jest.fn(async ({ data }) => Object.assign(user, data)),
         updateMany: jest.fn(async ({ where, data }) => {
-          if (where.resetToken !== user.resetToken) return { count: 0 }
+          if (where.resetToken !== undefined && where.resetToken !== user.resetToken) return { count: 0 }
+          if (where.emailVerifyTokenHash !== undefined && where.emailVerifyTokenHash !== user.emailVerifyTokenHash) return { count: 0 }
           Object.assign(user, data)
           return { count: 1 }
         }),
       },
     }
+    prisma.auditEvent = { create: jest.fn() }
+    prisma.$executeRaw = jest.fn()
+    prisma.$queryRaw = jest.fn().mockResolvedValue([{ id: 'row' }])
     prisma.$transaction = jest.fn(fn => fn(prisma))
     const jwt = { sign: jest.fn() }
     const service = new AuthService(prisma, jwt as any, {} as any, { get: key => key === 'AUTH_ENFORCE_EMAIL_VERIFICATION' ? 'true' : key === 'AUTH_EMAIL_RESPONSE_FLOOR_MS' ? '0' : undefined } as any)
@@ -72,13 +76,27 @@ describe('Auth email delivery and public account privacy', () => {
     const token = new URL(link!).searchParams.get('token')
     expect(token).toBeTruthy()
 
-    await expect(service.verifyEmail(token!)).resolves.toMatchObject({ success: true })
+    // Só abrir o link não basta: a API exige a sessão da própria conta ou a senha dela.
+    await expect(service.verifyEmail(token!)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'EMAIL_CONFIRMATION_PROOF_REQUIRED' }) })
+    await expect(service.verifyEmail(token!, { session: { userId: 'another-user', sessionVersion: 0, sid: null, exp: null } })).rejects.toMatchObject({ status: 403 })
+    // A sessão foi encerrada entre a leitura e a gravação: não confirma nada.
+    // Ordem das travas: empresa, conta e, por último, a sessão usada como prova.
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: 'org' }]).mockResolvedValueOnce([{ id: 'user' }]).mockResolvedValueOnce([])
+    await expect(service.verifyEmail(token!, { session: { userId: 'user', sessionVersion: 0, sid: 'revoked', exp: null } })).rejects.toMatchObject({ status: 401 })
+    expect(prisma.user.updateMany).not.toHaveBeenCalled()
+    // Token antigo, sem sessão por aparelho, que venceu durante a espera.
+    await expect(service.verifyEmail(token!, { session: { userId: 'user', sessionVersion: 0, sid: null, exp: 1 } })).rejects.toMatchObject({ status: 401 })
+    expect(prisma.user.updateMany).not.toHaveBeenCalled()
+    await expect(service.verifyEmail(token!, { session: { userId: 'user', sessionVersion: 0, sid: 'open', exp: null } })).resolves.toMatchObject({ success: true })
     const persistedHash = (prisma.user.update.mock.calls[0][0].data as any).emailVerifyTokenHash
     expect(prisma.user.findFirst).toHaveBeenCalledWith({
       where: expect.objectContaining({ emailVerifyTokenHash: persistedHash }),
     })
-    expect(prisma.user.update).toHaveBeenLastCalledWith({
-      where: { id: 'user' },
+    expect(prisma.user.updateMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        id: 'user', active: true, sessionVersion: 0, person: { is: { active: true } },
+        emailVerifyTokenHash: persistedHash, emailVerifyTokenExpiresAt: { gt: expect.any(Date) },
+      }),
       data: expect.objectContaining({
         emailVerifiedAt: expect.any(Date),
         emailVerifyTokenHash: null,

@@ -47,6 +47,7 @@ describeRealIntegration('Security audit authentication regressions (real Postgre
     token = (await auth.createSessionPayload(user)).token
   })
   afterAll(async () => {
+    await prisma?.auditEvent.deleteMany({ where: { orgId } })
     await prisma?.person.deleteMany({ where: { orgId } })
     await prisma?.user.deleteMany({ where: { orgId } })
     await prisma?.organization.deleteMany({ where: { id: orgId } })

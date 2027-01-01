@@ -27,7 +27,7 @@ describe('ServiceOrdersService notification failure isolation', () => {
     const logger = jest.spyOn(Logger.prototype, 'error').mockImplementation()
     const service = new ServiceOrdersService(
       prisma, { log: jest.fn() } as any, { log: jest.fn() } as any, { syncAndLogStateChange: jest.fn() } as any,
-      {} as any, {} as any, notifications as any, onboarding as any, { enqueueMessage: jest.fn() } as any,
+      {} as any, notifications as any, onboarding as any, { enqueueMessage: jest.fn() } as any,
       { track: jest.fn() } as any, { begin: jest.fn().mockResolvedValue({ mode: 'execute', recordId: 'idem-1' }), complete: jest.fn(), fail: jest.fn() } as any,
       { enqueue: jest.fn() } as any,
     {} as any,
@@ -54,7 +54,7 @@ describe('ServiceOrdersService WhatsApp failure isolation (F2 · Lote 7.1)', () 
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation()
     const service = new ServiceOrdersService(
       prisma, { log: jest.fn() } as any, { log: jest.fn() } as any, { syncAndLogStateChange: jest.fn() } as any,
-      {} as any, {} as any, { createNotification: jest.fn() } as any, onboarding as any, whatsApp as any,
+      {} as any, { createNotification: jest.fn() } as any, onboarding as any, whatsApp as any,
       { track: jest.fn() } as any, { begin: jest.fn().mockResolvedValue({ mode: 'execute', recordId: 'idem-2' }), complete: jest.fn(), fail: jest.fn() } as any,
       { enqueue: jest.fn() } as any,
       {} as any,
@@ -108,7 +108,6 @@ describe('ServiceOrdersService timeline hardening', () => {
     const audit = { log: jest.fn().mockResolvedValue(undefined) }
     const operationalState = { syncAndLogStateChange: jest.fn().mockResolvedValue(undefined) }
     const finance = { ensureChargeForServiceOrderDone: jest.fn() }
-    const automation = { executeTrigger: jest.fn().mockResolvedValue(undefined) }
     const notifications = {} as any
     const onboarding = {} as any
     const whatsApp = { enqueueMessage: jest.fn() }
@@ -125,7 +124,6 @@ describe('ServiceOrdersService timeline hardening', () => {
       audit as any,
       operationalState as any,
       finance as any,
-      automation as any,
       notifications,
       onboarding,
       whatsApp as any,
@@ -190,7 +188,7 @@ describe('ServiceOrdersService appointment linking', () => {
     }
     const service = new ServiceOrdersService(
       prisma as any, { log: jest.fn() } as any, { log: jest.fn() } as any,
-      { syncAndLogStateChange: jest.fn() } as any, {} as any, {} as any,
+      { syncAndLogStateChange: jest.fn() } as any, {} as any,
       {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
     )
     return { service, prisma }

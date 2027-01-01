@@ -25,12 +25,11 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   const idempotency = new IdempotencyService(db as any, ctx, metrics)
   const disabled = async () => { throw Object.assign(new Error('WhatsApp desativado'), { response: { code: 'WHATSAPP_DISABLED' } }) }
   const whatsapp = { enqueueMessage: disabled, queueMessage: disabled } as any
-  const automation = { executeTrigger: async () => { throw new Error('automação indisponível') } } as any
   const finance = new FinanceService(db as any, whatsapp, timeline, { track: async () => {} } as any, ctx, idempotency, metrics, audit, new OutboxService(ctx))
-  const orders = new ServiceOrdersService(db as any, timeline, audit, { syncAndLogStateChange: async () => {} } as any, finance, automation,
+  const orders = new ServiceOrdersService(db as any, timeline, audit, { syncAndLogStateChange: async () => {} } as any, finance,
     { createNotification: async () => {} } as any, { completeOnboardingStep: async () => {} } as any, whatsapp, { track: async () => {} } as any,
     idempotency, new OutboxService(ctx), {} as any)
-  const agenda = new AppointmentsService(db as any, timeline, audit, whatsapp, {} as any, automation, idempotency, new OutboxService(ctx))
+  const agenda = new AppointmentsService(db as any, timeline, audit, whatsapp, {} as any, idempotency, new OutboxService(ctx))
   const org = uuid(), foreign = uuid()
   let customer: any, tech: any, helper: any, part: any
   // 2027-01-04 é segunda-feira. Jornada seg–sex 08–12 e 13–18 (São Paulo, UTC−3).
@@ -92,7 +91,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await expect(patchVisit(again.id, { startsAt: at('16:30'), endsAt: at('17:00') })).resolves.toMatchObject({ status: 'SCHEDULED' }) // reagendada sem contar a si mesma na capacidade
   })
 
-  it('confirms visits even with WhatsApp and automation unavailable', async () => {
+  it('confirms visits even with WhatsApp unavailable', async () => {
     const visit: any = await book(helper.id, at('11:00'), at('12:00'))
     await expect(patchVisit(visit.id, { status: 'CONFIRMED' })).resolves.toMatchObject({ status: 'CONFIRMED' })
   })

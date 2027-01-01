@@ -84,6 +84,10 @@ function normalizeOAuthError(errorCode: string): string | null {
     return "Seu e-mail do Google precisa estar verificado para entrar.";
   }
 
+  if (normalized === "google_email_not_authoritative") {
+    return 'O Google não confirma quem usa este e-mail hoje. Entre com a senha ou use "Esqueci minha senha" para receber um link no próprio e-mail.';
+  }
+
   if (normalized === "google_oauth_callback_failed") {
     return "Não foi possível entrar com o Google. Tente novamente.";
   }

@@ -1,3 +1,4 @@
+import { actorSession } from '../auth/actor-session'
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
@@ -53,10 +54,12 @@ describe('weekly work schedule validation', () => {
   })
 })
 
+const session = (sub: string) => actorSession({ sub, orgId: 'org-a', personId: `person-${sub}`, sessionVersion: 0, exp: 4_102_444_800 })
+
 describe('weekly work schedule persistence', () => {
   const updatedAt = new Date('2026-12-13T12:00:00.000Z')
   const tx = {
-    $queryRaw: jest.fn(),
+    $queryRaw: jest.fn().mockResolvedValue([{ id: 'locked' }]),
     user: { findFirst: jest.fn() },
     person: { findFirst: jest.fn(), updateMany: jest.fn() },
     auditEvent: { create: jest.fn() },
@@ -65,7 +68,7 @@ describe('weekly work schedule persistence', () => {
   const service = new PeopleService(prisma as unknown as PrismaService, {} as AuditService, {} as TimelineService)
   const save = (weeklyWorkSchedule: unknown, actor: string | null = 'admin') => service.updatePerson('p1', 'org-a', {
     expectedUpdatedAt: updatedAt.toISOString(), weeklyWorkSchedule,
-  }, actor)
+  }, actor ? session(actor) : null)
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -78,7 +81,7 @@ describe('weekly work schedule persistence', () => {
   it('saves a validated schedule with tenant/version checks and transactional audit', async () => {
     await save(week())
     expect(prisma.$transaction).toHaveBeenCalledTimes(1)
-    expect(tx.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'admin', orgId: 'org-a', role: 'ADMIN', active: true }) }))
+    expect(tx.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 'admin', orgId: 'org-a', role: { in: ['ADMIN'] }, active: true }) }))
     expect(tx.person.updateMany).toHaveBeenCalledWith({
       where: { id: 'p1', orgId: 'org-a', updatedAt },
       data: expect.objectContaining({ weeklyWorkSchedule: week() }),
@@ -95,9 +98,10 @@ describe('weekly work schedule persistence', () => {
   })
 
   it('preserves the schedule when omitted from an ordinary person update', async () => {
-    await service.updatePerson('p1', 'org-a', { expectedUpdatedAt: updatedAt.toISOString(), name: 'Novo nome' }, 'admin')
+    await service.updatePerson('p1', 'org-a', { expectedUpdatedAt: updatedAt.toISOString(), name: 'Novo nome' }, session('admin'))
     expect(tx.person.updateMany.mock.calls[0][0].data).not.toHaveProperty('weeklyWorkSchedule')
-    expect(tx.auditEvent.create).not.toHaveBeenCalled()
+    expect(tx.auditEvent.create).toHaveBeenCalledTimes(1)
+    expect(tx.auditEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'PERSON_UPDATED', actorUserId: 'admin' }) })
   })
 
   it('rejects stale versions and never audits a failed write', async () => {

@@ -89,6 +89,11 @@ export class AutomationService {
     })
   }
 
+  /**
+   * CFG-01: regras configuráveis seguem indisponíveis (não há tabela para elas). Antes de ligar criação ou edição, as duas
+   * precisam receber `ActorSession` e, na mesma transação da gravação, reconferir o administrador (`assertActiveAdmin`),
+   * aplicar a política comercial e registrar a Auditoria. Hoje nenhuma das duas grava.
+   */
   async createRule(orgId: string, actorUserId: string | null, dto: CreateAutomationRuleDto) {
     if (!Array.isArray(dto.actionSet) || dto.actionSet.length === 0) {
       throw new BadRequestException('actionSet deve conter ao menos uma ação')
@@ -96,10 +101,7 @@ export class AutomationService {
 
     const delegate = this.automationRuleDelegate
     if (!delegate) {
-      return {
-        disabled: true,
-        reason: 'AutomationRule model não está disponível no Prisma atual.',
-      }
+      throw new ServiceUnavailableException('Regras de automação ainda não estão disponíveis. Nada foi gravado.')
     }
 
     return this.prisma.$transaction(async tx => {
@@ -151,12 +153,7 @@ export class AutomationService {
     const executionDelegate = this.automationExecutionDelegate
 
     if (!ruleDelegate || !executionDelegate) {
-      return {
-        trigger: context.trigger,
-        matchedRules: 0,
-        results: [],
-        disabled: true,
-      }
+      throw new ServiceUnavailableException('Automações configuráveis ainda não estão disponíveis. Nada foi executado.')
     }
 
     const triggerEnum = context.trigger as AutomationTrigger

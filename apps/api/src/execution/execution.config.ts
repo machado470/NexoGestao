@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common'
-import type { Prisma } from '@prisma/client'
+import { AUDIT_ACTIONS } from '../audit/audit.actions'
+import type { ActorSession } from '../auth/actor-session'
+import { assertActiveAdmin, lockOrganization } from '../auth/identity-gate'
+import { Prisma } from '@prisma/client'
 import { PrismaService } from '../prisma/prisma.service'
 import { ExpiringMap } from '../common/expiring-map'
 import type { ExecutionMode, ExecutionPolicyConfig } from './execution.types'
@@ -26,6 +29,12 @@ function normalizeMode(raw: string | undefined): ExecutionMode {
   return 'automatic'
 }
 
+/** Modo de quem não tem configuração própria. A mesma regra vale para o executor e para o que a tela mostra. */
+export function resolveDefaultExecutionMode(): ExecutionMode {
+  if (process.env.NODE_ENV === 'development') return 'manual'
+  return normalizeMode(process.env.EXECUTION_MODE_DEFAULT)
+}
+
 function readPositiveIntEnv(name: string, fallback: number, bounds?: { min?: number; max?: number }): number {
   const raw = Number(process.env[name])
   if (!Number.isFinite(raw)) return fallback
@@ -33,6 +42,21 @@ function readPositiveIntEnv(name: string, fallback: number, bounds?: { min?: num
   if (bounds?.min !== undefined && normalized < bounds.min) return fallback
   if (bounds?.max !== undefined && normalized > bounds.max) return fallback
   return normalized
+}
+
+/**
+ * CFG-01 — ponto único de ordem entre mudar a configuração e reservar uma ação. Quem reserva pega a trava compartilhada
+ * (reservas não esperam umas pelas outras); quem muda pega a exclusiva. A que confirmar primeiro vale: reserva já
+ * confirmada termina; mudança já confirmada impede a reserva. Vale também para empresa sem configuração gravada.
+ * É de transação e nunca fica presa durante chamada externa.
+ * Ordem obrigatória: esta trava vem antes da trava da empresa e da do limite comercial. Ao contrário há deadlock, porque
+ * a reserva grava registros que apontam para a empresa.
+ */
+export async function lockExecutionConfig(tx: Pick<Prisma.TransactionClient, '$queryRaw'>, orgId: string, mode: 'read' | 'write') {
+  const key = `execution.config:${orgId}`
+  await tx.$queryRaw(mode === 'write'
+    ? Prisma.sql`SELECT 1::int AS "locked" FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+    : Prisma.sql`SELECT 1::int AS "locked" FROM pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`)
 }
 
 /** Por quanto tempo uma réplica pode usar a configuração lida antes de conferir de novo. */
@@ -47,10 +71,7 @@ export class ExecutionConfigService {
   constructor(private readonly prisma: PrismaService) {}
 
   getDefaultMode(): ExecutionMode {
-    if (process.env.NODE_ENV === 'development') {
-      return 'manual'
-    }
-    return normalizeMode(process.env.EXECUTION_MODE_DEFAULT)
+    return resolveDefaultExecutionMode()
   }
 
   getMaxExecutionsPerCycle(): number {
@@ -145,33 +166,68 @@ export class ExecutionConfigService {
     }
   }
 
-  async setExecutionModeForOrg(orgId: string, mode: ExecutionMode) {
-    const nextMode = normalizeMode(mode)
-    const before = await this.getExecutionMode({ orgId })
-    await (this.prisma as any).organizationExecutionConfig.upsert({
-      where: { orgId },
-      update: { mode: nextMode },
-      create: { orgId, mode: nextMode },
-    })
-    this.modeCache.set(orgId, nextMode, EXECUTION_CONFIG_CACHE_MS)
-    return { before, after: nextMode }
+  /**
+   * CFG-01 — valor gravado agora, sem cache. Usado na transação que reserva a ação: uma automação desligada em outra
+   * réplica não é executada por esta, mesmo com o cache local ainda dizendo "ligada".
+   */
+  async readPersisted(db: Pick<Prisma.TransactionClient, 'organizationExecutionConfig'>, orgId: string) {
+    const config = await db.organizationExecutionConfig.findUnique({ where: { orgId }, select: { mode: true, policy: true } })
+    const override = this.sanitizePolicy(config?.policy)
+    return {
+      mode: (config?.mode ?? this.getDefaultMode()) as ExecutionMode,
+      policy: { ...DEFAULT_POLICY, ...override } as ExecutionPolicyConfig,
+      override,
+    }
   }
 
-  async setPolicyOverrideForOrg(orgId: string, policy: Partial<ExecutionPolicyConfig>) {
-    const sanitized = this.sanitizePolicy(policy)
-    const before = await this.getPolicyConfig({ orgId })
-    const after = { ...before, ...sanitized }
-    await (this.prisma as any).organizationExecutionConfig.upsert({
-      where: { orgId },
-      update: { policy: sanitized },
-      create: {
-        orgId,
-        mode: this.getDefaultMode(),
-        policy: sanitized,
-      },
+  /** Alinha o cache desta réplica ao que acabou de ser lido ou gravado. */
+  remember(orgId: string, persisted: { mode: ExecutionMode; override: Partial<ExecutionPolicyConfig> }) {
+    this.modeCache.set(orgId, persisted.mode, EXECUTION_CONFIG_CACHE_MS)
+    this.policyCache.set(orgId, persisted.override, EXECUTION_CONFIG_CACHE_MS)
+  }
+
+  /**
+   * CFG-01 — uma transação com trava da empresa: combina as chaves enviadas com as já gravadas (mudar uma nunca religa
+   * outra), registra a Auditoria com autor e grava o histórico. Duas mudanças simultâneas valem as duas.
+   */
+  async updateConfigForOrg(input: {
+    orgId: string
+    actor: ActorSession
+    mode?: ExecutionMode
+    resetToDefault?: boolean
+    policy?: Partial<ExecutionPolicyConfig>
+  }) {
+    const { orgId } = input
+    const result = await this.prisma.$transaction(async (tx) => {
+      await lockExecutionConfig(tx, orgId, 'write')
+      await lockOrganization(tx, orgId)
+      await assertActiveAdmin(tx, orgId, input.actor)
+      const before = await this.readPersisted(tx, orgId)
+      const mode = input.mode ? normalizeMode(input.mode) : input.resetToDefault ? this.getDefaultMode() : before.mode
+      const override = { ...before.override, ...this.sanitizePolicy(input.policy) }
+      const after = { mode, override, policy: { ...DEFAULT_POLICY, ...override } as ExecutionPolicyConfig }
+      await tx.organizationExecutionConfig.upsert({
+        where: { orgId },
+        update: { mode, policy: override as Prisma.InputJsonObject },
+        create: { orgId, mode, policy: override as Prisma.InputJsonObject },
+      })
+      const snapshot = { before: { mode: before.mode, policy: before.policy }, after: { mode, policy: after.policy, persistedPolicyOverride: override } }
+      await tx.auditEvent.create({
+        data: {
+          orgId, action: AUDIT_ACTIONS.EXECUTION_CONFIG_UPDATED, actorUserId: input.actor.userId, actorPersonId: input.actor.personId,
+          entityType: 'ORGANIZATION', entityId: orgId, context: 'Configuração das automações atualizada',
+          metadata: snapshot as unknown as Prisma.InputJsonObject,
+        },
+      })
+      await this.recordConfigHistory({
+        orgId, actorUserId: input.actor.userId, source: 'execution.mode.update',
+        context: input.resetToDefault ? 'reset_to_default' : 'manual_update', ...snapshot,
+      }, tx)
+      return after
     })
-    this.policyCache.set(orgId, sanitized, EXECUTION_CONFIG_CACHE_MS)
-    return { before, after, persistedOverride: sanitized }
+    // Só depois do commit: uma gravação desfeita não pode ficar no cache.
+    this.remember(orgId, result)
+    return { mode: result.mode, policy: result.policy }
   }
 
   async recordConfigHistory(input: {
@@ -182,8 +238,8 @@ export class ExecutionConfigService {
     context?: string | null
     before: Record<string, unknown>
     after: Record<string, unknown>
-  }) {
-    await this.prisma.timelineEvent.create({
+  }, db: Pick<Prisma.TransactionClient, 'timelineEvent'> = this.prisma) {
+    await db.timelineEvent.create({
       data: {
         orgId: input.orgId,
         action: 'EXECUTION_CONFIG_CHANGED',

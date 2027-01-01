@@ -71,6 +71,7 @@ export function AccountSecurity({ onSignedOut }: { onSignedOut: () => void }) {
             {sessions.data.sessions.length === 0 ? <li className="px-3 py-2.5 text-sm text-[var(--text-secondary)]">Nenhuma sessão registrada ainda.</li> : null}
           </ul>
         ) : null}
+        {sessions.data && (sessions.data.hasMore ?? sessions.data.sessions.length >= 20) ? <p role="status" className="text-xs text-[var(--text-secondary)]">A lista mostra até 20 sessões, as usadas mais recentemente. {sessions.data.hasMore ? "Há outras abertas." : "Pode haver outras abertas."} "Encerrar sessões em todos os aparelhos" encerra todas, inclusive as que não aparecem.</p> : null}
         {sessions.data && !sessions.data.currentTracked ? <p className="text-xs text-[var(--text-muted)]">Esta entrada é anterior ao controle por aparelho e não aparece na lista. "Encerrar sessões em todos os aparelhos" também a encerra.</p> : null}
       </section>
       <div className="flex flex-wrap items-center gap-2">

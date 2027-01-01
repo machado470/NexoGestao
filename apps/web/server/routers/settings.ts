@@ -138,6 +138,8 @@ export const settingsRouter = router({
         name: z.string().optional(),
         timezone: z.string().optional(),
         currency: z.enum(["BRL", "USD", "EUR"]).optional(),
+        /** Valores lidos ao começar a edição: a API recusa desfazer a mudança de outra pessoa. */
+        expected: z.object({ name: z.string(), timezone: z.string(), currency: z.string() }).partial().strict().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

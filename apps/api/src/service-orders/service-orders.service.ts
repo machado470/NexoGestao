@@ -19,7 +19,6 @@ import {
 } from '@prisma/client'
 import { OperationalStateService } from '../people/operational-state.service'
 import { FinanceService } from '../finance/finance.service'
-import { AutomationService } from '../automation/automation.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { OnboardingService } from '../onboarding/onboarding.service'
 import { WhatsAppService } from '../whatsapp/whatsapp.service'
@@ -158,7 +157,6 @@ export class ServiceOrdersService {
     private readonly audit: AuditService,
     private readonly operationalState: OperationalStateService,
     private readonly finance: FinanceService,
-    private readonly automation: AutomationService,
     private readonly notificationsService: NotificationsService,
     private readonly onboardingService: OnboardingService,
     private readonly whatsApp: WhatsAppService,
@@ -864,19 +862,7 @@ export class ServiceOrdersService {
 
       await this.ensureDoneCharge(params.orgId, updated, params.updatedBy)
 
-      // F2 · Lote 8: automações e mensagens não desfazem nem quebram a conclusão já gravada.
-      await this.runSideEffect('service_order_done_automation', params.orgId, updated.id, () => this.automation.executeTrigger({
-        orgId: params.orgId,
-        trigger: 'SERVICE_ORDER_DONE',
-        payload: {
-          serviceOrderId: updated.id,
-          customerId: updated.customerId,
-          customerPhone: updated.customer?.phone ?? null,
-          title: updated.title,
-          status: updated.status,
-          entityId: updated.id,
-        },
-      }))
+      // F2 · Lote 8: mensagens não desfazem nem quebram a conclusão já gravada.
 
       await this.enqueueServiceOrderDoneMessage({
         orgId: updated.orgId,

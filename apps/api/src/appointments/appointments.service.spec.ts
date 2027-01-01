@@ -16,7 +16,6 @@ function buildService(prisma: any) {
     { log: jest.fn() } as any,
     { queueMessage: jest.fn() } as any,
     {} as any,
-    { executeTrigger: jest.fn() } as any,
     {
       begin: jest.fn().mockResolvedValue({ mode: 'execute', recordId: 'idem-1' }),
       complete: jest.fn(),
@@ -199,7 +198,6 @@ describe('AppointmentsService assignee persistence', () => {
       { log: jest.fn() } as any,
       { queueMessage: jest.fn() } as any,
       {} as any,
-      { executeTrigger: jest.fn() } as any,
       {
         begin: jest.fn().mockResolvedValue({ mode: 'execute', recordId: 'idem-1' }),
         complete: jest.fn(),

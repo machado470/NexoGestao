@@ -14,7 +14,6 @@ import { AUDIT_ACTIONS } from '../audit/audit.actions'
 import { AppointmentStatus, Prisma } from '@prisma/client'
 import { WhatsAppService } from '../whatsapp/whatsapp.service'
 import { RiskService } from '../risk/risk.service'
-import { AutomationService } from '../automation/automation.service'
 import {
   ensureAppointmentTransition,
 } from '../common/domain/state-transitions'
@@ -139,7 +138,6 @@ export class AppointmentsService {
     private readonly audit: AuditService,
     private readonly whatsapp: WhatsAppService,
     private readonly risk: RiskService,
-    private readonly automation: AutomationService,
     private readonly idempotency: IdempotencyService,
     private readonly outbox: OutboxService,
     @Optional() private readonly notifications?: NotificationsService,
@@ -859,19 +857,6 @@ export class AppointmentsService {
 
       await this.notifyAppointmentPerson(params.orgId, params.createdBy, created, 'ASSIGNED')
 
-      await this.runSideEffect('appointment_created_automation', params.orgId, created.id, () => this.automation.executeTrigger({
-        orgId: params.orgId,
-        trigger: 'APPOINTMENT_CREATED',
-        payload: {
-          appointmentId: created.id,
-          customerId: created.customerId,
-          customerPhone: created.customer?.phone ?? null,
-          startsAt: created.startsAt,
-          status: created.status,
-          entityId: created.id,
-        },
-      }))
-
       await this.audit.log({
         orgId: params.orgId,
         action: AUDIT_ACTIONS.APPOINTMENT_CREATED,
@@ -1099,7 +1084,7 @@ export class AppointmentsService {
       }
 
       if (data.status && data.status !== before.status) {
-        // F2 · Lote 8: a mudança já foi gravada; WhatsApp ou automação indisponível não devolvem erro.
+        // F2 · Lote 8: a mudança já foi gravada; WhatsApp indisponível não devolve erro.
         await this.runSideEffect('appointment_whatsapp_enqueue', params.orgId, updated.id, () => this.enqueueAppointmentWorkflow({
           orgId: params.orgId,
           customerId: updated.customerId,
@@ -1107,19 +1092,6 @@ export class AppointmentsService {
           status: updated.status,
         }))
 
-        await this.runSideEffect('appointment_status_automation', params.orgId, updated.id, () => this.automation.executeTrigger({
-          orgId: params.orgId,
-          trigger: 'APPOINTMENT_STATUS_CHANGED',
-          payload: {
-            appointmentId: updated.id,
-            customerId: updated.customerId,
-            customerPhone: updated.customer?.phone ?? null,
-            startsAt: updated.startsAt,
-            status: updated.status,
-            entityId: updated.id,
-            beforeStatus: before.status,
-          },
-        }))
       }
 
       await this.audit.log({

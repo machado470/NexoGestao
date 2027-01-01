@@ -14,7 +14,7 @@ describe('OrganizationMembersController', () => {
     const service = { updateMember: jest.fn() }
     const controller = new OrganizationMembersController(service as any)
     const input = { active: false, expectedUpdatedAt: '2026-11-08T12:00:00Z' }
-    await controller.updateMember({ user: { sub: 'actor', orgId: 'tenant' }, body: { orgId: 'other' } }, 'member', input)
-    expect(service.updateMember).toHaveBeenCalledWith('tenant', 'actor', 'member', input)
+    await controller.updateMember({ user: { sub: 'actor', orgId: 'tenant', sessionVersion: 2, sid: 's1' }, body: { orgId: 'other' } }, 'member', input)
+    expect(service.updateMember).toHaveBeenCalledWith('tenant', expect.objectContaining({ userId: 'actor', orgId: 'tenant', sessionVersion: 2, sid: 's1' }), 'member', input)
   })
 })

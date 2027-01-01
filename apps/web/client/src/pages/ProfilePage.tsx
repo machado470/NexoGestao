@@ -136,6 +136,8 @@ export default function ProfilePage() {
     void Promise.all([meQuery.refetch(), ...(teamAvailable ? [operationalQuery.refetch()] : [])]);
   };
 
+  const passwordCleared = new URLSearchParams(window.location.search).get("senha") === "anulada";
+
   return (
     <AppPageShell className={premiumSkin ? "operational-mobile-page mobile-module-page account-page nexo-dash gap-4" : "operational-mobile-page mobile-module-page account-page gap-4 p-3 md:p-5"}>
       {premiumSkin ? null : <MobileModuleHeader
@@ -194,6 +196,11 @@ export default function ProfilePage() {
       ) : null}
 
       <AccountNavigation current="/profile" />
+      {passwordCleared ? (
+        <p role="status" className="rounded-md border border-[var(--warning)] p-3 text-sm">
+          Seu e-mail foi comprovado pelo Google. Por segurança, a senha criada antes disso deixou de valer e as outras sessões foram encerradas. Para criar uma senha, use "Esqueci minha senha" na tela de entrada.
+        </p>
+      ) : null}
 
       {isAuthenticated ? (
         <AppSectionBlock

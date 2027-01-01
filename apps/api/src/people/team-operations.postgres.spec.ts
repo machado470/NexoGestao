@@ -1,3 +1,4 @@
+import { actorSession } from '../auth/actor-session'
 import { PrismaClient } from '@prisma/client'
 import { randomUUID as uuid } from 'crypto'
 import { PeopleService } from './people.service'
@@ -24,13 +25,13 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   const audit = new AuditService(db as any)
   const idempotency = new IdempotencyService(db as any, ctx, { increment: () => {} } as any)
   const off = async () => { throw new Error('indisponível') }
-  const agenda = new AppointmentsService(db as any, timeline, audit, { queueMessage: off } as any, {} as any, { executeTrigger: off } as any, idempotency, new OutboxService(ctx))
+  const agenda = new AppointmentsService(db as any, timeline, audit, { queueMessage: off } as any, {} as any, idempotency, new OutboxService(ctx))
   const people = new PeopleService(db as any, audit, timeline)
   const summary = new PeopleOperationalSummaryService(db as any)
   const absences = new PersonAvailabilityExceptionsService(db as any)
   const transfers = new ResponsibilityTransferService(db as any)
   const org = uuid(), foreign = uuid()
-  let customer: any, ana: any, bia: any, caio: any, admin: any, otherAdmin: any
+  let customer: any, ana: any, bia: any, caio: any, admin: any, otherAdmin: any, actor: any
   // 2027-01-04 é segunda-feira. Jornada seg–sex 08–12 e 13–18 (São Paulo).
   const at = (hhmm: string, date = '2027-01-04') => new Date(`${date}T${hhmm}:00.000-03:00`).toISOString()
   const schedule = { version: 1, days: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, intervals: weekday <= 5 ? [{ startMinute: 480, endMinute: 720 }, { startMinute: 780, endMinute: 1080 }] : [] })) }
@@ -47,6 +48,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     caio = await db.person.create({ data: { orgId: org, name: 'Caio', role: 'STAFF', weeklyWorkSchedule: schedule, dailyAppointmentCapacity: 1 } })
     const adminPerson = await db.person.create({ data: { orgId: org, name: 'Admin', role: 'ADMIN' } })
     admin = await db.user.create({ data: { orgId: org, role: 'ADMIN', active: true, email: `a-${uuid()}@exemplo.invalid`, person: { connect: { id: adminPerson.id } } } as any })
+    actor = actorSession({ sub: admin.id, personId: adminPerson.id, orgId: org, sessionVersion: 0, exp: 4_102_444_800 })
     const otherAdminPerson = await db.person.create({ data: { orgId: org, name: 'Admin 2', role: 'ADMIN' } })
     otherAdmin = await db.user.create({ data: { orgId: org, role: 'ADMIN', active: true, email: `b-${uuid()}@exemplo.invalid`, person: { connect: { id: otherAdminPerson.id } } } as any })
   })
@@ -100,7 +102,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await book(caio.id, at('09:00', '2027-01-07'), at('10:00', '2027-01-07')) // Caio cheio nesse dia
     await book(bia.id, at('09:00', '2027-01-07'), at('10:00', '2027-01-07'))
     // Bia não pode ser desligada com pendências (inclusive só visitas).
-    await expect(people.deactivatePerson(bia.id, org, admin.id)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PERSON_HAS_PENDING_RESPONSIBILITIES' }) })
+    await expect(people.deactivatePerson(bia.id, org, actor)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'PERSON_HAS_PENDING_RESPONSIBILITIES' }) })
     const preview: any = await transfers.preview(org, bia.id, caio.id)
     expect(preview.serviceOrders.map((o: any) => o.id)).toEqual([os1.id])
     expect(preview.appointments.map((a: any) => a.blockedReason)).toEqual([null, null, 'CONFLICT'])
@@ -114,7 +116,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     expect(await db.timelineEvent.count({ where: { orgId: org, action: 'RESPONSIBILITY_TRANSFERRED' } })).toBe(4)
     expect(await db.auditEvent.count({ where: { orgId: org, action: 'RESPONSIBILITIES_TRANSFERRED', entityId: bia.id } })).toBe(1)
     // Agora o desligamento passa.
-    await expect(people.deactivatePerson(bia.id, org, admin.id)).resolves.toMatchObject({ ok: true })
+    await expect(people.deactivatePerson(bia.id, org, actor)).resolves.toMatchObject({ ok: true })
   })
 
   it('F2 · Lote 13: a visita em conflito não ocupa a vaga de outra que cabe no destino (revisão Codex)', async () => {

@@ -44,6 +44,17 @@ describe('Google OAuth credential forwarding', () => {
     expect(response.cookie).not.toHaveBeenCalled();
     expect(response.redirect).toHaveBeenCalledWith(expect.stringContaining('google_oauth_callback_failed'));
   });
+  it.each([
+    [{ code: 'GOOGLE_EMAIL_NOT_AUTHORITATIVE', message: 'recusado' }, 'google_email_not_authoritative'],
+    [{ message: 'Conta não ativada' }, 'google_oauth_callback_failed'],
+  ])('explains the refusal without opening a session (%j)', async (payload, error) => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'access', id_token: 'signed-google-id-token' }) })
+      .mockResolvedValueOnce({ ok: false, json: async () => payload }));
+    await routes.get('/api/auth/google/callback')!(callbackRequest(state), response);
+    expect(response.cookie).not.toHaveBeenCalled();
+    expect(response.redirect).toHaveBeenCalledWith(`/login?error=${error}`);
+  });
   it('rejects modified OAuth state before contacting Google or the API', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

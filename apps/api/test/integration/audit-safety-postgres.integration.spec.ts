@@ -1,3 +1,4 @@
+import { actorSession } from '../../src/auth/actor-session'
 import { ConflictException } from '@nestjs/common'
 import { PrismaClient } from '@prisma/client'
 import { randomUUID } from 'crypto'
@@ -12,6 +13,10 @@ describeRealIntegration('Audit safety regressions with PostgreSQL', () => {
   const prisma = new PrismaClient()
   const orgId = randomUUID()
   const deliveries: Array<{ event: any; person: any }> = []
+  const actor = async (sub: string) => {
+    const person = await prisma.person.findFirstOrThrow({ where: { userId: sub } })
+    return actorSession({ sub, personId: person.id, orgId, sessionVersion: 0, exp: 4_102_444_800 })
+  }
   const dispatcher = { dispatchTimelineEvent: async (input: any) => {
     if (!input.data.personId) return
     deliveries.push({
@@ -41,9 +46,10 @@ describeRealIntegration('Audit safety regressions with PostgreSQL', () => {
       person: { create: { orgId, name: 'Admin', role: 'ADMIN' } },
     }, include: { person: true } })
     const [a, b] = await Promise.all([makeAdmin(), makeAdmin()])
+    const [byA, byB] = [await actor(a.id), await actor(b.id)]
     const outcomes = await Promise.allSettled([
-      people.updatePerson(a.person!.id, orgId, { active: false, expectedUpdatedAt: a.person!.updatedAt.toISOString() }, b.id),
-      people.deactivatePerson(b.person!.id, orgId, a.id),
+      people.updatePerson(a.person!.id, orgId, { active: false, expectedUpdatedAt: a.person!.updatedAt.toISOString() }, byB),
+      people.deactivatePerson(b.person!.id, orgId, byA),
     ])
     expect(outcomes.filter(o => o.status === 'fulfilled')).toHaveLength(1)
     expect(await prisma.user.count({ where: { orgId, active: true, role: 'ADMIN', person: { is: { active: true } } } })).toBe(1)
@@ -56,7 +62,10 @@ describeRealIntegration('Audit safety regressions with PostgreSQL', () => {
   it('rolls back the activity change and audit when transactional timeline persistence fails', async () => {
     const person = await prisma.person.create({ data: { orgId, name: 'Worker', role: 'STAFF' } })
     const failing = new PeopleService(prisma as any, {} as any, { logInTransaction: async () => { throw new Error('timeline failure') } } as any)
-    await expect(failing.deactivatePerson(person.id, orgId, null)).rejects.toThrow('timeline failure')
+    const admin = await prisma.user.findFirstOrThrow({ where: { orgId, active: true, role: 'ADMIN', person: { is: { active: true } } } })
+    await expect(failing.deactivatePerson(person.id, orgId, await actor(admin.id))).rejects.toThrow('timeline failure')
+    // Sem autor identificado, nem chega a tentar.
+    await expect(people.deactivatePerson(person.id, orgId, null)).rejects.toMatchObject({ status: 403 })
     expect((await prisma.person.findUniqueOrThrow({ where: { id: person.id } })).active).toBe(true)
     expect(await prisma.auditEvent.count({ where: { orgId, personId: person.id } })).toBe(0)
     expect(deliveries).toHaveLength(1)
@@ -121,12 +130,12 @@ describeRealIntegration('Audit safety regressions with PostgreSQL', () => {
     const schedule = { version: 1, days: Array.from({ length: 7 }, (_, index) => ({
       weekday: index + 1, intervals: index < 5 ? [{ startMinute: 480, endMinute: 720 }, { startMinute: 780, endMinute: 1020 }] : [],
     })) }
-    await people.updatePerson(person.id, orgId, { expectedUpdatedAt: person.updatedAt.toISOString(), weeklyWorkSchedule: schedule }, admin.id)
+    await people.updatePerson(person.id, orgId, { expectedUpdatedAt: person.updatedAt.toISOString(), weeklyWorkSchedule: schedule }, await actor(admin.id))
     const saved = await prisma.person.findUniqueOrThrow({ where: { id: person.id } })
     expect(saved.weeklyWorkSchedule).toEqual(schedule)
-    await expect(people.updatePerson(person.id, orgId, { expectedUpdatedAt: person.updatedAt.toISOString(), weeklyWorkSchedule: null }, admin.id)).rejects.toBeInstanceOf(ConflictException)
+    await expect(people.updatePerson(person.id, orgId, { expectedUpdatedAt: person.updatedAt.toISOString(), weeklyWorkSchedule: null }, await actor(admin.id))).rejects.toBeInstanceOf(ConflictException)
     expect(await prisma.auditEvent.count({ where: { orgId, personId: person.id, action: 'PERSON_WORK_SCHEDULE_UPDATED' } })).toBe(1)
-    await people.updatePerson(person.id, orgId, { expectedUpdatedAt: saved.updatedAt.toISOString(), weeklyWorkSchedule: null }, admin.id)
+    await people.updatePerson(person.id, orgId, { expectedUpdatedAt: saved.updatedAt.toISOString(), weeklyWorkSchedule: null }, await actor(admin.id))
     expect((await prisma.person.findUniqueOrThrow({ where: { id: person.id } })).weeklyWorkSchedule).toBeNull()
     expect(await prisma.auditEvent.count({ where: { orgId, personId: person.id, action: 'PERSON_WORK_SCHEDULE_UPDATED' } })).toBe(2)
   })

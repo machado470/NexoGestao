@@ -4223,3 +4223,52 @@ William autorizou a alternativa A. O motor passou a ser `scripts/db/nexo-db.sh`,
 **Como é provado:** testes com ferramentas simuladas no CI principal e `rehearse-staging-backup.sh`, com Docker e PostgreSQL 18 de verdade, no ensaio de promoção. O primeiro backup real depende do William. Não há volta automática por cima da homologação.
 
 **Instabilidade do CI corrigida junto:** o teste de volume dos Indicadores estourou 5 s duas vezes. Ele consultava 5.000 pedidos recém-inseridos sem estatísticas do PostgreSQL. Medido localmente, o resumo levava 1,7 s sem elas e 0,2 s com elas. O teste agora as atualiza após a carga, como o autovacuum faz em uso; o limite de tempo não mudou.
+
+## 28. Conta, empresa e configurações (frente CFG; aberta em 31/12/2026)
+
+**Situação:** CFG-01 autorizado pelo William em 31/12/2026 e implementado, em PR de rascunho. Sem merge, migração ou publicação. Frente independente do Comercial: Dashboard, PDV, Lote A, Luma e Timeline V2 ficam fora.
+
+### 28.1. Escopo
+
+Minha conta (perfil, senha e sessões), Minha empresa (dados, equipe e convites) e Configurações (preferências e automações).
+
+### 28.2. Etapas
+
+| Etapa | Conteúdo | Situação |
+|---|---|---|
+| CFG-00 | Inventário, reconciliação, matriz e plano | Recebido e cruzado com o CFG-01 em 31/12/2026 |
+| CFG-01 | Segurança, integridade e consistência | PR em rascunho; merge só com autorização |
+| CFG-02 | Navegação, busca e layout pessoal e administrativo | Não iniciado; protótipo primeiro |
+| CFG-03 | Perfil e preferências pessoais | Não iniciado |
+| CFG-04 | Segurança, dispositivos e privacidade | Não iniciado |
+| CFG-05 | Dados da empresa e identidade dos documentos | Não iniciado |
+| CFG-06 | Usuários, acessos e permissões | Não iniciado |
+| CFG-07 | Configurações por módulo | Não iniciado |
+| CFG-08 | Automações: políticas existentes com prévia, autor e histórico | Não iniciado |
+| CFG-09 | Integrações e desenvolvedores, com diagnóstico de saúde e reconciliação dos webhooks sobre a caixa de saída existente | Não iniciado |
+| CFG-10 | Planos, direitos, limites e assinatura | Não iniciado |
+| CFG-11 | Dados, armazenamento, auditoria e suporte | Não iniciado |
+| CFG-12 | Auditoria integrada e limpeza | Não iniciado |
+
+As pendências de cada lote ficam no repasse privado da frente. Nenhum lote começa sem autorização própria.
+
+### 28.3. Regras
+
+1. Toda mudança administrativa vale inteira ou não vale: dado, sessões e Auditoria com autor na mesma transação.
+2. Perder ou recuperar o acesso encerra as sessões anteriores.
+3. Só conta com e-mail comprovado concede acesso ou configura integração que envia dados. Trocar de papel conta como conceder sempre que o papel novo abre alguma rota que o anterior não tinha. Reduzir de fato ou retirar acesso nunca é barrado.
+4. Confirmar o e-mail exige a sessão ou a senha da própria conta, ainda válida na hora de gravar. A entrada com Google vale para Gmail e para empresas gerenciadas pelo Google; os demais endereços entram com senha.
+5. Acessos e webhooks anteriores à comprovação aparecem para revisão, sem o endereço completo do webhook. Concluir vale só para a lista exibida. Nada é removido automaticamente.
+6. O limite de usuários conta quem consegue entrar e os convites válidos. Vale para convite, reenvio de convite vencido e reativação. Quem já tem acesso não é bloqueado.
+7. Convite revogado libera o e-mail; o registro fica na Auditoria.
+8. Tela desatualizada não desfaz a alteração de outra pessoa: mostra o valor atual e o digitado, e a pessoa escolhe.
+9. Só administrador altera automações. Mudar uma chave preserva as demais, e o valor gravado é conferido na mesma ordem em que as ações são reservadas, em qualquer réplica. A tela mostra o modo que vale e de onde ele vem.
+10. As gravações administrativas desta frente reconferem quem pede depois de esperar a vez: papel, conta e pessoa ativos, e a sessão ainda aberta e dentro do prazo. São elas: acessos, convites, revisão de acessos, dados da empresa, modo e políticas de automação, ativação, desativação e jornada de pessoas, e webhooks. Encerrar as próprias sessões segue a mesma regra. A troca de senha é provada pela senha atual. Edição comum de perfil, assinatura e outros módulos ficam nos lotes próprios.
+11. Reenviar um webhook exige administrador com e-mail comprovado e endereço ativo. A Auditoria registra o pedido de reenvio; a entrega aparece só quando acontece. Entrega com sucesso registrado não é reenviada nem volta a aparecer como falha. A mesma entrega pode chegar mais de uma vez, com identificador estável para o destino descartar repetidas, ou não chegar se o destino continuar indisponível.
+12. O que não funciona responde que está indisponível. Nenhuma tela ou rota informa sucesso sem ter feito nada. Integração configurada sem prova de uso aparece como "Configurado, não verificado". Prova é recente, do provedor atual e do endereço atual; referência gravada não é prova.
+13. API e web podem ser publicadas em momentos diferentes. Campo novo só vai para quem pede, e a tela que não recebe uma informação diz que não sabe, sem supor.
+14. Regras configuráveis de automação seguem indisponíveis. Antes de ligar, criação e edição precisam da reconferência de sessão, da política comercial e da Auditoria na mesma transação.
+
+### 28.4. Aceite
+
+Cada correção com teste em PostgreSQL real, que falha antes e passa depois. HTTP para os cinco papéis e entre empresas. Uma PR em rascunho só depois da revisão de segurança; merge só mediante autorização.

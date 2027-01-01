@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import { randomUUID as uuid } from 'crypto'
 import * as bcrypt from 'bcrypt'
+import { actorSession } from './actor-session'
 import { AuthService } from './auth.service'
 import { CommercialPolicyService } from '../common/commercial/commercial-policy.service'
 import { JwtService } from '@nestjs/jwt'
@@ -43,11 +44,13 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
 
   it('revokes every session of the account and records it, never across organizations', async () => {
     const before = (await db.user.findUniqueOrThrow({ where: { id: user.id } })).sessionVersion
-    await expect(auth.revokeAllSessions({ userId: user.id, orgId: org })).resolves.toEqual({ revoked: true })
+    const actor = actorSession({ sub: user.id, orgId: org, sessionVersion: before, exp: 4_102_444_800 })
+    await expect(auth.revokeAllSessions({ ...actor, orgId: other })).rejects.toMatchObject({ status: 401 })
+    await expect(auth.revokeAllSessions(actor)).resolves.toEqual({ revoked: true })
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).sessionVersion).toBe(before + 1)
     expect(await db.auditEvent.count({ where: { orgId: org, action: 'SESSIONS_REVOKED', entityId: user.id } })).toBe(1)
-    // Token adulterado com outra empresa não alcança a conta.
-    await expect(auth.revokeAllSessions({ userId: user.id, orgId: other })).rejects.toMatchObject({ status: 401 })
+    // A sessão que pediu também acabou: repetir com ela não encerra de novo.
+    await expect(auth.revokeAllSessions(actor)).rejects.toMatchObject({ status: 401 })
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).sessionVersion).toBe(before + 1)
   })
 
@@ -103,10 +106,11 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
 
     it('ends one session (or this one on logout) without touching the others, and never across accounts', async () => {
       const a = await login(member), b = await login(member)
-      await expect(sessionAuth.revokeSession({ userId: foreignMember.id, orgId: other, sessionId: a.sid })).rejects.toMatchObject({ status: 404 })
+      const foreign = await login(foreignMember)
+      await expect(sessionAuth.revokeSession({ ...actorSession(foreign), sessionId: a.sid })).rejects.toMatchObject({ status: 404 })
       const both = await Promise.allSettled([
-        sessionAuth.revokeSession({ userId: member.id, orgId: org, sessionId: a.sid }),
-        sessionAuth.revokeSession({ userId: member.id, orgId: org, sessionId: a.sid }),
+        sessionAuth.revokeSession({ ...actorSession(b), sessionId: a.sid }),
+        sessionAuth.revokeSession({ ...actorSession(b), sessionId: a.sid }),
       ])
       expect(both.filter(r => r.status === 'fulfilled')).toHaveLength(1)
       await expect(validatePersistedSession(db as any, a)).rejects.toMatchObject({ status: 401 })
@@ -140,7 +144,8 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
       expect(report.categories.find(c => c.key === 'sessions')!.total).toBeGreaterThan(0)
       expect(report.categories.find(c => c.key === 'finance')).toMatchObject({ action: 'MANTER', eligible: null })
       const foreign = await new RetentionReportService(db as any).report(other)
-      expect(foreign.categories.find(c => c.key === 'sessions')!.total).toBe(0)
+      // Só a sessão aberta nesta suíte pela pessoa da outra empresa; nenhuma das daqui.
+      expect(foreign.categories.find(c => c.key === 'sessions')!.total).toBe(1)
     })
   })
 })

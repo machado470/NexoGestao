@@ -6,9 +6,11 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Request,
   Res,
   ServiceUnavailableException,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
@@ -18,9 +20,11 @@ import { ANONYMOUS_THROTTLER, AUTH_ANONYMOUS_LIMIT, MINUTE_MS, SensitiveThrottle
 
 import { AuthService } from './auth.service'
 import { GoogleLoginDto } from './dto/google-login.dto'
-import { AuthEmailDto, AuthTokenDto, ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from './dto/auth-request.dto'
+import { AuthEmailDto, ChangePasswordDto, LoginDto, RegisterDto, ResetPasswordDto, VerifyEmailDto } from './dto/auth-request.dto'
 import { JwtAuthGuard } from './guards/jwt-auth.guard'
+import { GOOGLE_EMAIL_NOT_AUTHORITATIVE_CODE } from './google-authority'
 import { GoogleIdTokenVerifier } from './google-id-token-verifier'
+import { actorSession } from './actor-session'
 import { Public } from './decorators/public.decorator'
 import { Roles } from './decorators/roles.decorator'
 import { readGoogleOAuthEnv } from '../common/config/google-oauth-env'
@@ -143,14 +147,27 @@ export class AuthController {
   @UseGuards(AuthGuard('google'))
   async googleAuthRedirect(@Request() req: any, @Res() res: any) {
     this.ensureGoogleOAuthEnabled()
-    const result = await this.auth.validateGoogleUser(req.user)
     const frontendUrl =
       this.config.get<string>('FRONTEND_URL') || 'http://localhost:3010'
+    let result: Awaited<ReturnType<AuthService['validateGoogleUser']>>
+    try {
+      result = await this.auth.validateGoogleUser(req.user)
+    } catch (error) {
+      if (!(error instanceof UnauthorizedException)) throw error
+      // É o navegador da pessoa: volta para a entrada com a orientação, não com o erro bruto da API.
+      const { code } = error.getResponse() as { code?: string }
+      const loginUrl = new URL('/login', frontendUrl)
+      loginUrl.searchParams.set('error', code === GOOGLE_EMAIL_NOT_AUTHORITATIVE_CODE ? 'google_email_not_authoritative' : 'google_oauth_callback_failed')
+      return res.redirect(loginUrl.toString())
+    }
     const callbackUrl = new URL('/auth/callback', frontendUrl)
     callbackUrl.searchParams.set('token', result.token)
 
     const decodedState = this.decodeOAuthState(req.query?.state)
-    if (decodedState?.redirect) {
+    if ('credentialsReset' in result && result.credentialsReset) {
+      // Mesmo destino do fluxo pelo BFF: o perfil explica que a senha antiga deixou de valer.
+      callbackUrl.searchParams.set('redirect', '/profile?senha=anulada')
+    } else if (decodedState?.redirect) {
       callbackUrl.searchParams.set('redirect', decodedState.redirect)
     }
 
@@ -161,8 +178,8 @@ export class AuthController {
   @Get('sessions')
   @UseGuards(JwtAuthGuard)
   @Roles(...ACCOUNT_OWNER_ROLES)
-  async listSessions(@Request() req: any) {
-    return this.auth.listSessions({ userId: req.user.sub, orgId: req.user.orgId, currentSid: req.user.sid ?? null })
+  async listSessions(@Request() req: any, @Query('include') include?: string) {
+    return this.auth.listSessions({ userId: req.user.sub, orgId: req.user.orgId, currentSid: req.user.sid ?? null, withMore: include === 'more' })
   }
 
   /** F2 · Lote 12.1: encerra uma sessão da própria conta. */
@@ -171,7 +188,7 @@ export class AuthController {
   @Roles(...ACCOUNT_OWNER_ROLES)
   @Throttle({ default: { limit: 20, ttl: MINUTE_MS } })
   async revokeSession(@Request() req: any, @Param('id', ParseUUIDPipe) id: string) {
-    return this.auth.revokeSession({ userId: req.user.sub, orgId: req.user.orgId, sessionId: id, personId: req.user.personId ?? null })
+    return this.auth.revokeSession({ ...actorSession(req.user), sessionId: id })
   }
 
   /** F2 · Lote 12.1: "Sair" encerra no servidor a sessão deste token. */
@@ -188,7 +205,7 @@ export class AuthController {
   @Roles(...ACCOUNT_OWNER_ROLES)
   @Throttle({ default: { limit: 5, ttl: MINUTE_MS } })
   async revokeAllSessions(@Request() req: any) {
-    return this.auth.revokeAllSessions({ userId: req.user.sub, orgId: req.user.orgId, personId: req.user.personId ?? null })
+    return this.auth.revokeAllSessions(actorSession(req.user))
   }
 
   /** F2 · Lote 12: troca de senha em Meu perfil; confere a senha atual e encerra todas as sessões. */
@@ -221,8 +238,11 @@ export class AuthController {
   @Post('verify-email')
   @Throttle({ default: { limit: 10, ttl: MINUTE_MS, getTracker: bodyTokenTracker }, [ANONYMOUS_THROTTLER]: { limit: AUTH_ANONYMOUS_LIMIT, ttl: MINUTE_MS } })
   @SensitiveThrottle()
-  async verifyEmail(@Body() body: AuthTokenDto) {
-    return this.auth.verifyEmail(body.token)
+  async verifyEmail(@Request() req: any, @Body() body: VerifyEmailDto) {
+    return this.auth.verifyEmail(body.token, {
+      session: await this.auth.sessionProof(req.headers?.authorization),
+      password: body.password,
+    })
   }
 
   @Public()

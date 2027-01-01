@@ -13,10 +13,11 @@ describe('OrganizationSettingsController', () => {
     const service = { updateOrganizationSettings: jest.fn().mockResolvedValue({ name: 'Tenant Correto' }) } as any
     const controller = new OrganizationSettingsController(service)
     const payload = { name: 'Tenant Correto', timezone: 'UTC' }
+    const user = { orgId: 'org-authenticated', sub: 'actor-user', personId: 'actor-person', sessionVersion: 2, sid: 'sessao-1', exp: 1_900_000_000 }
 
-    await controller.updateSettings({ user: { orgId: 'org-authenticated', userId: 'actor-user', personId: 'actor-person' } }, payload)
+    await controller.updateSettings({ user }, payload)
 
-    expect(service.updateOrganizationSettings).toHaveBeenCalledWith('org-authenticated', payload, { userId: 'actor-user', personId: 'actor-person' })
+    expect(service.updateOrganizationSettings).toHaveBeenCalledWith('org-authenticated', payload, { orgId: 'org-authenticated', userId: 'actor-user', personId: 'actor-person', sessionVersion: 2, sid: 'sessao-1', exp: 1_900_000_000 })
   })
 })
 

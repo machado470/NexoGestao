@@ -4,6 +4,7 @@ import { ANONYMOUS_THROTTLER, AUTH_ANONYMOUS_LIMIT, MINUTE_MS, SensitiveThrottle
 import { InvitesService } from './invites.service';
 import { CreateInviteDto } from './dto/create-invite.dto';
 import { AcceptInviteDto } from './dto/accept-invite.dto';
+import { actorSession } from '../auth/actor-session';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -20,21 +21,21 @@ export class InvitesController {
   async createInvite(@Request() req, @Body() createInviteDto: CreateInviteDto) {
     const inviterName = req.user.email; // Ou o nome do usuário logado
     const orgId = req.user.orgId;
-    return this.invitesService.createInvite(orgId, createInviteDto.email, inviterName, createInviteDto.role);
+    return this.invitesService.createInvite(orgId, createInviteDto.email, inviterName, createInviteDto.role, actorSession(req.user));
   }
 
   @UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
   @Roles('ADMIN')
   @Post('invites/:id/resend')
   async resendInvite(@Request() req, @Param('id') id: string) {
-    return this.invitesService.resendInvite(req.user.orgId, id, req.user.email, req.user.sub);
+    return this.invitesService.resendInvite(req.user.orgId, id, req.user.email, actorSession(req.user));
   }
 
   @UseGuards(JwtAuthGuard, ActiveUserGuard, RolesGuard)
   @Roles('ADMIN')
   @Post('invites/:id/revoke')
   async revokeInvite(@Request() req, @Param('id') id: string) {
-    return this.invitesService.revokeInvite(req.user.orgId, id, req.user.sub);
+    return this.invitesService.revokeInvite(req.user.orgId, id, actorSession(req.user));
   }
 
   @Public()

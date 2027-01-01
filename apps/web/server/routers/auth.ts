@@ -17,6 +17,8 @@ const sessionsOutput = z.object({
     current: z.boolean(),
   }).strict()),
   currentTracked: z.boolean(),
+  /** Há mais sessões abertas do que a lista mostra. Só vem quando pedido; ausente em API anterior (= não se sabe). */
+  hasMore: z.boolean().optional(),
 }).strict();
 /** Mesmos cookies que `session.logout` apaga. */
 const SESSION_COOKIES = ["nexo_token", "token", "auth_token"] as const;
@@ -109,14 +111,14 @@ export const authRouter = router({
       return { success: false, validated: false, validationStatus: "failed" as const, me: null };
     }
   }),
-  verifyEmail: publicProcedure.input(z.object({ token: z.string().min(1) })).mutation(({ input, ctx }) =>
+  verifyEmail: publicProcedure.input(z.object({ token: z.string().min(1), password: z.string().min(1).max(1024).optional() })).mutation(({ input, ctx }) =>
     nexoPublicFetch(ctx.req, "/auth/verify-email", { method: "POST", body: JSON.stringify(input) })),
   resendEmailVerification: publicProcedure.input(z.object({ email: z.string().email() })).mutation(({ input, ctx }) =>
     nexoPublicFetch(ctx.req, "/auth/resend-email-verification", { method: "POST", body: JSON.stringify(input) })),
   me: meProcedure,
   /** F2 · Lote 12.1: sessões abertas da própria conta. */
   sessions: protectedProcedure.query(async ({ ctx }) => {
-    const raw = await authedGet(ctx as NexoContext, "/auth/sessions");
+    const raw = await authedGet(ctx as NexoContext, "/auth/sessions", { include: "more" });
     return sessionsOutput.parse(raw);
   }),
   /** F2 · Lote 12.1: encerra uma sessão; se for a deste aparelho, sai também daqui. */

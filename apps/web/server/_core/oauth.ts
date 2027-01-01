@@ -212,6 +212,9 @@ async function exchangeCodeForTokens(code: string) {
   };
 }
 
+/** O Google não responde por este endereço (nem Gmail nem empresa gerenciada): a pessoa entra com senha. */
+class GoogleEmailNotAuthoritativeError extends Error {}
+
 async function establishSessionInApi(idToken: string) {
   const url = `${NEXO_API_URL}/auth/google/bff-login`;
   const body = JSON.stringify({ idToken });
@@ -226,6 +229,7 @@ async function establishSessionInApi(idToken: string) {
   if (!upstream.ok) {
     const message =
       payload?.message || payload?.error || "Não foi possível autenticar com Google.";
+    if (payload?.code === "GOOGLE_EMAIL_NOT_AUTHORITATIVE") throw new GoogleEmailNotAuthoritativeError(String(message));
     throw new Error(String(message));
   }
 
@@ -268,9 +272,15 @@ async function handleGoogleCallback(req: Request, res: Response) {
     const session = await establishSessionInApi(tokenPayload.id_token);
     setSessionCookie(req, res, session.token);
 
+    // CFG-01: a senha criada antes da comprovação do e-mail foi anulada; o perfil explica e aponta o próximo passo.
+    if ((session.payload?.data?.credentialsReset ?? session.payload?.credentialsReset) === true) {
+      return res.redirect("/profile?senha=anulada");
+    }
+
     const redirectTarget = decodedState.r || "/executive-dashboard";
     return res.redirect(redirectTarget);
-  } catch {
+  } catch (error) {
+    if (error instanceof GoogleEmailNotAuthoritativeError) return redirectToLoginWithError(res, "google_email_not_authoritative");
     return redirectToLoginWithError(res, "google_oauth_callback_failed");
   }
 }

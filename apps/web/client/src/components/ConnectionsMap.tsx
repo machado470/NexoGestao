@@ -33,10 +33,10 @@ const externalNodes = [
 
 /** F2 · Lote 12: situação real de cada integração (resumo administrativo da API, últimos 7 dias). */
 type IntegrationState = "CONNECTED" | "ATTENTION" | "NOT_CONFIGURED" | "DISABLED";
-type IntegrationItem = { key: string; state: IntegrationState; reason: string; action: { label: string; target: string } | null };
+type IntegrationItem = { key: string; state: IntegrationState; reason: string; action: { label: string; target: string } | null; verified?: boolean };
 const INTEGRATION_KEY: Record<string, string> = { whatsapp: "whatsapp", stripe: "billing", google: "google", email: "email", webhooks: "webhooks" };
 export const INTEGRATION_STATE_LABEL: Record<IntegrationState, string> = {
-  CONNECTED: "Conectado",
+  CONNECTED: "Configurado",
   ATTENTION: "Pede atenção",
   NOT_CONFIGURED: "Não configurado",
   DISABLED: "Desligado neste ambiente",
@@ -47,6 +47,13 @@ const STATE_DOT: Record<IntegrationState, string> = {
   NOT_CONFIGURED: "bg-[var(--text-muted)]",
   DISABLED: "bg-[var(--text-muted)]",
 };
+
+/** Só afirma funcionamento com prova desta empresa. API anterior não informa `verified`: vale como não verificado. */
+export function integrationLabel(item: Pick<IntegrationItem, "state" | "verified">): string {
+  if (item.state !== "CONNECTED") return INTEGRATION_STATE_LABEL[item.state];
+  return item.verified ? "Funcionando" : "Configurado, não verificado";
+}
+const integrationDot = (item: IntegrationItem) => (item.state === "CONNECTED" && !item.verified ? STATE_DOT.NOT_CONFIGURED : STATE_DOT[item.state]);
 
 export function connectionEntitlementLabel(route: string, entitlements: TenantEntitlements | null): string {
   const info = describeNavigationRoute(route, entitlements);
@@ -70,7 +77,7 @@ export function ConnectionsMap() {
   const integrationOf = (id: string) => integrationItems.find(item => item.key === INTEGRATION_KEY[id]) ?? null;
   const externalStatus = (id: string) => {
     const item = integrationOf(id);
-    if (item) return INTEGRATION_STATE_LABEL[item.state];
+    if (item) return integrationLabel(item);
     return summary.isLoading ? "Consultando situação…" : "Situação indisponível agora";
   };
   const visibleInternal = internalNodes.filter(node => canVisitMobileRoute(role, node.route));
@@ -80,7 +87,7 @@ export function ConnectionsMap() {
   const selectedIntegration = selectedExternal ? integrationOf(selectedExternal.id) : null;
   const selectedStatus = selectedInternal
     ? connectionEntitlementLabel(selectedInternal.route, entitlements)
-    : selectedExternal ? (selectedIntegration ? `${INTEGRATION_STATE_LABEL[selectedIntegration.state]} · ${selectedIntegration.reason}` : "A situação de cada provedor é acompanhada na própria integração") : "Centro conceitual do sistema";
+    : selectedExternal ? (selectedIntegration ? `${integrationLabel(selectedIntegration)} · ${selectedIntegration.reason}` : "A situação de cada provedor é acompanhada na própria integração") : "Centro conceitual do sistema";
   const renderNode = (node: (typeof internalNodes)[number] | (typeof externalNodes)[number], status: string) => (
     <button key={node.id} type="button" aria-pressed={selectedId === node.id}
       onClick={() => setSelectedId(node.id)}
@@ -89,7 +96,7 @@ export function ConnectionsMap() {
       <span className="min-w-0 flex-1">
         <span className="block break-words text-sm font-semibold">{node.name}</span>
         <span className="mt-1 flex items-center gap-1.5 break-words text-xs text-[var(--text-secondary)]">
-          {integrationOf(node.id) ? <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", STATE_DOT[integrationOf(node.id)!.state])} /> : null}
+          {integrationOf(node.id) ? <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", integrationDot(integrationOf(node.id)!))} /> : null}
           {status}
         </span>
       </span>

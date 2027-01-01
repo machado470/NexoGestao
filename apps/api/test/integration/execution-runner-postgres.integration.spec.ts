@@ -246,6 +246,9 @@ describeReal(
               getPolicyConfig:
                 jest.fn().mockResolvedValue(policy),
 
+              readPersisted:
+                jest.fn().mockResolvedValue({ mode: 'automatic', policy, override: {} }),
+
               getBlockedRecentCooldownMs:
                 jest.fn().mockReturnValue(60_000),
             } as any,

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { integrationLabel } from "./ConnectionsMap";
 
 const source = readFileSync(new URL("./ConnectionsMap.tsx", import.meta.url), "utf8");
 
@@ -21,6 +22,14 @@ describe("ConnectionsMap presentation boundary", () => {
     expect(source).toContain("Não conecta, desconecta, testa credenciais ou altera integrações");
     expect(source).toContain('ATTENTION: "Pede atenção"');
     expect(source).toContain("data-integration-action");
+  });
+  it("only claims an integration works when the API sent proof for this company", () => {
+    expect(integrationLabel({ state: "CONNECTED", verified: true })).toBe("Funcionando");
+    expect(integrationLabel({ state: "CONNECTED", verified: false })).toBe("Configurado, não verificado");
+    // API anterior, sem o campo.
+    expect(integrationLabel({ state: "CONNECTED" })).toBe("Configurado, não verificado");
+    expect(integrationLabel({ state: "ATTENTION", verified: false })).toBe("Pede atenção");
+    expect(source).not.toContain('"Conectado"');
   });
   it("provides keyboard-accessible selection and established navigation", () => {
     expect(source).toContain("aria-pressed={selectedId === node.id}");
