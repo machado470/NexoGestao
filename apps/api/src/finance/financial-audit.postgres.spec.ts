@@ -25,7 +25,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
 ;(process.env.FINANCIAL_AUDIT_TEST_DATABASE_URL === url ? describe : describe.skip)('Financial end-to-end audit (§29)', () => {
   jest.setTimeout(60000)
   const db = new PrismaClient({ datasources: { db: { url } } })
-  const org = uuid(), foreign = uuid(), admin = uuid(), manager = uuid(), staff = uuid()
+  const org = uuid(), foreign = uuid(), turn = uuid(), admin = uuid(), manager = uuid(), staff = uuid()
   const ctx = { requestId: 'audit-29', correlationId: 'audit-29' } as any
   const metrics = { increment: () => {} } as any
   const timeline = new TimelineService(db as any, ctx, { dispatchTimelineEvent: async () => {} } as any)
@@ -41,10 +41,19 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   const customers = new CustomersService(db as any, timeline, {} as any, {} as any, {} as any, {} as any, {} as any)
   const s: Record<string, any> = {}
   const op = { userId: staff, role: 'STAFF' }
-  const month = new Date().toISOString().slice(0, 7)
+  // Civil month in the companies' timezone, read from the calendar and not from the period code under test. The UTC month
+  // is already the next one during the last hours of the company's month.
+  const companyMonth = (at: Date) => at.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 7)
+  // Months the recorded documents really fall in: one, or two when the run itself crosses the company's midnight.
+  const activityMonths = async () => {
+    const entries = await db.financialReceiptEntry.findMany({ where: { orgId: org }, select: { occurredAt: true } })
+    const settlements = await db.receiptSettlement.findMany({ where: { orgId: org }, select: { settledAt: true } })
+    const orders = await db.salesOrder.findMany({ where: { orgId: org }, select: { createdAt: true } })
+    return [...new Set([...entries.map((e) => e.occurredAt), ...settlements.map((x) => x.settledAt), ...orders.map((o) => o.createdAt)].map(companyMonth))].sort()
+  }
 
   beforeAll(async () => {
-    await db.organization.createMany({ data: [org, foreign].map((id) => ({ id, name: 'Auditoria §29', slug: id, currency: 'BRL', timezone: 'America/Sao_Paulo' })) })
+    await db.organization.createMany({ data: [org, foreign, turn].map((id) => ({ id, name: 'Auditoria §29', slug: id, currency: 'BRL', timezone: 'America/Sao_Paulo' })) })
     const commerce = new CommerceService(db as any)
     const purchases = new PurchasesService(db as any)
     s.item = await commerce.createProduct(org, { sku: 'ITEM', name: 'Item 3,33', expectedCurrency: 'BRL', minQuantity: 0, costCents: 100, saleCents: 333 } as any, admin)
@@ -56,7 +65,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   })
 
   afterAll(async () => {
-    const where = { orgId: { in: [org, foreign] } }
+    const where = { orgId: { in: [org, foreign, turn] } }
     for (const model of [
       'operationalOutboxEvent', 'idempotencyRecord', 'timelineEvent', 'auditEvent', 'receiptSettlement', 'financialReceiptEntry', 'financialLedgerSetting', 'paymentRefund', 'payment', 'charge',
       'posRefund', 'posPayment', 'stockMovement', 'salesReturnLine', 'salesReturn', 'shipmentLine', 'shipment', 'stockReservation', 'salesOrderLine', 'salesOrder',
@@ -66,7 +75,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
       await (db as any)[model].deleteMany({ where })
     await db.inventoryProduct.deleteMany({ where })
     await db.customer.deleteMany({ where })
-    await db.organization.deleteMany({ where: { id: { in: [org, foreign] } } })
+    await db.organization.deleteMany({ where: { id: { in: [org, foreign, turn] } } })
     await db.$disconnect()
   })
 
@@ -145,15 +154,19 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   it('reconciles by company, currency, payment method and period, and distinguishes gross, received, refunds, fees and net', async () => {
     const all = await ledger.reconcile(org)
     expect(all.status).toBe('MATCHED')
-    const byMonth = await ledger.reconcile(org, month)
-    expect(byMonth.status).toBe('MATCHED')
+    const months = await activityMonths()
+    for (const month of months) expect((await ledger.reconcile(org, month)).status).toBe('MATCHED')
     expect(all.byMethod.every((m: any) => m.matches)).toBe(true)
     expect(all.byMethod.find((m: any) => m.origin === 'POS' && m.method === 'CARD')).toMatchObject({ legacy: { receivedCents: 498, refundedCents: 498 }, ledger: { receivedCents: 498, refundedCents: 498 } })
     expect(all.byCurrency).toEqual([{ currency: 'BRL', receivedCents: 15000 + 999 + 998, refundedCents: 333 - 333 + 998 }])
-    const summary = await ledger.summary(org, month)
-    const posRow = summary.rows.find((r: any) => r.origin === 'POS')!
+    const rows = (await Promise.all(months.map((month) => ledger.summary(org, month)))).flatMap((summary) => summary.rows)
+    const total = (origin: string) => rows.filter((r) => r.origin === origin).reduce<Record<string, number>>((sum, r) => {
+      for (const [key, value] of Object.entries(r)) if (typeof value === 'number') sum[key] = (sum[key] ?? 0) + value
+      return sum
+    }, {})
+    const posRow = total('POS')
     expect(posRow).toMatchObject({ grossSalesCents: 998, receivedCents: 998, refundedCents: 998, netReceiptsCents: 0, feesCents: 15, netAfterFeesCents: -15 })
-    const charges = summary.rows.find((r: any) => r.origin === 'CHARGES')!
+    const charges = total('CHARGES')
     expect(charges).toMatchObject({ receivedCents: 15999, refundedCents: 0, netReceiptsCents: 15999, feesCents: 0, pendingSettlementCount: 1, pendingSettlementCents: 999 })
     expect((await ledger.reconcile(foreign)).status).toBe('MATCHED')
     expect((await ledger.summary(foreign)).rows).toEqual([])
@@ -172,7 +185,7 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   it('keeps every KPI identical after switching to the ledger, including transactions made after the switch', async () => {
     const snapshot = async () => ({
       overview: await finance.overview(org).then((o: any) => [o.paidAmountCents, o.posReceipts.netCents, o.totalReceivedAmountCents]),
-      monthly: await expenses.getMonthlyFinancialResult(org, month).then((m: any) => [m.totalRevenueMonth, m.refundedAmountMonth, m.netRevenueMonth]),
+      monthly: await Promise.all((await activityMonths()).map((month) => expenses.getMonthlyFinancialResult(org, month).then((m: any) => [month, m.totalRevenueMonth, m.refundedAmountMonth, m.netRevenueMonth]))),
       series: (await finance.getRevenueByMonth(org)).map(({ kpiSource: _k, ...m }: any) => m),
     })
     const legacy = await snapshot()
@@ -188,17 +201,49 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
   })
 
   it('buckets revenue by month in the organization timezone everywhere (UTC vs America/Sao_Paulo)', async () => {
-    // 30/11 23:30 in São Paulo = 01/12 02:30 UTC: belongs to NOVEMBER for the organization.
-    const lateNovember = new Date('2026-12-01T02:30:00.000Z')
-    const c: any = await finance.createCharge({ orgId: org, customerId: s.customer.id, amountCents: 1234, dueDate: lateNovember, idempotencyKey: 'tz-' + uuid() })
-    await finance.payCharge({ orgId: org, chargeId: c.charge?.id ?? c.id, amountCents: 1234, method: 'TRANSFER', paidAt: lateNovember.toISOString(), idempotencyKey: 'tz-pay-' + uuid() })
-    const monthly = await expenses.getMonthlyFinancialResult(org, '2026-11')
+    // 01:30 UTC on the 1st is still the evening of the last day in São Paulo: it belongs to the PREVIOUS month there.
+    const [firstMonth] = await activityMonths()
+    const lateEvening = new Date(`${firstMonth}-01T01:30:00.000Z`)
+    const previousMonth = companyMonth(lateEvening)
+    expect(previousMonth < firstMonth).toBe(true)
+    const c: any = await finance.createCharge({ orgId: org, customerId: s.customer.id, amountCents: 1234, dueDate: lateEvening, idempotencyKey: 'tz-' + uuid() })
+    await finance.payCharge({ orgId: org, chargeId: c.charge?.id ?? c.id, amountCents: 1234, method: 'TRANSFER', paidAt: lateEvening.toISOString(), idempotencyKey: 'tz-pay-' + uuid() })
+    const monthly = await expenses.getMonthlyFinancialResult(org, previousMonth)
     expect(monthly.totalRevenueMonth).toBe(1234)
     const series = await finance.getRevenueByMonth(org)
-    expect(series.find((m: any) => m.month === '2026-11')).toMatchObject({ amountCents: 1234 })
-    expect((await ledger.summary(org, '2026-11')).rows.find((r: any) => r.origin === 'CHARGES')).toMatchObject({ receivedCents: 1234 })
+    expect(series.find((m: any) => m.month === previousMonth)).toMatchObject({ amountCents: 1234 })
+    expect((await ledger.summary(org, previousMonth)).rows.find((r: any) => r.origin === 'CHARGES')).toMatchObject({ receivedCents: 1234 })
     const chart = await (dashboard as any).fetchRevenueData(org)
     expect(chart.reduce((n: number, m: any) => n + Math.round(m.revenue * 100), 0)).toBeGreaterThanOrEqual(15000 + 999 + 700 + 1234)
+  })
+
+  it('splits receipts at the company midnight, not at UTC midnight, on both sides of a month and a year turn', async () => {
+    const customer = await db.customer.create({ data: { orgId: turn, name: 'Cliente da virada', phone: '11955556666' } })
+    // Instant, month it belongs to in São Paulo (written by hand) and amount.
+    const receipts = [
+      ['2025-12-01T02:59:59.999Z', '2025-11', 10000], // 30/11 23:59:59
+      ['2025-12-01T03:00:00.000Z', '2025-12', 20000], // 01/12 00:00
+      ['2025-12-31T23:59:59.999Z', '2025-12', 1], //     31/12 20:59:59
+      ['2026-01-01T00:00:00.000Z', '2025-12', 20], //    31/12 21:00, already January in UTC
+      ['2026-01-01T02:59:59.999Z', '2025-12', 300], //   31/12 23:59:59
+      ['2026-01-01T03:00:00.000Z', '2026-01', 4000], //  01/01 00:00
+    ] as const
+    for (const [at, month, amountCents] of receipts) {
+      expect([at, companyMonth(new Date(at))]).toEqual([at, month])
+      const c: any = await finance.createCharge({ orgId: turn, customerId: customer.id, amountCents, dueDate: new Date(at), idempotencyKey: 'turn-' + uuid() })
+      await finance.payCharge({ orgId: turn, chargeId: c.charge?.id ?? c.id, amountCents, method: 'PIX', paidAt: at, idempotencyKey: 'turn-pay-' + uuid() })
+    }
+    const expected = { '2025-11': 10000, '2025-12': 20321, '2026-01': 4000 }
+    for (const source of ['LEGACY', 'LEDGER'] as const) {
+      if (source === 'LEDGER') await ledger.switchKpis(turn, admin, source)
+      for (const [month, cents] of Object.entries(expected)) {
+        const reconciled = await ledger.reconcile(turn, month)
+        expect([month, reconciled.status, reconciled.totals.CHARGES.legacy.receivedCents, reconciled.totals.CHARGES.ledger.receivedCents]).toEqual([month, 'MATCHED', cents, cents])
+        expect((await ledger.summary(turn, month)).rows).toMatchObject([{ origin: 'CHARGES', receivedCents: cents }])
+        expect((await expenses.getMonthlyFinancialResult(turn, month)).totalRevenueMonth).toBe(cents)
+      }
+      expect(Object.fromEntries((await finance.getRevenueByMonth(turn)).map((m: any) => [m.month, m.amountCents]))).toEqual(expected)
+    }
   })
 
   it('includes POS receipts of an identified customer in customer spending and POS receipts in dashboard revenue', async () => {
