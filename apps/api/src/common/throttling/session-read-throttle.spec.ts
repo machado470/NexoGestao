@@ -78,6 +78,12 @@ describe('limite das leituras comuns a toda página', () => {
     await hit('/probe/page-auth').expect(401)
     await hit('/probe/page-auth', token('ana', 'org-a', { expiresIn: -10 })).expect(401)
   })
+  it('sessão revogada (assinatura ainda válida) volta ao teto de 10 e não gasta o da sessão nova do mesmo usuário', async () => {
+    const revoked = token('ana', 'org-a', { jwtid: 'antiga' })
+    const out = await statuses(140, () => hit('/probe/page-auth', revoked))
+    expect(out.filter(s => s === 401).length).toBe(11); expect(out.filter(s => s === 429).length).toBe(129)
+    expect(new Set(await statuses(SESSION_READ_LIMIT - 1, () => hit('/probe/page', token('ana', 'org-a', { jwtid: 'nova' }))))).toEqual(new Set([200]))
+  })
   it('rota sem a marca mantém o padrão de 10 para quem tem sessão', async () => {
     const bearer = token('ana'); const out = await statuses(11, () => hit('/probe/plain', bearer))
     expect(out[9]).toBe(200); expect(out[10]).toBe(429)

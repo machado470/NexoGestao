@@ -26,19 +26,26 @@ export async function waitUntil(deadline: number, signal: AbortSignal): Promise<
 
 type FailedRead = { isError: boolean; error: unknown; errorUpdatedAt: number; errorUpdateCount: number };
 
+const askedSeconds = ({ error }: FailedRead): number | undefined => {
+  const asked = (error as { data?: { retryAfterSeconds?: number } } | null)?.data?.retryAfterSeconds;
+  return typeof asked === "number" && asked > 0 ? asked : undefined;
+};
+
 /** Quando uma leitura recusada pode ser refeita. Acesso negado (401/403) não volta sozinho. */
 export function nextReadAttemptAt(query: FailedRead): number | null {
   if (!query.isError) return null;
-  const data = (query.error as { data?: { httpStatus?: number; retryAfterSeconds?: number } } | null)?.data;
-  if (data?.httpStatus === 401 || data?.httpStatus === 403) return null;
-  const asked = data?.retryAfterSeconds;
-  const wait = typeof asked === "number" && asked > 0
+  const status = (query.error as { data?: { httpStatus?: number } } | null)?.data?.httpStatus;
+  if (status === 401 || status === 403) return null;
+  const asked = askedSeconds(query);
+  const wait = asked !== undefined
     ? asked * 1_000
     : Math.min(READ_RETRY_CAP_MS, READ_RETRY_BASE_MS * 2 ** Math.max(0, Math.min(query.errorUpdateCount, 8) - 1));
   return query.errorUpdatedAt + wait;
 }
 
-export const isWaitingToRead = (query: FailedRead, now = Date.now()) => (nextReadAttemptAt(query) ?? 0) > now;
+/** Só o prazo pedido pelo servidor segura a tentativa manual; outras falhas podem ser refeitas na hora. */
+export const isWaitingToRead = (query: FailedRead, now = Date.now()) =>
+  query.isError && askedSeconds(query) !== undefined && query.errorUpdatedAt + askedSeconds(query)! * 1_000 > now;
 
 /** Refaz a leitura quando o prazo termina; desmontar ou receber resposta cancela. */
 export function useReadAfterWait(query: FailedRead & { refetch: () => unknown }) {

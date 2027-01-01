@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextReadAttemptAt, retryAfterMs, waitUntil } from "./retry-after";
+import { isWaitingToRead, nextReadAttemptAt, retryAfterMs, waitUntil } from "./retry-after";
 
 describe("espera pedida pelo servidor", () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2027-01-01T12:00:00Z")); });
@@ -29,5 +29,9 @@ describe("espera pedida pelo servidor", () => {
     expect(nextReadAttemptAt(failed(undefined, undefined, 9))).toBe(Date.now() + 300_000);
     expect(nextReadAttemptAt(failed(401))).toBeNull(); expect(nextReadAttemptAt(failed(403))).toBeNull();
     expect(nextReadAttemptAt({ ...failed(429, 60), isError: false })).toBeNull();
+  });
+  it("só o prazo pedido pelo servidor segura a tentativa manual", () => {
+    expect(isWaitingToRead(failed(429, 60))).toBe(true); expect(isWaitingToRead(failed(500))).toBe(false); expect(isWaitingToRead(failed(undefined))).toBe(false);
+    const asked = failed(429, 60); vi.advanceTimersByTime(60_000); expect(isWaitingToRead(asked)).toBe(false);
   });
 });

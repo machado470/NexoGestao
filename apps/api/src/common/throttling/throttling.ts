@@ -48,7 +48,11 @@ export const SESSION_READ_LIMIT = 120
 export const SESSION_READ_THROTTLE = 'nexo:throttle:session-read'
 export const SessionReadThrottle = () => SetMetadata(SESSION_READ_THROTTLE, true)
 
+/** Tokens this process saw refused with 401 on a page read: revoked sessions still carry a valid signature. */
+const REFUSED_TOKENS_MAX = 10_000
+
 const IDENTITY = Symbol('nexoThrottleIdentity')
+const WATCHED = Symbol('nexoThrottleWatched')
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32)
 
@@ -84,6 +88,7 @@ export const bodyIdTokenTracker = bodyFieldTracker('idToken')
 @Injectable()
 export class NexoThrottlerGuard extends ThrottlerGuard {
   private jwt?: JwtService | null
+  private readonly refusedTokens = new Map<string, number>()
 
   /** Verified session identity (signature + expiry only; JwtAuthGuard still authenticates). */
   protected sessionIdentity(req: Record<string | symbol, any>): string | null {
@@ -109,6 +114,7 @@ export class NexoThrottlerGuard extends ThrottlerGuard {
   }
 
   protected async handleRequest(requestProps: ThrottlerRequest): Promise<boolean> {
+    this.demoteRefusedSession(requestProps.context)
     try {
       if (requestProps.throttler.name === ANONYMOUS_THROTTLER) {
         const req = requestProps.context.switchToHttp().getRequest()
@@ -124,6 +130,26 @@ export class NexoThrottlerGuard extends ThrottlerGuard {
       }
       throw error
     }
+  }
+
+  /**
+   * On page reads, a token refused by authentication stops counting as a session for one minute: it falls back to the
+   * limit without a session and no longer spends the allowance of that user's current sessions. Only the hash is kept.
+   */
+  private demoteRefusedSession(context: ExecutionContext): void {
+    if (!this.reflector.get<boolean>(SESSION_READ_THROTTLE, context.getHandler())) return
+    const { req, res } = this.getRequestResponse(context) as { req: Record<string | symbol, any>; res: Record<string, any> }
+    if (!this.sessionIdentity(req)) return
+    const key = digest(rawSessionToken(req)!)
+    if ((this.refusedTokens.get(key) ?? 0) > Date.now()) { req[IDENTITY] = null; return }
+    if (req[WATCHED]) return
+    req[WATCHED] = true
+    res.once('finish', () => {
+      if (res.statusCode !== 401) return
+      this.refusedTokens.delete(key)
+      this.refusedTokens.set(key, Date.now() + MINUTE_MS)
+      if (this.refusedTokens.size > REFUSED_TOKENS_MAX) this.refusedTokens.delete(this.refusedTokens.keys().next().value!)
+    })
   }
 
   private sessionReadLimit({ context, limit }: ThrottlerRequest): number {
