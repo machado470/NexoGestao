@@ -1,5 +1,5 @@
 export type ReadAdmissionLimits = { active: number; waiting: number; waitMs: number }
-type Waiter = { admit: () => void; leave: () => void }
+type Waiter = { start: () => void; leave: () => void }
 
 /**
  * Quantas leituras caras correm ao mesmo tempo neste processo. Sem isso, o que passa da capacidade do banco se acumula
@@ -20,7 +20,7 @@ export class ReadAdmission {
       const finish = (release: (() => void) | null) => {
         clearTimeout(timer); gone?.removeEventListener('abort', waiter.leave); this.queue.delete(waiter); resolve(release)
       }
-      const waiter: Waiter = { admit: () => finish(this.slot()), leave: () => finish(null) }
+      const waiter: Waiter = { start: () => finish(this.slot()), leave: () => finish(null) }
       const timer = setTimeout(waiter.leave, this.limits.waitMs)
       gone?.addEventListener('abort', waiter.leave, { once: true })
       this.queue.add(waiter)
@@ -36,7 +36,7 @@ export class ReadAdmission {
       released = true
       // A vaga passa direto para o próximo: o total em andamento nunca ultrapassa o limite.
       const next = this.queue.values().next().value
-      if (next) next.admit()
+      if (next) next.start()
       else this.active--
     }
   }
