@@ -5,6 +5,7 @@ import { lumaIngress } from "../luma/native/ingress";
 import { readLumaNativeConfig } from "../luma/native/config";
 import { resolveNexoApiUrl } from "./nexoApiUrl";
 import { internalApiHeaders } from "./internalAuth";
+import { parseRetryAfterSeconds } from "./nexoClient";
 
 const ingressLog = createLogger("luma");
 const NEXO_TOKEN_COOKIE = "nexo_token";
@@ -29,6 +30,8 @@ export type TrpcContext = {
   lumaWaitMs?: number;
   lumaOverloaded?: boolean;
   sessionCheck?: "resolved" | "unavailable" | "forbidden" | "limited";
+  /** Espera pedida pela API quando a validação da sessão foi recusada por limite ou indisponibilidade. */
+  sessionRetryAfterSeconds?: number;
 };
 
 export type Context = TrpcContext;
@@ -302,7 +305,8 @@ export async function fetchNexoMe(req: any) {
         );
         throw new NexoBootstrapError(
           `Unexpected /me response status: ${response.status}`,
-          errorKind
+          errorKind,
+          response.status === 503 ? response.headers?.get?.("retry-after") ?? undefined : undefined
         );
       }
 
@@ -389,7 +393,7 @@ export async function fetchNexoMe(req: any) {
   }
 }
 
-export async function resolveSession(req: TrpcContext["req"]): Promise<Pick<TrpcContext, "user" | "sessionCheck">> {
+export async function resolveSession(req: TrpcContext["req"]): Promise<Pick<TrpcContext, "user" | "sessionCheck" | "sessionRetryAfterSeconds">> {
   try {
     return { user: await fetchNexoMe(req), sessionCheck: "resolved" };
   } catch (error) {
@@ -409,6 +413,7 @@ export async function resolveSession(req: TrpcContext["req"]): Promise<Pick<Trpc
       user: null,
       sessionCheck: error instanceof NexoBootstrapError && (error.kind === "forbidden" || error.kind === "limited")
         ? error.kind : "unavailable",
+      sessionRetryAfterSeconds: error instanceof NexoBootstrapError ? parseRetryAfterSeconds(error.retryAfter ?? null) : undefined,
     };
   }
 }

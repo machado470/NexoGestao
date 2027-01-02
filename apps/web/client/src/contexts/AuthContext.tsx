@@ -18,7 +18,8 @@ import {
 import { pushAuditEvent, setAuditField } from "@/lib/renderAudit";
 import { discardOtherLocales } from "@/lib/organization-locale-state";
 import { clearReadGates } from "@/lib/read-gate";
-import { waitUntil } from "@/lib/retry-after";
+import { createLogoutCheck } from "@/lib/logout-announcement";
+import { waitToConfirmSession } from "@/lib/retry-after";
 import { currentSessionView, dropPreviousPerson, holdSessionView, onSessionChanged, pinSessionView } from "@/lib/session-view";
 import { isSessionChangedError } from "@shared/session-view";
 import { toast } from "sonner";
@@ -275,7 +276,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const appliedRef = useRef<{ person: string | undefined; view: string | undefined } | null>(null);
   const adoptingRef = useRef(false);
   const lastCheckRef = useRef(0);
-  const [adopting, setAdopting] = useState(false);
+  const [adopting, setAdopting] = useState<false | "changed" | "unanswered">(false);
   const [person, setPerson] = useState({ number: 0, label: "", redirect: "/" });
   const beginSession = useCallback(() => {
     scopeRef.current = undefined;
@@ -455,14 +456,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     else void queryClient.invalidateQueries({ predicate: query => !isSessionQuery(query.queryKey) && (before !== null || isSessionChangedError(query.state.error)) });
   }, [confirmSession, queryClient, utils]);
 
-  /** O cookie pode ser de outra sessão. Até o servidor dizer quem está conectado, esta aba não lê nem grava. */
-  const adoptSession = useCallback(async () => {
+  /**
+   * O cookie pode ser de outra sessão. Até o servidor dizer quem está conectado, esta aba não lê nem grava.
+   * `unanswered`: falha da pergunta que já foi feita; a espera dela vale antes de perguntar de novo.
+   */
+  const adoptSession = useCallback(async (unanswered?: { error: unknown }) => {
     if (adoptingRef.current) return;
     adoptingRef.current = true;
-    setAdopting(true);
+    setAdopting(unanswered ? "unanswered" : "changed");
     const number = beginSession();
     try {
       await utils.session.me.cancel();
+      if (unanswered) await waitToConfirmSession(unanswered.error, 0, new AbortController().signal);
       for (let attempt = 0; number === sessionNumberRef.current; attempt++) {
         try {
           const next = await utils.client.session.me.query();
@@ -473,7 +478,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             if (number === sessionNumberRef.current) applySession(null, number);
             return;
           }
-          await waitUntil(Date.now() + Math.min(30_000, 2_000 * 2 ** Math.min(attempt, 4)), new AbortController().signal);
+          setAdopting("unanswered");
+          await waitToConfirmSession(error, attempt, new AbortController().signal);
         }
       }
     } finally {
@@ -524,25 +530,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     toast.info(person.redirect === "/login" ? "Sua sessão terminou." : `Esta aba agora é de ${person.label}.`, { description: "O que estava aberto na sessão anterior foi fechado, sem salvar." });
   }, [navigate, person]);
 
+  const endSession = useCallback(async () => {
+    setForcedLoggedOut(true);
+    beginSession();
+    await utils.session.me.cancel();
+    utils.session.me.setData(undefined, null);
+    queryClient.clear();
+    redirectToLogin();
+  }, [beginSession, queryClient, utils]);
+
+  const confirmLogout = useMemo(() => createLogoutCheck({
+    read: () => utils.client.session.me.query(),
+    isSignedOut: isExpectedUnauthenticatedError,
+    epoch: () => sessionNumberRef.current,
+    ended: endSession,
+    alive: async current => { if (sessionViewOfPayload(current) !== currentSessionView()) await adoptSession(); },
+    uncertain: error => adoptSession({ error }),
+  }), [adoptSession, endSession, utils]);
+
   useEffect(() => {
     syncEventRef.current = async payload => {
       try {
         const type = String((payload as { type?: unknown })?.type ?? "");
-        if (type === "logout") {
-          // Uma aba antiga anuncia a saída mesmo quando o servidor a recusou: só vale se a sessão terminou de fato.
-          const current = await utils.client.session.me.query().catch(() => null);
-          if (current) {
-            if (sessionViewOfPayload(current) !== currentSessionView()) await adoptSession();
-            return;
-          }
-          setForcedLoggedOut(true);
-          beginSession();
-          await utils.session.me.cancel();
-          utils.session.me.setData(undefined, null);
-          queryClient.clear();
-          redirectToLogin();
-          return;
-        }
+        if (type === "logout") return await confirmLogout();
 
         if (type === "login") {
           setForcedLoggedOut(false);
@@ -553,7 +563,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error("[AUTH] sync event failed", err);
       }
     };
-  }, [adoptSession, beginSession, queryClient, utils.session.me]);
+  }, [adoptSession, confirmLogout]);
 
   const refresh = useCallback(async () => {
     setLocalError(null);
@@ -889,19 +899,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={value}>
       {/* Outra pessoa começa com a tela montada do zero: nenhum rascunho nem estado passa de uma para a outra. */}
       <React.Fragment key={person.number}>{children}</React.Fragment>
-      {adopting ? <SessionCheckOverlay /> : null}
+      {adopting ? <SessionCheckOverlay unanswered={adopting === "unanswered"} /> : null}
     </AuthContext.Provider>
   );
 }
 
 /** Por cima de tudo, inclusive de janelas abertas, enquanto não se sabe de quem é a sessão. O rascunho continua embaixo. */
-function SessionCheckOverlay() {
+function SessionCheckOverlay({ unanswered }: { unanswered: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal?.(); }, []);
+  // As janelas de baixo ouvem Esc e clique no documento inteiro: sem isto, o aviso fecharia o rascunho que promete guardar.
+  useEffect(() => {
+    const events = ["keydown", "pointerdown", "mousedown", "touchstart", "click"] as const;
+    const hold = (event: Event) => { event.stopImmediatePropagation(); if ((event as KeyboardEvent).key === "Escape") event.preventDefault(); };
+    events.forEach(type => window.addEventListener(type, hold, true));
+    return () => events.forEach(type => window.removeEventListener(type, hold, true));
+  }, []);
   return (
     <dialog ref={ref} aria-label="Conferindo a sessão" onCancel={event => event.preventDefault()}
       className="m-auto max-w-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-5 text-center text-sm text-[var(--text-primary)] backdrop:bg-black/50">
-      <p role="status">A sessão deste navegador mudou. Conferindo quem está conectado…</p>
+      <p role="status">{unanswered
+        ? "Não foi possível confirmar sua sessão agora. Tentaremos de novo sozinhos, e o que você digitou continua aqui."
+        : "A sessão deste navegador mudou. Conferindo quem está conectado…"}</p>
     </dialog>
   );
 }
