@@ -4,7 +4,7 @@ import type { Response } from 'express'
 import { NotificationsService } from './notifications.service'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
-import { SessionReadThrottle } from '../common/throttling/throttling'
+import { NOTIFICATION_LIST_LIMIT, SessionReadThrottle } from '../common/throttling/throttling'
 import { PrismaService } from '../prisma/prisma.service'
 import { heartbeatFrame, NotificationStreamHub, notificationFrame, StreamWriter } from './notification-stream-hub.service'
 import { isSafeLastEventId, NOTIFICATION_TRANSPORT_KIND, NOTIFICATION_TRANSPORT_VERSION } from './notification-transport'
@@ -135,7 +135,7 @@ export class NotificationsController {
   }
 
   @Get()
-  @SessionReadThrottle()
+  @SessionReadThrottle(NOTIFICATION_LIST_LIMIT)
   getMyNotifications(
     @Request() req,
     @Query('page') page?: string,

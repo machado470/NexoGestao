@@ -1,9 +1,10 @@
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import {
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
+import { reprojectDraft } from "@/lib/organization-locale-state";
 import { Button } from "@/components/ui/button";
 import { useId, useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
@@ -58,6 +59,9 @@ export function CreateAppointmentModal({
   initialEndsAt,
 }: CreateAppointmentModalProps) {
   const { timezone, ready: localeReady } = useOrganizationLocale();
+  const confirmTimezone = useConfirmedTimezone(isOpen);
+  const confirming = useRef(false);
+  const openDraft = useRef<string | null>(null);
   const fieldId = useId();
   const [formData, setFormData] = useState(INITIAL_FORM);
   const initialForm = useRef(INITIAL_FORM);
@@ -82,6 +86,7 @@ export function CreateAppointmentModal({
 
   useEffect(() => {
     if (!isOpen) {
+      openDraft.current = null;
       assigneeWarningTelemetry.reset();
       return;
     }
@@ -105,8 +110,11 @@ export function CreateAppointmentModal({
             )
           : "60",
     };
+    const before = initialForm.current, draftKey = JSON.stringify([initialCustomerId, initialStartsAt, initialEndsAt]), sameDraft = openDraft.current === draftKey;
+    openDraft.current = draftKey;
     initialForm.current = initial;
-    setFormData(initial);
+    // Só o fuso mudou com o formulário aberto: o que foi digitado fica.
+    setFormData(current => sameDraft ? reprojectDraft(current, before, initial) : initial);
   }, [
     assigneeWarningTelemetry.reset,
     initialCustomerId,
@@ -127,7 +135,7 @@ export function CreateAppointmentModal({
   });
   const handleClose = discardGuard.requestClose;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (createAppointment.isPending) return;
     if (!localeReady) { toast.error("Aguarde a confirmação do fuso da empresa."); return; }
@@ -171,6 +179,10 @@ export function CreateAppointmentModal({
       status: formData.status,
       notes: formData.notes.trim() || undefined,
     };
+
+    if (confirming.current) return;
+    confirming.current = true;
+    try { await confirmTimezone(); } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível confirmar o fuso da empresa."); return; } finally { confirming.current = false; }
 
     const previousAppointments = utils.appointments.list.getData(undefined);
     const tempId = `temp-appointment-${Date.now()}`;

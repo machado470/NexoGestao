@@ -15,6 +15,9 @@ import {
   shouldBootstrapSessionForPath,
 } from "@/lib/routeAccess";
 import { pushAuditEvent, setAuditField } from "@/lib/renderAudit";
+import { discardOtherLocales } from "@/lib/organization-locale-state";
+import { clearReadGates } from "@/lib/read-gate";
+import { waitUntil } from "@/lib/retry-after";
 
 type AuthUser = {
   id?: string;
@@ -63,6 +66,10 @@ interface AuthContextType {
   logout: () => Promise<void>;
   isAuthenticated: boolean;
   refresh: () => Promise<void>;
+  /** Pessoa, empresa e sessão confirmadas neste navegador. Ausente enquanto a identidade está em dúvida. */
+  sessionScope: string | undefined;
+  /** A sessão capturada antes de uma chamada ainda é a atual? Vale também depois de a tela desmontar. */
+  isCurrentSession: (scope: string | undefined) => boolean;
   payload: unknown;
   redirectTo: string;
   role: Role | null;
@@ -117,6 +124,9 @@ function getUser(payload: unknown) {
     name: raw.name as string | undefined,
   };
 }
+
+const identityOf = (user: { id?: string; organizationId?: string } | null) =>
+  user?.id && user.organizationId ? `${user.id}:${user.organizationId}` : undefined;
 
 function getRedirect(payload: unknown): string {
   const env = getEnvelope(payload);
@@ -223,6 +233,9 @@ function isSessionUnavailableError(error: unknown): boolean {
   return false;
 }
 
+const isSessionQuery = (key: readonly unknown[]) =>
+  Array.isArray(key[0]) && key[0][0] === "session" && key[0][1] === "me";
+
 /* ========================= */
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -236,6 +249,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const pathname = useMemo(() => extractPathname(location), [location]);
   const previousAuthStateRef = useRef<AuthBootstrapState | null>(null);
+  // Cada entrada ou saída abre uma sessão nova neste navegador, mesmo que a pessoa seja a mesma.
+  const [session, setSession] = useState({ number: 0, confirmed: true });
+  const sessionNumberRef = useRef(0);
+  const scopeRef = useRef<string | undefined>(undefined);
+  const beginSession = useCallback(() => {
+    scopeRef.current = undefined;
+    clearReadGates();
+    discardOtherLocales(queryClient, undefined);
+    const number = ++sessionNumberRef.current;
+    setSession({ number, confirmed: false });
+    return number;
+  }, [queryClient]);
+  const confirmSession = useCallback((number: number) => {
+    if (number === sessionNumberRef.current) setSession({ number, confirmed: true });
+  }, []);
   const meBootstrapStartedAtRef = useRef<number | null>(null);
   const lastUnavailableLogAtRef = useRef<number>(0);
 
@@ -311,6 +339,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         if (evt.key !== "nexo:auth:logout-at" || !evt.newValue) return;
         setForcedLoggedOut(true);
+        beginSession();
         queryClient.clear();
         redirectToLogin();
       } catch (err) {
@@ -323,7 +352,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener("storage", onStorage);
     };
-  }, [queryClient]);
+  }, [beginSession, queryClient]);
 
   useEffect(() => {
     channelRef.current = createSafeBroadcastChannel("nexo-auth");
@@ -384,12 +413,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  /** Outra aba entrou: o cookie é da sessão nova. Só volta a valer o que for confirmado por ela. */
+  const adoptSession = useCallback(async () => {
+    const number = beginSession();
+    await utils.session.me.cancel();
+    for (let attempt = 0; number === sessionNumberRef.current; attempt++) {
+      try {
+        const next = await utils.client.session.me.query();
+        if (number !== sessionNumberRef.current) return;
+        const changed = identityOf(getUser(next)) !== identityOf(getUser(utils.session.me.getData()));
+        utils.session.me.setData(undefined, next);
+        // O que está na tela foi lido para outra pessoa ou empresa.
+        if (changed) void queryClient.resetQueries({ predicate: query => !isSessionQuery(query.queryKey) });
+        confirmSession(number);
+        return;
+      } catch (error) {
+        if (isExpectedUnauthenticatedError(error)) {
+          if (number === sessionNumberRef.current) utils.session.me.setData(undefined, null);
+          return;
+        }
+        await waitUntil(Date.now() + Math.min(30_000, 2_000 * 2 ** Math.min(attempt, 4)), new AbortController().signal);
+      }
+    }
+  }, [beginSession, confirmSession, queryClient, utils]);
+
   useEffect(() => {
     syncEventRef.current = async payload => {
       try {
         const type = String((payload as { type?: unknown })?.type ?? "");
         if (type === "logout") {
           setForcedLoggedOut(true);
+          beginSession();
           await utils.session.me.cancel();
           utils.session.me.setData(undefined, null);
           queryClient.clear();
@@ -399,14 +453,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (type === "login") {
           setForcedLoggedOut(false);
-          await utils.session.me.invalidate();
+          await adoptSession();
         }
       } catch (err) {
         // eslint-disable-next-line no-console
         console.error("[AUTH] sync event failed", err);
       }
     };
-  }, [queryClient, utils.session.me]);
+  }, [adoptSession, beginSession, queryClient, utils.session.me]);
 
   const refresh = useCallback(async () => {
     setLocalError(null);
@@ -433,8 +487,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
 
         setForcedLoggedOut(false);
+        const number = beginSession();
         queryClient.removeQueries();
         await meQuery.refetch();
+        confirmSession(number);
         emitAuthSync("login");
       } catch (err) {
         setLocalError(err);
@@ -443,7 +499,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLocalLoading(false);
       }
     },
-    [emitAuthSync, loginMutation, meQuery, queryClient]
+    [beginSession, confirmSession, emitAuthSync, loginMutation, meQuery, queryClient]
   );
 
   const register = useCallback(
@@ -467,8 +523,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // The BFF keeps the JWT in an httpOnly cookie and only reports whether a session exists.
         if (result?.sessionEstablished === true) {
           setForcedLoggedOut(false);
+          const number = beginSession();
           queryClient.removeQueries();
           await meQuery.refetch();
+          confirmSession(number);
           emitAuthSync("login");
         }
 
@@ -480,13 +538,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLocalLoading(false);
       }
     },
-    [emitAuthSync, registerMutation, meQuery, queryClient]
+    [beginSession, confirmSession, emitAuthSync, registerMutation, meQuery, queryClient]
   );
 
   const logout = useCallback(async () => {
     setLocalLoading(true);
     setLocalError(null);
     setForcedLoggedOut(true);
+    beginSession();
 
     try {
       if (typeof window !== "undefined") {
@@ -509,7 +568,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLocalLoading(false);
     }
-  }, [emitAuthSync, logoutMutation, queryClient, utils]);
+  }, [beginSession, emitAuthSync, logoutMutation, queryClient, utils]);
 
   const payload =
     forcedLoggedOut || !shouldBootstrapSession ? null : (meQuery.data ?? null);
@@ -523,6 +582,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       normalizedRole: normalizeRole(raw.role),
     };
   }, [payload]);
+
+  const identity = identityOf(user);
+  const sessionScope = identity && session.confirmed ? `${identity}:${session.number}` : undefined;
+  // Uma saída ou entrada em andamento invalida o escopo antes do próximo desenho da tela.
+  scopeRef.current = session.number === sessionNumberRef.current ? sessionScope : undefined;
+  const isCurrentSession = useCallback((scope: string | undefined) => scope !== undefined && scope === scopeRef.current, []);
+  useEffect(() => discardOtherLocales(queryClient, sessionScope), [queryClient, sessionScope]);
 
   const role = user?.normalizedRole ?? null;
   const redirectTo = useMemo(() => getRedirect(payload), [payload]);
@@ -713,6 +779,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     logout,
     isAuthenticated: Boolean(userSafe),
     refresh,
+    sessionScope,
+    isCurrentSession,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

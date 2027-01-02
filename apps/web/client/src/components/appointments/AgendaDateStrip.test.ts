@@ -33,7 +33,7 @@ describe("Agenda Premium V1", () => {
     expect(source).toContain("<FullCalendar");
     expect(source).toContain('premiumSkin && viewMode === "dayGridMonth"');
     expect(source).toContain("datesSet={onDatesSet}");
-    expect(source).toContain("initialDate={initialDay}");
+    expect(source).toContain("initialDate={shownDay}");
     expect(source).toContain("<DetailModal");
     expect(source).toContain("canReadTeamSummary");
   });

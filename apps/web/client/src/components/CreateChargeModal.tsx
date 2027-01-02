@@ -1,7 +1,7 @@
 import { createChargeCreationAttempt } from "@/lib/charge-creation-attempt";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { parseLocalDateTimeInput } from "@/lib/local-date-time";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents as parseAmountToCents } from "@/lib/money-input";
 import { Button } from "@/components/ui/button";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
@@ -112,6 +112,8 @@ export function CreateChargeModal({
   initialCustomerId,
 }: CreateChargeModalProps) {
   const { timezone, ready: localeReady } = useOrganizationLocale();
+  const confirmTimezone = useConfirmedTimezone(isOpen);
+  const confirming = useRef(false);
   const fieldId = useId();
   const [, navigate] = useLocation();
   const [formData, setFormData] = useState<FormState>(() => initialChargeForm(initialCustomerId));
@@ -214,6 +216,9 @@ export function CreateChargeModal({
       dueDate: dueInstant.toISOString(),
       notes: parsed.data.notes || undefined,
     };
+    if (confirming.current) return;
+    confirming.current = true;
+    try { await confirmTimezone(); } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível confirmar o fuso da empresa."); return; } finally { confirming.current = false; }
     const idempotencyKey = attempt.begin(payload);
     if (!idempotencyKey) return;
 

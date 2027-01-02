@@ -5,7 +5,7 @@ import { paymentMethodLabel } from "@/components/pos/pos-rules";
 import { AdjustChargeButton } from "@/components/sales/AdjustChargeButton";
 import { OrderFacts } from "@/components/sales/OrderFacts";
 import { Button } from "@/components/ui/button";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { organizationToday } from "@/lib/local-date-time";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import { moneyFacts } from "@/lib/order-closing";
@@ -36,9 +36,10 @@ function RefundButton({ payments, limitCents, currency, onSaved }: { payments: P
       if (!/^\d{4}-\d{2}-\d{2}$/.test(values.date) || values.date < day(payment.paidAt) || values.date > today) throw new Error("A data vai do dia do pagamento até hoje.");
       return { paymentId: payment.id, amountCents, refundedOn: values.date, reason: text(values.reason, 3, "Motivo") };
     },
-    (payload, entryKey) => register.mutateAsync({ ...payload, entryKey }),
+    async (payload, entryKey) => { await confirmTimezone(); return register.mutateAsync({ ...payload, entryKey }); },
     () => { toast.success("Reembolso registrado."); onSaved(); }
   );
+  const confirmTimezone = useConfirmedTimezone(form.open);
   const typed = parseMoneyInputToCents(form.values.amount);
   return (
     <>

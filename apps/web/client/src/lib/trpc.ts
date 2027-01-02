@@ -4,6 +4,7 @@ import { createTRPCReact, httpBatchLink } from "@trpc/react-query";
 import superjson from "superjson";
 import type { AppRouter } from "../../../server/routers";
 import { reportCommercialDenial, shouldRetryQuery } from "./commercial-denial-events";
+import { readGateLink } from "./read-gate";
 import { isMissingProcedure, reloadOutdatedTab } from "./stale-build";
 
 export const trpc = createTRPCReact<AppRouter>();
@@ -53,6 +54,7 @@ export function getTrpcClient() {
   if (!trpcClientSingleton) {
     trpcClientSingleton = trpc.createClient({
       links: [
+        readGateLink,
         httpBatchLink({
           transformer: superjson,
           url: resolveTrpcUrl(),

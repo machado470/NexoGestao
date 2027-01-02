@@ -3,7 +3,7 @@ import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { appointmentStatusFromRoute, personIdFromRoute } from "@/lib/route-filters";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, UNAVAILABLE_TIME, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useMobileDetailNavigation } from "@/hooks/useMobileDetailNavigation";
@@ -15,6 +15,7 @@ import {
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
+import { reprojectDraft } from "@/lib/organization-locale-state";
 import { Fragment, useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { DetailModal, metricToneColor } from "@/components/nexo-ui";
@@ -432,8 +433,11 @@ export default function AppointmentsPage() {
   });
 
   const initialForm = useRef(form);
+  const openDraft = useRef<{ open: boolean; editing: typeof editing }>({ open: false, editing: null });
+  const confirmTimezone = useConfirmedTimezone(openModal);
   useEffect(() => {
     if (!openModal) {
+      openDraft.current = { open: false, editing: null };
       assigneeWarningTelemetry.reset();
       return;
     }
@@ -466,8 +470,11 @@ export default function AppointmentsPage() {
       visitCount: "2",
       editScope: "SINGLE" as const,
     };
+    const before = initialForm.current, sameDraft = openDraft.current.open && openDraft.current.editing === editing;
+    openDraft.current = { open: true, editing };
     initialForm.current = initial;
-    setForm(initial);
+    // Só o fuso mudou com o formulário aberto: o que foi digitado fica.
+    setForm(current => sameDraft ? { ...current, ...reprojectDraft(current, before, { ...current, date: initial.date, time: initial.time }) } : initial);
   }, [assigneeWarningTelemetry.reset, editing, openModal, routeCustomerId, timezone]);
 
   const recurring = !editing && form.cadence !== "SINGLE";
@@ -542,6 +549,7 @@ export default function AppointmentsPage() {
     );
     savingAppointment.current = true;
     try {
+      await confirmTimezone();
       const assignedToPersonId =
         form.assignedToPersonId === "unassigned"
           ? undefined

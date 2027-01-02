@@ -37,10 +37,12 @@ export function nextReadAttemptAt(query: FailedRead): number | null {
   const status = (query.error as { data?: { httpStatus?: number } } | null)?.data?.httpStatus;
   if (status === 401 || status === 403) return null;
   const asked = askedSeconds(query);
+  // O acréscimo só soma, para várias abas não voltarem juntas. Sai do instante da falha: não muda a cada desenho da tela.
+  const spread = (query.errorUpdatedAt % 997) / 997;
   const wait = asked !== undefined
     ? asked * 1_000
     : Math.min(READ_RETRY_CAP_MS, READ_RETRY_BASE_MS * 2 ** Math.max(0, Math.min(query.errorUpdateCount, 8) - 1));
-  return query.errorUpdatedAt + wait;
+  return query.errorUpdatedAt + wait + Math.round(spread * (asked !== undefined ? Math.min(5_000, wait * 0.1) : wait * 0.2));
 }
 
 /** Só o prazo pedido pelo servidor segura a tentativa manual; outras falhas podem ser refeitas na hora. */

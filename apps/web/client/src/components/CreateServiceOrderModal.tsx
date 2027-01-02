@@ -1,7 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import { parseLocalDateTimeInput } from "@/lib/local-date-time";
 import { Button } from "@/components/ui/button";
@@ -121,6 +121,8 @@ export default function CreateServiceOrderModal({
   });
 
   const submitting = useRef(false);
+  const confirmTimezone = useConfirmedTimezone(resolvedOpen);
+  const confirming = useRef(false);
   const createMutation = trpc.serviceOrders.create.useMutation();
   useCriticalActionGuard({
     isPending: createMutation.isPending,
@@ -229,6 +231,12 @@ export default function CreateServiceOrderModal({
       amountCents: parsed.data.amountCents,
       dueDate: dueDate?.toISOString(),
     };
+
+    if (scheduledFor || dueDate) {
+      if (confirming.current) return;
+      confirming.current = true;
+      try { await confirmTimezone(); } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível confirmar o fuso da empresa."); return; } finally { confirming.current = false; }
+    }
 
     assigneeWarningTelemetry.trackConfirmed(payload.assignedToPersonId);
 

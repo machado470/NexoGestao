@@ -12,7 +12,7 @@ describe('JwtStrategy persisted session validation', () => {
     { user: { findUnique: jest.fn().mockResolvedValue(persisted) } } as any)
 
   it('preserves exp and returns the persisted active identity', async () => {
-    await expect(subject().validate(payload)).resolves.toEqual({
+    await expect(subject().validate({ headers: {} } as any, payload)).resolves.toEqual({
       sub: user.id, userId: user.id, orgId: user.orgId, role: user.role,
       personId: user.person.id, sessionVersion: user.sessionVersion, exp: payload.exp,
       // Lote 12.1: marca a requisição como já validada, para o ActiveUserGuard não repetir a consulta.
@@ -27,9 +27,9 @@ describe('JwtStrategy persisted session validation', () => {
     ['changed person', { ...user, person: { id: 'other-person', active: true } }],
     ['revoked session', { ...user, sessionVersion: 4 }],
   ])('rejects %s', async (_label, persisted) => {
-    await expect(subject(persisted).validate(payload)).rejects.toBeInstanceOf(UnauthorizedException)
+    await expect(subject(persisted).validate({ headers: {} } as any, payload)).rejects.toBeInstanceOf(UnauthorizedException)
   })
   it.each([undefined, null, '3', -1])('rejects legacy or invalid session version %s', async version => {
-    await expect(subject().validate({ ...payload, sessionVersion: version })).rejects.toBeInstanceOf(UnauthorizedException)
+    await expect(subject().validate({ headers: {} } as any, { ...payload, sessionVersion: version })).rejects.toBeInstanceOf(UnauthorizedException)
   })
 })

@@ -151,7 +151,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   // KPI/top-metrics são definidos por página (dashboard forte, módulos contextuais).
   // O layout principal não deve injetar cards globais para evitar regressão estrutural.
   const [location, navigate] = useLocation();
-  const { role, user, logout, isLoggingOut, loading, isAuthenticated } =
+  const { role, user, logout, isLoggingOut, loading, isAuthenticated, sessionScope } =
     useAuth();
   const { theme, toggleTheme } = useTheme();
   const premiumSkin = isPremiumSkinEnabled();
@@ -170,6 +170,7 @@ export function MainLayout({ children }: MainLayoutProps) {
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
   });
+  useReadAfterWait(entitlementsQuery);
   const entitlements = entitlementsQuery.data ?? null;
   // Lote L (I-3): recusa comercial recebida por qualquer tela (`commercialDenialFromError`, no cache de
   // consultas). Só ocorre com `enforce`; hoje (`off`) nunca é disparada. Um aviso por módulo a cada tela.
@@ -223,14 +224,13 @@ export function MainLayout({ children }: MainLayoutProps) {
   const unreadCount = notificationQuery.data?.unreadCount;
   const localNotificationCount = useNotificationStore(state => state.notifications.length);
   const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
-  const notificationStreamStatus = useNotificationStream(isAuthenticated, () => {
-    // Lista recusada há pouco: a releitura já está marcada para o fim da espera pedida pelo servidor.
+  const notificationStreamStatus = useNotificationStream(isAuthenticated && sessionScope !== undefined, () => {
     void Promise.all([
-      isWaitingToRead(notificationQuery) ? undefined : trpcUtils.dashboard.notificationCenter.list.invalidate(),
+      trpcUtils.dashboard.notificationCenter.list.invalidate(),
       trpcUtils.dashboard.notificationCenter.unreadCount.invalidate(),
       trpcUtils.dashboard.notifications.invalidate(),
     ]);
-  }, `${user?.id ?? ""}:${user?.organizationId ?? ""}`);
+  }, sessionScope);
 
   const isMobile = useIsMobile();
   const viewportSidebarMode = useViewportSidebarMode();
@@ -807,7 +807,9 @@ export function MainLayout({ children }: MainLayoutProps) {
                         ) : notificationQuery.isError ? (
                           <div className="px-3 py-8 text-center">
                             <p className="text-sm text-[var(--danger)]">Não foi possível carregar as notificações.</p>
-                            <button type="button" onClick={() => notificationQuery.refetch()} className="mt-2 min-h-11 px-2 text-sm font-medium text-[var(--accent)]">Tentar novamente</button>
+                            {isWaitingToRead(notificationQuery)
+                              ? <p role="status" className="mt-2 text-sm text-[var(--text-secondary)]">Nova tentativa automática em instantes.</p>
+                              : <button type="button" onClick={() => notificationQuery.refetch()} className="mt-2 min-h-11 px-2 text-sm font-medium text-[var(--accent)]">Tentar novamente</button>}
                           </div>
                         ) : persistentNotifications.length === 0 ? (
                           <div className="px-3 py-8 text-center">

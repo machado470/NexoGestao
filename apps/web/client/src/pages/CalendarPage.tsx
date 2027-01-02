@@ -138,19 +138,19 @@ export default function CalendarPage() {
   const [teamFilter, setTeamFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const [visibleRange, setVisibleRange] = useState(() => {
-    const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 7);
-    const end = new Date(start); end.setDate(end.getDate() + 49);
-    return { from: start.toISOString(), to: end.toISOString() };
-  });
+  // O período vem da grade, montada no fuso da empresa. Outro fuso, ou nenhum, não aproveita o período anterior.
+  const [shownRange, setShownRange] = useState<{ timezone: string; from: string; to: string } | null>(null);
+  const visibleRange = timezone && shownRange?.timezone === timezone ? { from: shownRange.from, to: shownRange.to } : null;
   const [calendarPage, setCalendarPage] = useState(1);
   const debouncedSearch = useDebouncedValue(textFilter);
   useEffect(() => setCalendarPage(1), [teamFilter, statusFilter, debouncedSearch]);
 
   const appointmentsQuery = trpc.appointments.page.useQuery(
-    { ...visibleRange, page: calendarPage, limit: 200, search: debouncedSearch || undefined, status: statusFilter === 'all' ? undefined : statusFilter as 'SCHEDULED' | 'CONFIRMED' | 'CANCELED' | 'DONE' | 'NO_SHOW', ...(teamFilter === 'all' ? {} : { assignedToPersonId: teamFilter }) },
-    { enabled: isAuthenticated, retry: false }
+    { ...(visibleRange ?? { from: "", to: "" }), page: calendarPage, limit: 200, search: debouncedSearch || undefined, status: statusFilter === 'all' ? undefined : statusFilter as 'SCHEDULED' | 'CONFIRMED' | 'CANCELED' | 'DONE' | 'NO_SHOW', ...(teamFilter === 'all' ? {} : { assignedToPersonId: teamFilter }) },
+    { enabled: isAuthenticated && visibleRange !== null, retry: false }
   );
+  // Sem período confirmado não há contagem nem "nenhum evento".
+  const periodReady = visibleRange !== null && appointmentsQuery.isSuccess;
   const customersQuery = trpc.customers.list.useQuery(undefined, {
     enabled: isAuthenticated,
     retry: false,
@@ -255,20 +255,21 @@ export default function CalendarPage() {
   };
   const onDatesSet = (arg: DatesSetArg) => {
     const next = { from: arg.start.toISOString(), to: new Date(arg.end.getTime() - 1).toISOString() };
-    if (visibleRange.from !== next.from || visibleRange.to !== next.to) { setVisibleRange(next); setCalendarPage(1); }
+    if (timezone && (visibleRange?.from !== next.from || visibleRange.to !== next.to)) { setShownRange({ ...next, timezone }); setCalendarPage(1); }
     setPeriodTitle(arg.view.title);
     setViewMode(arg.view.type as ViewMode);
     setShownDay(arg.view.calendar.formatIso(arg.view.calendar.getDate(), true));
   };
   const refetchAll = () => {
     void Promise.all([
-      appointmentsQuery.refetch(),
+      ...(visibleRange ? [appointmentsQuery.refetch()] : []),
       customersQuery.refetch(),
       peopleQuery.refetch(),
       ...(canReadTeamSummary ? [officialCapacityQuery.refetch()] : []),
     ]);
   };
 
+  const awaitingTimezone = localeLoading ? "Carregando o fuso da empresa..." : "Horário indisponível até a confirmação do fuso da empresa.";
   const partialSources = [
     customersQuery.isError ? "clientes" : null,
     peopleQuery.isError ? "responsáveis" : null,
@@ -409,7 +410,7 @@ export default function CalendarPage() {
         contextChips={
           <>
             <AppStatusBadge
-              label={`${factualCounts.total} ${factualCounts.total === 1 ? "agendamento" : "agendamentos"} nesta visão`}
+              label={periodReady ? `${factualCounts.total} ${factualCounts.total === 1 ? "agendamento" : "agendamentos"} nesta visão` : "Contagem indisponível"}
             />
           </>
         }
@@ -546,7 +547,7 @@ export default function CalendarPage() {
                 subtitle="Sobreposições são organizadas apenas pelo layout visual da grade."
                 className={cn("min-w-0", premiumSkin && "nexo-dash-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-primary)]")}
               >
-                {!appointmentsQuery.isLoading && !appointmentsQuery.isError && filteredAppointments.length === 0 ? (
+                {periodReady && filteredAppointments.length === 0 ? (
                   <AppPageEmptyState
                     title="Nenhum evento encontrado"
                     description="Ajuste os filtros factuais ou crie um agendamento."
@@ -554,12 +555,13 @@ export default function CalendarPage() {
                 ) : null}
                 {(appointmentsQuery.data?.meta.pages ?? 0) > 1 ? <div className="flex flex-wrap items-center gap-3 pb-3"><Button variant="outline" disabled={calendarPage <= 1 || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page - 1)}>Anterior</Button><span>Página {calendarPage} de {appointmentsQuery.data?.meta.pages} dos agendamentos deste período</span><Button variant="outline" disabled={calendarPage >= (appointmentsQuery.data?.meta.pages ?? 0) || appointmentsQuery.isFetching} onClick={() => setCalendarPage(page => page + 1)}>Próxima</Button></div> : null}
                 <div className={cn("overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-secondary)] p-2 md:block", premiumSkin && viewMode === "dayGridMonth" ? "block" : "hidden")}>
-                  <div className={premiumSkin && viewMode === "dayGridMonth" ? "min-w-0 md:min-w-[640px]" : "min-w-[640px]"}>{!timezone ? <AppPageLoadingState description={localeLoading ? "Carregando o fuso da empresa..." : "Horário indisponível até a confirmação do fuso da empresa."} /> : <FullCalendar
+                  <div className={premiumSkin && viewMode === "dayGridMonth" ? "min-w-0 md:min-w-[640px]" : "min-w-[640px]"}>{!timezone ? <AppPageLoadingState description={awaitingTimezone} /> : <FullCalendar
+                    key={timezone}
                     ref={calendarRef}
                     timeZone={timezone}
                     plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, luxon3Plugin]}
                     initialView={viewMode}
-                    initialDate={initialDay}
+                    initialDate={shownDay}
                     dateClick={premiumSkin ? arg => { if (viewMode === "dayGridMonth") { calendarRef.current?.getApi().changeView("timeGridDay", arg.date); setViewMode("timeGridDay"); } } : undefined}
                     headerToolbar={false}
                     events={appointmentsQuery.isError || appointmentsQuery.isLoading ? [] : events}
@@ -591,7 +593,8 @@ export default function CalendarPage() {
                   className="space-y-2 md:hidden"
                   aria-label="Agenda em lista para telas pequenas"
                 >
-                  {(!appointmentsQuery.isError && !appointmentsQuery.isLoading ? filteredAppointments : []).map(item => (
+                  {timezone || (premiumSkin && viewMode === "dayGridMonth") ? null : <AppPageLoadingState description={awaitingTimezone} />}
+                  {(periodReady ? filteredAppointments : []).map(item => (
                     <button
                       key={item.id}
                       type="button"
@@ -730,7 +733,7 @@ export default function CalendarPage() {
               >
                 <p className="text-xs text-[var(--text-muted)]">{label}</p>
                 <p className="text-xl font-semibold text-[var(--text-primary)]">
-                  {value}
+                  {periodReady ? value : "…"}
                 </p>
               </div>
             ))}

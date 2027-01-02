@@ -1,6 +1,6 @@
 import { availabilityDraftFor, availabilityDraftsReducer } from "@/lib/availability-drafts";
 import { transientReadOptions } from "@/lib/read-query-retry";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
@@ -259,6 +259,7 @@ export default function PeoplePage() {
   const deletionPending = useRef(false);
   const [availabilityDrafts, dispatchAvailability] = useReducer(availabilityDraftsReducer, {});
   const { startsAt, endsAt, reason, error: availabilityError, removalError } = availabilityDraftFor(availabilityDrafts, selectedPersonId);
+  const confirmTimezone = useConfirmedTimezone(Boolean(startsAt || endsAt));
   const setAvailabilityError = (message: string | null) => {
     if (selectedPersonId) dispatchAvailability({ type: "error", personId: selectedPersonId, message });
   };
@@ -359,13 +360,14 @@ export default function PeoplePage() {
 
   const teamSummaryReady = summaryQuery.isSuccess && !summaryQuery.isFetching && !summaryQuery.isError && Array.isArray(payload?.people);
   const refresh = () => void summaryQuery.refetch();
-  const submitAvailability = () => {
+  const submitAvailability = async () => {
     if (!selectedPersonId || availabilityPending.current || deletionPending.current || deleteAvailabilityException.isPending) return;
     if (!localeReady) { setAvailabilityError("Aguarde a confirmação do fuso da empresa."); return; }
     const interval = parseAvailabilityInterval(startsAt, endsAt, timezone);
     if (!interval.ok) { setAvailabilityError(interval.message); return; }
     setAvailabilityError(null);
     availabilityPending.current = true;
+    try { await confirmTimezone(); } catch (error) { availabilityPending.current = false; setAvailabilityError(error instanceof Error ? error.message : "Não foi possível confirmar o fuso da empresa."); return; }
     createAvailabilityException.mutate({ personId: selectedPersonId, startsAt: interval.startsAt, endsAt: interval.endsAt, reason: reason.trim() || null });
   };
 

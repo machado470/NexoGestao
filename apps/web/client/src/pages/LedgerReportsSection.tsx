@@ -48,8 +48,8 @@ export function LedgerExportsSection({ month }: { month: string }) {
         negativos; o total do arquivo confere com o líquido recebido do resumo. Cada exportação fica registrada na auditoria.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={Boolean(busy)} onClick={() => void run("entries")}>{busy === "entries" ? "Exportando…" : "Baixar razão de recebimentos"}</Button>
-        <Button variant="outline" disabled={Boolean(busy)} onClick={() => void run("settlements")}>{busy === "settlements" ? "Exportando…" : "Baixar liquidações"}</Button>
+        <Button variant="outline" disabled={Boolean(busy) || !month} onClick={() => void run("entries")}>{busy === "entries" ? "Exportando…" : "Baixar razão de recebimentos"}</Button>
+        <Button variant="outline" disabled={Boolean(busy) || !month} onClick={() => void run("settlements")}>{busy === "settlements" ? "Exportando…" : "Baixar liquidações"}</Button>
       </div>
       {error ? <p role="alert" className="text-[var(--danger)]">{error}</p> : null}
     </section>
@@ -160,7 +160,7 @@ const retroKind: Record<string, string> = {
 /** §36 (G2) — o que foi registrado no mês e muda meses anteriores (somente leitura; não existe fechamento de mês). */
 export function LedgerRetroactiveSection({ month }: { month: string }) {
   const { timezone } = useOrganizationLocale();
-  const report = trpc.ledger.retroactiveChanges.useQuery({ month }, { retry: false });
+  const report = trpc.ledger.retroactiveChanges.useQuery({ month }, { retry: false, enabled: month !== "" });
   const r = report.data;
   const money = (cents: number, currency: string) => new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
   return (

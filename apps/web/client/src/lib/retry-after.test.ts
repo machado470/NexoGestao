@@ -24,9 +24,10 @@ describe("espera pedida pelo servidor", () => {
   const failed = (httpStatus: number | undefined, retryAfterSeconds?: number, errorUpdateCount = 1) =>
     ({ isError: true, error: { data: { httpStatus, retryAfterSeconds } }, errorUpdatedAt: Date.now(), errorUpdateCount });
   it("leitura recusada volta só depois do prazo; acesso negado não volta sozinho", () => {
-    expect(nextReadAttemptAt(failed(429, 60))).toBe(Date.now() + 60_000);
-    expect(nextReadAttemptAt(failed(503))).toBe(Date.now() + 30_000);
-    expect(nextReadAttemptAt(failed(undefined, undefined, 9))).toBe(Date.now() + 300_000);
+    const between = (at: number | null, from: number, to: number) => { expect(at! - Date.now()).toBeGreaterThanOrEqual(from); expect(at! - Date.now()).toBeLessThanOrEqual(to); };
+    between(nextReadAttemptAt(failed(429, 60)), 60_000, 65_000);
+    between(nextReadAttemptAt(failed(503)), 30_000, 36_000);
+    between(nextReadAttemptAt(failed(undefined, undefined, 9)), 300_000, 360_000);
     expect(nextReadAttemptAt(failed(401))).toBeNull(); expect(nextReadAttemptAt(failed(403))).toBeNull();
     expect(nextReadAttemptAt({ ...failed(429, 60), isError: false })).toBeNull();
   });
