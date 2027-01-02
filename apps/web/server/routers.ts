@@ -90,7 +90,7 @@ export const appRouter = router({
     me: publicProcedure.query(async ({ ctx }) => {
       // Chamadas HTTP já validaram /me neste contexto. Chamadores diretos podem não ter feito isso.
       const session = ctx.sessionCheck ? ctx : await resolveSession(ctx.req);
-      checkSessionAvailability(session.sessionCheck);
+      checkSessionAvailability(session);
       return session.user ? { ...withoutSessionTokens(session.user), sessionView: sessionViewOf(session.user.token) } : null;
     }),
 

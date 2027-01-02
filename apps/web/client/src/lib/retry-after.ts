@@ -24,6 +24,19 @@ export async function waitUntil(deadline: number, signal: AbortSignal): Promise<
   }
 }
 
+/**
+ * Espera antes de perguntar de novo quem está conectado. O prazo pedido pelo servidor vale inteiro; sem prazo, a espera
+ * cresce até 30 s e a volta da conexão a encerra.
+ */
+export async function waitToConfirmSession(error: unknown, attempt: number, signal: AbortSignal): Promise<void> {
+  const asked = (error as { data?: { retryAfterSeconds?: unknown } } | null)?.data?.retryAfterSeconds;
+  if (typeof asked === "number" && asked > 0) return waitUntil(Date.now() + asked * 1_000 + Math.round(Math.random() * Math.min(5_000, asked * 100)), signal);
+  const wait = new AbortController(), stop = () => wait.abort();
+  signal.addEventListener("abort", stop, { once: true }); window.addEventListener("online", stop);
+  try { await waitUntil(Date.now() + Math.min(30_000, 2_000 * 2 ** Math.min(attempt, 4)), wait.signal); }
+  finally { signal.removeEventListener("abort", stop); window.removeEventListener("online", stop); }
+}
+
 type FailedRead = { isError: boolean; error: unknown; errorUpdatedAt: number; errorUpdateCount: number };
 
 const askedSeconds = ({ error }: FailedRead): number | undefined => {

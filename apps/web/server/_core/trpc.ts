@@ -6,7 +6,7 @@ import type { TrpcContext } from "./context";
 import { isAdminRole, normalizeRole } from "./roles";
 import { SESSION_VIEW_HEADER } from "@shared/session-view";
 import { sessionViewRefusal } from "./sessionView";
-import { upstreamErrorDetails } from "./nexoClient";
+import { NexoHttpError, upstreamErrorDetails } from "./nexoClient";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -53,11 +53,12 @@ function readTokenFromCtx(ctx: TrpcContext): string | null {
     : null;
 }
 
-export function checkSessionAvailability(state: TrpcContext["sessionCheck"]) {
+export function checkSessionAvailability({ sessionCheck: state, sessionRetryAfterSeconds: wait }: Pick<TrpcContext, "sessionCheck" | "sessionRetryAfterSeconds">) {
+  const cause = (status: number) => wait ? new NexoHttpError(status, null, wait) : undefined; // leva a espera pedida até o navegador
   if (state === "forbidden") throw new TRPCError({ code: "FORBIDDEN" });
-  if (state === "limited") throw new TRPCError({ code: "TOO_MANY_REQUESTS" });
+  if (state === "limited") throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "TOO_MANY_REQUESTS", cause: cause(429) });
   if (state === "unavailable") {
-    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "SESSION_UPSTREAM_UNAVAILABLE" });
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "SESSION_UPSTREAM_UNAVAILABLE", cause: cause(503) });
   }
 }
 
@@ -77,7 +78,7 @@ export const sameSessionProcedure = t.procedure.use(({ ctx, next }) => { checkSe
 const requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   checkSessionView(ctx);
-  checkSessionAvailability(ctx.sessionCheck);
+  checkSessionAvailability(ctx);
   const token = readTokenFromCtx(ctx);
 
   if (!token || ctx.user?.validated !== true) {
