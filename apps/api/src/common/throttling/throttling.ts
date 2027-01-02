@@ -49,7 +49,7 @@ export const SensitiveThrottle = () => SetMetadata(SENSITIVE_THROTTLE, true)
  * against the database, in that person's bucket; refused credentials and requests without a session keep the old limit.
  */
 export const SESSION_READ_LIMIT = 120
-/** The notification list runs three queries per call, far more than the other page reads. */
+/** The notification list runs several queries per call, far more than the other page reads. */
 export const NOTIFICATION_LIST_LIMIT = 60
 export const SESSION_READ_THROTTLE = 'nexo:throttle:session-read'
 export const SessionReadThrottle = (limit: number = SESSION_READ_LIMIT) => SetMetadata(SESSION_READ_THROTTLE, limit)

@@ -3,7 +3,7 @@ import { NotificationsService, CreateNotificationInput, notificationJobId } from
 
 const prisma = {
   user: { findMany: jest.fn() },
-  notification: { findUnique: jest.fn(), create: jest.fn() },
+  notification: { findUnique: jest.fn(), create: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
   notificationRecipient: { findMany: jest.fn(), count: jest.fn(), updateMany: jest.fn() },
 }
 const queue = { addJob: jest.fn() }
@@ -112,13 +112,18 @@ describe('NotificationsService persistent recipients', () => {
   })
 
   it('lista exclusivamente o recipient autenticado e retorna contagem autoritativa', async () => {
+    prisma.notification.findFirst.mockResolvedValue(null)
+    prisma.notification.findMany.mockResolvedValue([])
     prisma.notificationRecipient.findMany.mockResolvedValue([])
-    prisma.notificationRecipient.count.mockResolvedValueOnce(0).mockResolvedValueOnce(3)
+    prisma.notificationRecipient.count.mockResolvedValueOnce(5_000).mockResolvedValueOnce(3)
     const result = await service.getNotifications('org-a', 'user-a')
     expect(result.unreadCount).toBe(3)
-    expect(prisma.notificationRecipient.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { userId: 'user-a', notification: { orgId: 'org-a' } },
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { orgId: 'org-a', recipients: { some: { userId: 'user-a' } } },
+      include: { recipients: { where: { userId: 'user-a' }, select: { readAt: true } } },
     }))
+    expect(prisma.notificationRecipient.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-a', notification: { orgId: 'org-a' } } }))
+    expect(prisma.notificationRecipient.count).toHaveBeenCalledWith({ where: { userId: 'user-a', notification: { orgId: 'org-a' } } })
   })
 
   it('marca leitura individual com escopo de usuário e tenant', async () => {
