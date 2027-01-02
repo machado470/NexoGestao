@@ -18,6 +18,7 @@ describe("sessão da tela conferida no próprio pedido", () => {
     writes = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
       const token = new Headers(init.headers).get("authorization")?.replace("Bearer ", "") ?? "", path = new URL(url).pathname;
+      const busy = /^ocupado-(429|503)$/.exec(token); if (busy) return new Response("{}", { status: Number(busy[1]), headers: { "retry-after": "7" } });
       if (path.endsWith("/me")) return people[token] ? Response.json({ data: { user: people[token] } }) : new Response("{}", { status: 401 });
       writes.push({ token, path }); return Response.json({ timezone: "UTC", currency: "BRL" });
     }));
@@ -27,7 +28,7 @@ describe("sessão da tela conferida no próprio pedido", () => {
   afterEach(async () => { vi.unstubAllGlobals(); await new Promise(done => server.close(done)); });
   const call = async (path: string, cookie: string | null, view?: string, method = "GET") => {
     const answer = await nativeFetch(`${base}/api/trpc/${path}`, { method, headers: { "content-type": "application/json", ...(cookie ? { cookie: `nexo_token=${cookie}` } : {}), ...(view ? { [SESSION_VIEW_HEADER]: view } : {}) }, ...(method === "POST" ? { body: "{}" } : {}) });
-    return { status: answer.status, body: await answer.json() as any, cookies: answer.headers.getSetCookie() };
+    return { status: answer.status, body: await answer.json() as any, cookies: answer.headers.getSetCookie(), retryAfter: answer.headers.get("retry-after") };
   };
 
   it("a identidade da tela não revela o cookie e muda a cada sessão", async () => {
@@ -73,6 +74,10 @@ describe("sessão da tela conferida no próprio pedido", () => {
       expect(items[0].result.data.json.id).toBe("bia"); expect(items.slice(1).map(item => item.error.json.data.httpStatus)).toEqual([412, 412]);
     }
     expect(writes).toEqual([]);
+  });
+  it.each([429, 503])("conferir a sessão com a API em %i leva a espera até a aba, sem dizer que ninguém está conectado", async status => {
+    const me = await call("session.me", `ocupado-${status}`);
+    expect(me.status).toBe(status); expect(me.retryAfter).toBe("7"); expect(me.body.error.json.data.retryAfterSeconds).toBe(7); expect(me.cookies).toEqual([]);
   });
   it("toda rota protegida exige a marca; só estas respondem sem ela", async () => {
     const procedures = (appRouter as any)._def.procedures as Record<string, { _def: { type: string } }>, open: string[] = [];

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isWaitingToRead, nextReadAttemptAt, retryAfterMs, waitUntil } from "./retry-after";
+import { isWaitingToRead, nextReadAttemptAt, retryAfterMs, waitToConfirmSession, waitUntil } from "./retry-after";
 
 describe("espera pedida pelo servidor", () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2027-01-01T12:00:00Z")); });
@@ -21,6 +21,14 @@ describe("espera pedida pelo servidor", () => {
     abort.abort(); await wait; expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("conferir a sessão: prazo do servidor vale inteiro; sem prazo, a espera cresce e a volta da conexão a encerra", async () => {
+    const target = new EventTarget(); vi.stubGlobal("window", target); const signal = new AbortController().signal;
+    const asked = vi.fn(); void waitToConfirmSession({ data: { retryAfterSeconds: 20 } }, 0, signal).then(asked);
+    target.dispatchEvent(new Event("online")); await vi.advanceTimersByTimeAsync(19_999); expect(asked).not.toHaveBeenCalled(); await vi.advanceTimersByTimeAsync(2_001); expect(asked).toHaveBeenCalled();
+    const later = vi.fn(); void waitToConfirmSession(new Error("sem rede"), 2, signal).then(later); await vi.advanceTimersByTimeAsync(7_999); expect(later).not.toHaveBeenCalled(); await vi.advanceTimersByTimeAsync(1); expect(later).toHaveBeenCalled();
+    const back = vi.fn(); void waitToConfirmSession(new Error("sem rede"), 9, signal).then(back); target.dispatchEvent(new Event("online")); await vi.advanceTimersByTimeAsync(0); expect(back).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0); vi.unstubAllGlobals();
+  });
   const failed = (httpStatus: number | undefined, retryAfterSeconds?: number, errorUpdateCount = 1) =>
     ({ isError: true, error: { data: { httpStatus, retryAfterSeconds } }, errorUpdatedAt: Date.now(), errorUpdateCount });
   it("leitura recusada volta só depois do prazo; acesso negado não volta sozinho", () => {
