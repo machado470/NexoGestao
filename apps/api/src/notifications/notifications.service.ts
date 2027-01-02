@@ -46,6 +46,9 @@ const CATEGORY_TYPES: Record<string, string[]> = {
   risk: ['RISK_LEVEL_CHANGED'],
 }
 
+/** Quantos avisos da empresa vale percorrer, no mínimo, à procura de uma página da pessoa. */
+const RECENT_WINDOW = 1_000
+
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize)
   if (value && typeof value === 'object' && !(value instanceof Date)) {
@@ -212,36 +215,54 @@ export class NotificationsService {
     if (params.category && params.category !== 'all' && !types) {
       throw new BadRequestException('Categoria de notificação inválida')
     }
-    const where: Prisma.NotificationRecipientWhereInput = {
-      userId,
-      notification: {
-        orgId,
-        ...(types
-          ? { type: { in: Object.keys(notificationRoleWhere(params.role)).length ? types.filter(type => !FINANCIAL_NOTIFICATION_TYPES.includes(type)) : types } }
-          : notificationRoleWhere(params.role)),
-      },
+    const visible: Prisma.NotificationWhereInput = {
+      orgId,
+      ...(types
+        ? { type: { in: Object.keys(notificationRoleWhere(params.role)).length ? types.filter(type => !FINANCIAL_NOTIFICATION_TYPES.includes(type)) : types } }
+        : notificationRoleWhere(params.role)),
     }
+    const skip = (page - 1) * limit
+    const received: Prisma.NotificationRecipientWhereInput = { userId, notification: visible }
     // Uma de cada vez: em paralelo, duas listas tomavam todas as conexões do processo e paravam as outras telas.
-    const rows = await this.prisma.notificationRecipient.findMany({
-      where,
-      include: { notification: true },
-      orderBy: { notification: { createdAt: 'desc' } },
-      skip: (page - 1) * limit,
-      take: limit,
-    })
-    const total = await this.prisma.notificationRecipient.count({ where })
+    const total = await this.prisma.notificationRecipient.count({ where: received })
+    const items = skip >= total ? [] : await this.readPage(visible, received, userId, skip, Math.min(limit, total - skip))
     const unreadCount = await this.getUnreadCount(orgId, userId, params.role)
     return {
-      items: rows.map(({ notification, readAt }) => ({
-        ...notification,
-        read: readAt !== null,
-        readAt,
-      })),
+      items,
       total,
       page,
       pages: Math.max(1, Math.ceil(total / limit)),
       unreadCount,
     }
+  }
+
+  /**
+   * Uma página, da mais nova para a mais antiga. Mesma data não é ordem: sem o `id`, um aviso podia repetir ou sumir
+   * entre duas páginas. Primeiro procura na faixa mais nova dos avisos da empresa, pelo índice de data: quem recebe a
+   * maior parte deles acha a página ali, sem ordenar a própria lista inteira. Se a faixa não enche a página, os avisos da
+   * pessoa são poucos ou antigos, e a leitura parte deles. O tamanho da faixa limita o que se perde nesse caso.
+   */
+  private async readPage(visible: Prisma.NotificationWhereInput, received: Prisma.NotificationRecipientWhereInput, userId: string, skip: number, take: number) {
+    const shape = (notification: Notification, readAt: Date | null) => ({ ...notification, read: readAt !== null, readAt })
+    const oldest = await this.prisma.notification.findFirst({
+      where: visible, orderBy: { createdAt: 'desc' }, skip: Math.max(RECENT_WINDOW, 3 * (skip + take)), select: { createdAt: true },
+    })
+    const recent = await this.prisma.notification.findMany({
+      where: { ...visible, ...(oldest ? { createdAt: { gte: oldest.createdAt } } : {}), recipients: { some: { userId } } },
+      include: { recipients: { where: { userId }, select: { readAt: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip,
+      take,
+    })
+    if (recent.length === take) return recent.map(({ recipients, ...notification }) => shape(notification, recipients[0]?.readAt ?? null))
+    const rows = await this.prisma.notificationRecipient.findMany({
+      where: received,
+      include: { notification: true },
+      orderBy: [{ notification: { createdAt: 'desc' } }, { notificationId: 'desc' }],
+      skip,
+      take,
+    })
+    return rows.map(({ notification, readAt }) => shape(notification, readAt))
   }
 
   getUnreadCount(orgId: string, userId: string, role?: string | null) {

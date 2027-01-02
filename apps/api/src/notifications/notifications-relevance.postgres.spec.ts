@@ -87,4 +87,39 @@ const url = 'postgresql://nexo@127.0.0.1:55439/postgres'
     await expect(service.markAllAsRead(org, users.tecnico.userId, 'STAFF')).resolves.toMatchObject({ success: true })
     expect(await service.getUnreadCount(org, users.tecnico.userId, 'STAFF')).toBe(0)
   })
+
+  it.each([['poucos avisos', 60, 2026], ['muitos avisos', 1_060, 2026], ['avisos antigos, atrás dos de outras pessoas', 90, 2020]])('pages through the same list, in one fixed order, with %s', async (_label, amount, year) => {
+    const key = `lista-${amount}`
+    await member(org, key, 'ADMIN')
+    const userId = users[key].userId, types = ['SERVICE_ORDER_ASSIGNED', 'PAYMENT_RECEIVED', 'RISK_LEVEL_CHANGED']
+    // Sete avisos por instante, avisos de outra pessoa no meio e avisos de outra empresa para a mesma pessoa.
+    const notification = (orgId: string, n: number) => {
+      const at = new Date(Date.UTC(n < 100_000 ? year : 2026, 0, 1) + Math.floor(n / 7) * 1000)
+      return { id: uuid(), orgId, eventKey: `${key}:${n}`, payloadHash: 'x', type: types[n % 3], title: 't', message: 'm', severity: 'INFO', source: 's', occurredAt: at, createdAt: at }
+    }
+    const mine = Array.from({ length: amount }, (_, n) => notification(org, n)), others = Array.from({ length: 1_200 }, (_, n) => notification(org, 100_000 + n)), elsewhere = Array.from({ length: 5 }, (_, n) => notification(foreign, n))
+    await db.notification.createMany({ data: [...mine, ...others, ...elsewhere] })
+    const readAt = new Date()
+    await db.notificationRecipient.createMany({ data: [
+      ...[...mine, ...elsewhere].map((item, n) => ({ notificationId: item.id, userId, readAt: n % 4 ? readAt : null, createdAt: item.createdAt })),
+      ...[...mine, ...others].map(item => ({ notificationId: item.id, userId: users.admin.userId, createdAt: item.createdAt })),
+    ] })
+    const expected = (keep: (type: string) => boolean) => mine.map((item, n) => ({ ...item, read: n % 4 > 0 })).filter(item => keep(item.type))
+      .sort((a, b) => +b.createdAt - +a.createdAt || (a.id < b.id ? 1 : -1)).map(({ id, read }) => ({ id, read }))
+    const walk = async (params: { role?: string; category?: string }, limit: number) => {
+      const first = await service.getNotifications(org, userId, { ...params, limit }), seen = [...first.items]
+      for (let page = 2; page <= first.pages; page++) seen.push(...(await service.getNotifications(org, userId, { ...params, limit, page })).items)
+      expect((await service.getNotifications(org, userId, { ...params, limit, page: first.pages + 1 })).items).toEqual([])
+      expect(first.total).toBe(seen.length)
+      return { list: seen.map(({ id, read }) => ({ id, read })), unread: first.unreadCount }
+    }
+    const everything = await walk({ role: 'ADMIN' }, 50), withoutFinance = await walk({ role: 'STAFF' }, 50), risk = await walk({ role: 'ADMIN', category: 'risk' }, 20)
+    expect(everything.list).toEqual(expected(() => true))
+    expect(everything.unread).toBe(everything.list.filter(item => !item.read).length)
+    expect(withoutFinance.list).toEqual(expected(type => type !== 'PAYMENT_RECEIVED'))
+    expect(withoutFinance.unread).toBe(withoutFinance.list.filter(item => !item.read).length)
+    expect(risk.list).toEqual(expected(type => type === 'RISK_LEVEL_CHANGED'))
+    await service.markAsRead(org, userId, everything.list.find(item => !item.read)!.id)
+    expect((await service.getNotifications(org, userId, { role: 'ADMIN' })).unreadCount).toBe(everything.unread - 1)
+  })
 })
