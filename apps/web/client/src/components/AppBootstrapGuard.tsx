@@ -93,6 +93,17 @@ export function AppBootstrapGuard({
 
   if (guardBranch === "blocking_error") {
     setAuditField("errorType", "bootstrap");
+    // 403 ao abrir: recarregar repete a recusa. A entrada não depende desta sessão.
+    if (reason === "FORBIDDEN") return (
+      <AppStartupFrame>
+        <AppPageErrorState
+          title="O servidor não confirmou seu acesso"
+          description="Recarregue a página para tentar de novo. Se continuar, entre outra vez."
+          actionLabel="Entrar de novo"
+          onAction={() => window.location.assign("/login")}
+        />
+      </AppStartupFrame>
+    );
     return (
       <AppStartupFrame>
         <AppPageErrorState

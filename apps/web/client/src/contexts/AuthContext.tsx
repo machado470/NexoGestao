@@ -19,10 +19,11 @@ import { pushAuditEvent, setAuditField } from "@/lib/renderAudit";
 import { discardOtherLocales } from "@/lib/organization-locale-state";
 import { clearReadGates } from "@/lib/read-gate";
 import { createLogoutCheck } from "@/lib/logout-announcement";
-import { waitToConfirmSession } from "@/lib/retry-after";
+import { createSessionConfirmation, type ConfirmationPhase } from "@/lib/session-confirmation";
 import { currentSessionView, dropPreviousPerson, holdSessionView, onSessionChanged, pinSessionView } from "@/lib/session-view";
 import { isSessionChangedError } from "@shared/session-view";
 import { toast } from "sonner";
+import { SessionCheckOverlay } from "@/components/SessionCheckOverlay";
 
 type AuthUser = {
   id?: string;
@@ -274,9 +275,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const scopeRef = useRef<string | undefined>(undefined);
   /** O que esta aba já confirmou. Nulo até a primeira confirmação. */
   const appliedRef = useRef<{ person: string | undefined; view: string | undefined } | null>(null);
-  const adoptingRef = useRef(false);
   const lastCheckRef = useRef(0);
-  const [adopting, setAdopting] = useState<false | "changed" | "unanswered">(false);
+  const [confirming, setConfirming] = useState<ConfirmationPhase | false>(false);
   const [person, setPerson] = useState({ number: 0, label: "", redirect: "/" });
   const beginSession = useCallback(() => {
     scopeRef.current = undefined;
@@ -460,37 +460,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * O cookie pode ser de outra sessão. Até o servidor dizer quem está conectado, esta aba não lê nem grava.
    * `unanswered`: falha da pergunta que já foi feita; a espera dela vale antes de perguntar de novo.
    */
-  const adoptSession = useCallback(async (unanswered?: { error: unknown }) => {
-    if (adoptingRef.current) return;
-    adoptingRef.current = true;
-    setAdopting(unanswered ? "unanswered" : "changed");
-    const number = beginSession();
-    try {
-      await utils.session.me.cancel();
-      if (unanswered) await waitToConfirmSession(unanswered.error, 0, new AbortController().signal);
-      for (let attempt = 0; number === sessionNumberRef.current; attempt++) {
-        try {
-          const next = await utils.client.session.me.query();
-          if (number === sessionNumberRef.current) applySession(next, number);
-          return;
-        } catch (error) {
-          if (isExpectedUnauthenticatedError(error)) {
-            if (number === sessionNumberRef.current) applySession(null, number);
-            return;
-          }
-          setAdopting("unanswered");
-          await waitToConfirmSession(error, attempt, new AbortController().signal);
-        }
-      }
-    } finally {
-      adoptingRef.current = false;
-      setAdopting(false);
-    }
-  }, [applySession, beginSession, utils]);
+  const confirmation = useMemo(() => createSessionConfirmation<unknown>({
+    read: async () => { await utils.session.me.cancel(); return utils.client.session.me.query(); },
+    isSignedOut: isExpectedUnauthenticatedError,
+    begin: beginSession,
+    epoch: () => sessionNumberRef.current,
+    settle: applySession,
+    onPhase: setConfirming,
+  }), [applySession, beginSession, utils]);
+  useEffect(() => () => confirmation.stop(), [confirmation]);
+  const adoptSession = confirmation.run;
 
   // Ao voltar para a aba, confere se ela ainda é da mesma sessão. Cobre entradas que nenhuma aba anuncia, como a do Google.
   const checkSession = useCallback(async () => {
-    if (adoptingRef.current || appliedRef.current === null || forcedLoggedOut || Date.now() - lastCheckRef.current < SESSION_CHECK_INTERVAL_MS) return;
+    if (confirmation.isRunning() || appliedRef.current === null || forcedLoggedOut || Date.now() - lastCheckRef.current < SESSION_CHECK_INTERVAL_MS) return;
     lastCheckRef.current = Date.now();
     try {
       const next = await utils.client.session.me.query();
@@ -503,7 +486,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === "visible") void checkSession(); };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === SESSION_VIEW_STORAGE && event.newValue && appliedRef.current && event.newValue !== currentSessionView()) void adoptSession();
+      if (event.key !== SESSION_VIEW_STORAGE || !event.newValue || !appliedRef.current || event.newValue === currentSessionView()) return;
+      if (confirmation.isRunning()) confirmation.wake(); else void adoptSession();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -515,11 +499,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("storage", onStorage);
       stop();
     };
-  }, [adoptSession, checkSession]);
+  }, [adoptSession, checkSession, confirmation]);
 
   // Primeira confirmação da página, ou `/me` relido por outra tela com um cookie que já é de outra sessão.
   useLayoutEffect(() => {
-    if (adoptingRef.current || forcedLoggedOut || !meQuery.data || !session.confirmed) return;
+    if (confirmation.isRunning() || forcedLoggedOut || !meQuery.data || !session.confirmed) return;
     if (appliedRef.current === null || appliedRef.current.view !== sessionViewOfPayload(meQuery.data)) applySession(meQuery.data, sessionNumberRef.current);
   }, [applySession, forcedLoggedOut, meQuery.data, session.confirmed]);
 
@@ -552,6 +536,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     syncEventRef.current = async payload => {
       try {
         const type = String((payload as { type?: unknown })?.type ?? "");
+        // Alguém entrou ou saiu em outra aba enquanto esta espera: a resposta pode ter mudado.
+        if (confirmation.isRunning()) confirmation.wake();
         if (type === "logout") return await confirmLogout();
 
         if (type === "login") {
@@ -563,7 +549,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error("[AUTH] sync event failed", err);
       }
     };
-  }, [adoptSession, confirmLogout]);
+  }, [adoptSession, confirmation, confirmLogout]);
 
   const refresh = useCallback(async () => {
     setLocalError(null);
@@ -899,29 +885,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider value={value}>
       {/* Outra pessoa começa com a tela montada do zero: nenhum rascunho nem estado passa de uma para a outra. */}
       <React.Fragment key={person.number}>{children}</React.Fragment>
-      {adopting ? <SessionCheckOverlay unanswered={adopting === "unanswered"} /> : null}
+      {confirming ? <SessionCheckOverlay phase={confirming} onRetry={confirmation.wake} onLeave={redirectToLogin} /> : null}
     </AuthContext.Provider>
-  );
-}
-
-/** Por cima de tudo, inclusive de janelas abertas, enquanto não se sabe de quem é a sessão. O rascunho continua embaixo. */
-function SessionCheckOverlay({ unanswered }: { unanswered: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal?.(); }, []);
-  // As janelas de baixo ouvem Esc e clique no documento inteiro: sem isto, o aviso fecharia o rascunho que promete guardar.
-  useEffect(() => {
-    const events = ["keydown", "pointerdown", "mousedown", "touchstart", "click"] as const;
-    const hold = (event: Event) => { event.stopImmediatePropagation(); if ((event as KeyboardEvent).key === "Escape") event.preventDefault(); };
-    events.forEach(type => window.addEventListener(type, hold, true));
-    return () => events.forEach(type => window.removeEventListener(type, hold, true));
-  }, []);
-  return (
-    <dialog ref={ref} aria-label="Conferindo a sessão" onCancel={event => event.preventDefault()}
-      className="m-auto max-w-sm rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-5 text-center text-sm text-[var(--text-primary)] backdrop:bg-black/50">
-      <p role="status">{unanswered
-        ? "Não foi possível confirmar sua sessão agora. Tentaremos de novo sozinhos, e o que você digitou continua aqui."
-        : "A sessão deste navegador mudou. Conferindo quem está conectado…"}</p>
-    </dialog>
   );
 }
 
