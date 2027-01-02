@@ -76,13 +76,17 @@ describeRealIntegration('Leituras de página: sessão persistida e duas réplica
     return count
   }
 
+  // Cada réplica tem o próprio conjunto de conexões, e o PostgreSQL do CI é compartilhado com as outras suítes.
+  const databaseUrl = process.env.DATABASE_URL
+  beforeAll(() => { const url = new URL(databaseUrl!); url.searchParams.set('connection_limit', '4'); process.env.DATABASE_URL = url.toString() })
+  afterAll(() => { process.env.DATABASE_URL = databaseUrl })
   beforeEach(async () => { prefix = `nexogestao:test:leituras:${randomUUID()}:`; await replica(); await replica() })
   afterEach(async () => {
     while (storages.length) await storages.pop()!.onModuleDestroy()
     const where = { orgId: { in: orgIds } }
     await db.auditEvent.deleteMany({ where }); await db.userSession.deleteMany({ where }); await db.timelineEvent.deleteMany({ where }); await db.usageMetric.deleteMany({ where }); await db.subscription.deleteMany({ where })
     await db.person.deleteMany({ where }); await db.user.deleteMany({ where }); await db.organization.deleteMany({ where: { id: { in: orgIds } } })
-    while (apps.length) await apps.pop()!.close()
+    while (apps.length) { const app = apps.pop()!; await app.get(PrismaService).$disconnect(); await app.close() }
   })
 
   it('sessão válida: 120 nas preferências e 60 na lista, somando as réplicas; outra empresa não é afetada', async () => {
