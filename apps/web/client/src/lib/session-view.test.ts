@@ -13,8 +13,8 @@ const changed = () => TRPCClientError.from({ error: { message: SESSION_CHANGED_M
 
 describe("sessão em que a aba nasceu", () => {
   beforeEach(() => pinSessionView(undefined));
-  it("antes da primeira confirmação não envia nada; depois envia a sessão do momento em que o pedido nasceu", () => {
-    expect(sessionViewHeaders([open().op])).toEqual({}); pinSessionView("ana"); const write = open("appointments.create", "mutation"); pinSessionView("bia");
+  it("antes da primeira confirmação sai como pendente, nunca sem marca; depois envia a sessão do momento em que o pedido nasceu", () => {
+    expect(sessionViewHeaders([open().op])).toEqual({ "x-session-view": "pending" }); pinSessionView("ana"); const write = open("appointments.create", "mutation"); pinSessionView("bia");
     expect(sessionViewHeaders([write.op])).toEqual({ "x-session-view": "ana" });
   });
   it("lote com pedidos de sessões diferentes é recusado inteiro", () => { pinSessionView("ana"); const a = open(); pinSessionView("bia"); expect(sessionViewHeaders([a.op, open().op])).toEqual({ "x-session-view": "pending" }); });

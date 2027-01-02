@@ -1,8 +1,13 @@
 import type { Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SESSION_CHANGED_MESSAGE, SESSION_VIEW_HEADER } from "@shared/session-view";
+import { PAGE_OUTDATED_MESSAGE, SESSION_CHANGED_MESSAGE, SESSION_VIEW_HEADER } from "@shared/session-view";
+import { appRouter } from "../routers";
 import { createBffApp } from "./app";
 import { sessionViewOf } from "./sessionView";
+
+/** Não usam a sessão do navegador: entrada, cadastro, recuperação, vitrine de planos e páginas abertas por link próprio. */
+const PUBLIC = ["session.me", "system.health", "billing.plans", "billing.catalog", "auth.login", "auth.register", "auth.forgotPassword", "auth.resetPassword", "auth.acceptInvite", "auth.establishSession",
+  "auth.verifyEmail", "auth.resendEmailVerification", "serviceAcceptance.view", "serviceAcceptance.respond", "serviceQuotes.view", "serviceQuotes.respond"].flatMap(path => path.startsWith("auth.") ? [path, `nexo.${path}`] : [path]);
 
 /** Troca real de cookie entre a abertura da tela e o pedido, com o aplicativo inteiro e a API substituída. */
 describe("sessão da tela conferida no próprio pedido", () => {
@@ -22,7 +27,7 @@ describe("sessão da tela conferida no próprio pedido", () => {
   afterEach(async () => { vi.unstubAllGlobals(); await new Promise(done => server.close(done)); });
   const call = async (path: string, cookie: string | null, view?: string, method = "GET") => {
     const answer = await nativeFetch(`${base}/api/trpc/${path}`, { method, headers: { "content-type": "application/json", ...(cookie ? { cookie: `nexo_token=${cookie}` } : {}), ...(view ? { [SESSION_VIEW_HEADER]: view } : {}) }, ...(method === "POST" ? { body: "{}" } : {}) });
-    return { status: answer.status, body: await answer.json() as any };
+    return { status: answer.status, body: await answer.json() as any, cookies: answer.headers.getSetCookie() };
   };
 
   it("a identidade da tela não revela o cookie e muda a cada sessão", async () => {
@@ -42,12 +47,44 @@ describe("sessão da tela conferida no próprio pedido", () => {
     expect((await call("settings.displayPreferences", A, sessionViewOf(A))).status).toBe(200); expect(writes.map(w => w.token)).toEqual([A]);
     expect((await call("settings.displayPreferences", null, sessionViewOf(A))).status).toBe(401); expect((await call("settings.displayPreferences", "forjado", sessionViewOf("forjado"))).status).toBe(401);
   });
-  it("descobrir a sessão atual continua possível para a aba antiga; página antiga sem o cabeçalho não quebra", async () => {
-    expect((await call("session.me", B, sessionViewOf(A))).body.result.data.json.sessionView).toBe(sessionViewOf(B));
-    expect((await call("settings.displayPreferences", B)).status).toBe(200);
+  it("descobrir a sessão atual continua possível sem marca e com a marca de outra sessão", async () => {
+    for (const view of [undefined, "pending", "???", sessionViewOf(A)]) expect((await call("session.me", B, view)).body.result.data.json.sessionView).toBe(sessionViewOf(B));
   });
+  it("página anterior a esta versão, sem marca, não lê, não grava, não sai e recebe o pedido para recarregar", async () => {
+    for (const [path, method] of [["settings.displayPreferences", "GET"], ["auth.revokeAllSessions", "POST"], ["session.logout", "POST"]] as const) {
+      const refused = await call(path, B, undefined, method);
+      expect(refused.status).toBe(412); expect(refused.body.error.json.message).toBe(PAGE_OUTDATED_MESSAGE); expect(refused.cookies).toEqual([]);
+    }
+    expect(writes).toEqual([]);
+  });
+  it("marca malformada, em maiúsculas, cortada ou repetida é recusada", async () => {
+    const mark = sessionViewOf(A);
+    for (const view of [" ", "x", mark.toUpperCase(), mark.slice(0, 31), `${mark}0`, `${mark}, ${mark}`, "undefined"]) expect((await call("settings.displayPreferences", A, view)).status, view).toBe(412);
+    expect(writes).toEqual([]);
+  });
+  it("sem login nada muda: 401 nas rotas protegidas, e sair continua possível", async () => {
+    for (const view of [undefined, "pending"]) expect((await call("settings.displayPreferences", null, view)).status).toBe(401);
+    expect((await call("session.me", null)).body.result.data.json).toBeNull(); expect((await call("session.logout", null, undefined, "POST")).status).toBe(200);
+  });
+  it("lote misto: só a descoberta da sessão responde; nenhum outro item chega à API", async () => {
+    const batch = (view?: string) => nativeFetch(`${base}/api/trpc/session.me,settings.displayPreferences,billing.entitlements?batch=1&input=%7B%7D`, { headers: { cookie: `nexo_token=${B}`, ...(view ? { [SESSION_VIEW_HEADER]: view } : {}) } });
+    for (const view of [undefined, sessionViewOf(A)]) {
+      const items = await (await batch(view)).json() as any[];
+      expect(items[0].result.data.json.id).toBe("bia"); expect(items.slice(1).map(item => item.error.json.data.httpStatus)).toEqual([412, 412]);
+    }
+    expect(writes).toEqual([]);
+  });
+  it("toda rota protegida exige a marca; só estas respondem sem ela", async () => {
+    const procedures = (appRouter as any)._def.procedures as Record<string, { _def: { type: string } }>, open: string[] = [];
+    for (const [path, procedure] of Object.entries(procedures)) {
+      if (PUBLIC.includes(path)) continue;
+      if ((await call(path, B, undefined, procedure._def.type === "mutation" ? "POST" : "GET")).status !== 412) open.push(path);
+    }
+    expect(open).toEqual([]); expect(writes).toEqual([]); expect(Object.keys(procedures).length).toBeGreaterThan(300);
+    expect(PUBLIC.filter(path => !procedures[path])).toEqual([]);
+  }, 60_000);
   it("o canal de avisos também é recusado para a tela de outra sessão", async () => {
-    const open = (view: string) => nativeFetch(`${base}/api/notifications/stream`, { headers: { cookie: `nexo_token=${B}`, [SESSION_VIEW_HEADER]: view } });
-    expect((await open(sessionViewOf(A))).status).toBe(412); expect(writes).toEqual([]); expect((await open(sessionViewOf(B))).status).not.toBe(412);
+    const open = (view?: string) => nativeFetch(`${base}/api/notifications/stream`, { headers: { cookie: `nexo_token=${B}`, ...(view ? { [SESSION_VIEW_HEADER]: view } : {}) } });
+    for (const view of [sessionViewOf(A), undefined, "pending", "x"]) expect((await open(view)).status).toBe(412); expect(writes).toEqual([]); expect((await open(sessionViewOf(B))).status).not.toBe(412);
   });
 });

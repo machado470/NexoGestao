@@ -7,11 +7,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // Consultas sem parâmetro que existem na versão de partida. `dashboard.*` e `finance.*` sustentam V5 e V9.
 const QUERIES = `appointments.list appointments.page billing.availability billing.catalog billing.limits billing.plans billing.status commerce.catalogPhotoEnabled commerce.exportProducts commerce.fiscalDrafts commerce.movements commerce.pickingQueue commerce.productBrands commerce.productCategories commerce.salesMonitor commerce.stockAdjustments customers.operationalSummary dashboard.alerts dashboard.executivePipeline dashboard.kpis dashboard.nextBestAction dashboard.notificationCenter.list dashboard.notificationCenter.unreadCount dashboard.operationalSignals dashboard.operationalState dashboard.status executions.mode expenses.summary finance.charges.list finance.charges.receivedByOrigin finance.charges.stats finance.operationalQueue governance.autoScore governance.latestRun governance.operationalState governance.runs governance.status governance.summary integrations.readiness invites.members launches.list launches.summary ledger.alerts ledger.kpiSource ledger.monitor ledger.reportRuns ledger.reportSchedule onboarding.status operations.diagnostics operations.dlq operations.incidents operations.queues operations.summary operations.tenantSummary people.assignees people.list people.operationalSummary people.statsLinked pos.currentSession referrals.getBalance referrals.list referrals.summary session.me settings.administrativeSummary settings.displayPreferences settings.get whatsapp.conversations whatsapp.health whatsapp.listConversations whatsapp.listExecutionHistory whatsapp.listPendingApprovals whatsapp.webhookDlqStats`.split(' ')
 
+// O servidor web só atende quem diz em qual sessão está; versões anteriores ignoram o cabeçalho.
+const views = new Map()
+
 async function call(path, { cookie, input, mutation } = {}) {
   for (let attempt = 0; ; attempt += 1) {
     const response = await fetch(base + path, {
       method: mutation ? 'POST' : 'GET',
-      headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+      headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...(views.has(cookie) ? { 'x-session-view': views.get(cookie) } : {}) },
       ...(mutation ? { body: JSON.stringify({ json: input }) } : {}),
     })
     const text = await response.text()
@@ -23,7 +26,10 @@ async function call(path, { cookie, input, mutation } = {}) {
 async function login(email) {
   const result = await call('auth.login', { mutation: true, input: { email, password } })
   if (result.status !== 200) throw new Error(`entrada: ${result.status} ${result.text.slice(0, 200)}`)
-  return result.cookies.map((value) => value.split(';')[0]).join('; ')
+  const cookie = result.cookies.map((value) => value.split(';')[0]).join('; ')
+  const view = JSON.parse((await call('session.me', { cookie })).text).result?.data?.json?.sessionView
+  if (view) views.set(cookie, view)
+  return cookie
 }
 const unwrap = (text) => JSON.parse(text).result.data.json
 async function must(path, cookie, input) {

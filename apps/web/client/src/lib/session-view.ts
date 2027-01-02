@@ -3,7 +3,7 @@ import { observable } from "@trpc/server/observable";
 import { isSessionChangedError, SESSION_VIEW_HEADER, SESSION_VIEW_PENDING } from "@shared/session-view";
 import type { AppRouter } from "../../../server/routers";
 
-/** Sessão confirmada desta aba. Indefinida só até a primeira confirmação depois de abrir a página. */
+/** Sessão confirmada desta aba. Indefinida antes da primeira confirmação e sem ninguém conectado. */
 let view: string | undefined;
 /** Aumenta quando a pessoa, a empresa ou o papel mudam: o que foi pedido antes não pertence mais a esta aba. */
 let generation = 0;
@@ -23,10 +23,10 @@ export const reportSessionChanged = () => listeners.forEach(listener => listener
 
 type Op = { path: string; context: Record<string, unknown> };
 /** A sessão é a do momento em que o pedido nasceu, não a do envio: o lote pode sair depois de uma troca. */
+/** A marca vai sempre: sem confirmação ela diz "pendente", e a falta dela identifica páginas anteriores a esta versão. */
 export function sessionViewHeaders(ops: readonly Op[]): Record<string, string> {
   const views = new Set(ops.map(op => op.context.sessionView as string | undefined));
-  const only = views.size === 1 ? [...views][0] : SESSION_VIEW_PENDING;
-  return only === undefined ? {} : { [SESSION_VIEW_HEADER]: only };
+  return { [SESSION_VIEW_HEADER]: (views.size === 1 ? [...views][0] : undefined) ?? SESSION_VIEW_PENDING };
 }
 
 /** Descobrir quem está conectado não depende da sessão anterior. */

@@ -363,10 +363,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const onStorage = (evt: StorageEvent) => {
       try {
         if (evt.key !== "nexo:auth:logout-at" || !evt.newValue) return;
-        setForcedLoggedOut(true);
-        beginSession();
-        queryClient.clear();
-        redirectToLogin();
+        void syncEventRef.current({ type: "logout" });
       } catch (err) {
         // eslint-disable-next-line no-console
         console.error("[AUTH] storage logout sync failed", err);
@@ -377,7 +374,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       window.removeEventListener("storage", onStorage);
     };
-  }, [beginSession, queryClient]);
+  }, []);
 
   useEffect(() => {
     channelRef.current = createSafeBroadcastChannel("nexo-auth");
@@ -454,7 +451,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     rememberSessionView(view);
     confirmSession(number);
     if (!samePerson) setPerson(current => ({ number: current.number + 1, label: user?.name || user?.email || "outra conta", redirect: user ? getRedirect(next) : "/login" }));
-    else if (before !== null) void queryClient.invalidateQueries({ predicate: query => !isSessionQuery(query.queryKey) });
+    // Na primeira confirmação, só o que saiu antes dela e foi recusado precisa ser pedido de novo.
+    else void queryClient.invalidateQueries({ predicate: query => !isSessionQuery(query.queryKey) && (before !== null || isSessionChangedError(query.state.error)) });
   }, [confirmSession, queryClient, utils]);
 
   /** O cookie pode ser de outra sessão. Até o servidor dizer quem está conectado, esta aba não lê nem grava. */
@@ -531,6 +529,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const type = String((payload as { type?: unknown })?.type ?? "");
         if (type === "logout") {
+          // Uma aba antiga anuncia a saída mesmo quando o servidor a recusou: só vale se a sessão terminou de fato.
+          const current = await utils.client.session.me.query().catch(() => null);
+          if (current) {
+            if (sessionViewOfPayload(current) !== currentSessionView()) await adoptSession();
+            return;
+          }
           setForcedLoggedOut(true);
           beginSession();
           await utils.session.me.cancel();

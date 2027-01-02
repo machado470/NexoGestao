@@ -1,5 +1,6 @@
 // Sonda de resiliência: uma pergunta à Luma e uma leitura da operação principal; repete até a Luma
 // responder ("answered") ou acabar o prazo. Uso: node probe.mjs <rótulo> <prazo ms> [esperar_resposta]
+import { sessionHeaders } from "./session.mjs";
 import { readFileSync } from "node:fs";
 const WEB = process.env.WEB_URL ?? "http://web:3010";
 const tokens = JSON.parse(readFileSync("/work/tokens.json", "utf8"));
@@ -11,7 +12,7 @@ const main = tokens.probe[slot % tokens.probe.length].token;
 async function call(path, tk, body) {
   const t = performance.now();
   try {
-    const res = await fetch(`${WEB}${path}`, { method: body ? "POST" : "GET", headers: { cookie: `nexo_token=${tk}`, "content-type": "application/json" }, body: body ? JSON.stringify({ json: body }) : undefined, signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(`${WEB}${path}`, { method: body ? "POST" : "GET", headers: { ...sessionHeaders(tk), "content-type": "application/json" }, body: body ? JSON.stringify({ json: body }) : undefined, signal: AbortSignal.timeout(20_000) });
     const text = await res.text();
     let status = null;
     try { status = JSON.parse(text)?.result?.data?.json?.status ?? null; } catch {}

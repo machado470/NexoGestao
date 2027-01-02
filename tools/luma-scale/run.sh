@@ -53,7 +53,7 @@ chmod 600 "$NEXO_ENV_FILE"
 "${compose[@]}" up -d --wait --wait-timeout 300 api web
 JWT_SECRET=disposable-scale-jwt-secret-at-least-32-characters node tools/luma-scale/seed.mjs "${USERS:-1000}" 10 "$work"
 "${compose[@]}" exec -T postgres psql -q -U nexo_scale -d nexo_scale -v ON_ERROR_STOP=1 < "$work/seed.sql"
-cp tools/luma-scale/load.mjs tools/luma-scale/probe.mjs "$work/"
+cp tools/luma-scale/load.mjs tools/luma-scale/probe.mjs tools/luma-scale/session.mjs "$work/"
 net="$(docker network ls --format '{{.Name}}' | grep "^${COMPOSE_PROJECT_NAME}_" | head -1)"
 runner=(docker run --rm --network "$net" -v "$work:/work" -e STAGES -e STAGE_MS -e THINK_MS -e LOAD_SEED node:22-alpine)
 
