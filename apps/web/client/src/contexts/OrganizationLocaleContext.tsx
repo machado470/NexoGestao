@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { confirmedLocale, confirmTimezone, organizationLocaleKey, readLocale, TimezoneChangedError, untilNextDay, type OrganizationLocaleValue } from "@/lib/organization-locale-state";
+import { confirmDraft, InterruptedConfirmation } from "@/lib/dated-confirmation";
 import { isWaitingToRead, useReadAfterWait, waitUntil } from "@/lib/retry-after";
 
 type Locale = Partial<OrganizationLocaleValue> & {
@@ -71,24 +72,54 @@ export function useOrganizationLocale() {
   return useContext(OrganizationLocaleContext);
 }
 /**
- * Para formulários que transformam uma data digitada em instante: chame antes de gravar. Guarda o fuso em que o
- * rascunho foi começado; se a empresa mudou de fuso desde então, recusa uma vez e passa a valer o novo.
+ * Para formulários que transformam uma data digitada em instante: `confirm` vem antes de gravar e `checking` bloqueia o
+ * formulário enquanto isso. Guarda o fuso e a sessão em que o rascunho foi começado; se um deles mudou, recusa uma vez,
+ * e a pessoa confere antes de salvar de novo.
  */
-export function useConfirmedTimezone(open: boolean) {
+export function useConfirmedTimezone(open: boolean, draft?: unknown) {
   const { timezone, confirm } = useOrganizationLocale();
-  const draft = useRef<string | undefined>(undefined);
+  const { sessionScope } = useAuth();
+  const origin = useRef<{ timezone?: string; session?: string }>({});
+  const live = useRef({ open, mounted: false, draft: "" });
+  live.current.open = open;
+  live.current.draft = JSON.stringify(draft ?? null);
+  const running = useRef(false);
+  const [checking, setChecking] = useState(false);
   useEffect(() => {
-    if (!open) draft.current = undefined;
-    else draft.current ??= timezone;
-  }, [open, timezone]);
-  return async () => {
-    if (!confirm) throw new Error("Aguarde a confirmação do fuso da empresa.");
-    try {
-      await confirm(draft.current, timezone);
-    } catch (error) {
-      if (error instanceof TimezoneChangedError) draft.current = error.timezone;
-      throw error;
-    }
+    live.current.mounted = true;
+    return () => { live.current.mounted = false; };
+  }, []);
+  useEffect(() => {
+    if (!open) origin.current = {};
+    else origin.current = { timezone: origin.current.timezone ?? timezone, session: origin.current.session ?? sessionScope };
+  }, [open, sessionScope, timezone]);
+  return {
+    checking,
+    confirm: async () => {
+      if (running.current) throw new InterruptedConfirmation();
+      if (!confirm) throw new Error("Aguarde a confirmação do fuso da empresa.");
+      running.current = true;
+      setChecking(true);
+      try {
+        await confirmDraft({
+          snapshot: () => live.current.draft,
+          alive: () => live.current.mounted && live.current.open,
+          check: async () => {
+            if (sessionScope && origin.current.session !== sessionScope) {
+              origin.current.session = sessionScope;
+              throw new Error("Sua sessão foi renovada com este formulário aberto. Nada foi salvo: confira e salve de novo.");
+            }
+            await confirm(origin.current.timezone, timezone);
+          },
+        });
+      } catch (error) {
+        if (error instanceof TimezoneChangedError) origin.current.timezone = error.timezone;
+        throw error;
+      } finally {
+        running.current = false;
+        if (live.current.mounted) setChecking(false);
+      }
+    },
   };
 }
 export function OrganizationLocaleStatus() {

@@ -15,6 +15,7 @@ import {
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
+import { InterruptedConfirmation } from "@/lib/dated-confirmation";
 import { reprojectDraft } from "@/lib/organization-locale-state";
 import { Fragment, useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
@@ -434,7 +435,7 @@ export default function AppointmentsPage() {
 
   const initialForm = useRef(form);
   const openDraft = useRef<{ open: boolean; editing: typeof editing }>({ open: false, editing: null });
-  const confirmTimezone = useConfirmedTimezone(openModal);
+  const { confirm: confirmTimezone, checking } = useConfirmedTimezone(openModal, form);
   useEffect(() => {
     if (!openModal) {
       openDraft.current = { open: false, editing: null };
@@ -481,7 +482,7 @@ export default function AppointmentsPage() {
   const canRescheduleFollowing = Boolean(editing?.seriesId && editing.updatedAt &&
     ["SCHEDULED", "CONFIRMED"].includes(editing.status ?? ""));
   const reschedulingFollowing = Boolean(editing) && form.editScope === "FOLLOWING";
-  const saving = createMutation.isPending || updateMutation.isPending || createSeries.isPending || rescheduleSeries.isPending;
+  const saving = createMutation.isPending || updateMutation.isPending || createSeries.isPending || rescheduleSeries.isPending || checking;
   const seriesStart = recurring && localeReady
     ? parseLocalDateTimeInput(`${form.date}T${form.time}`, undefined, timezone)
     : null;
@@ -609,6 +610,7 @@ export default function AppointmentsPage() {
     } catch (error: any) {
       // F2 · Lote 8: recusa por jornada, ausência ou capacidade fica visível no formulário;
       // gestores podem confirmar a exceção (registrada na auditoria).
+      if (error instanceof InterruptedConfirmation) return;
       const blocked = availabilityRefusal(error);
       if (blocked) setAvailabilityBlock({ message: blocked, canOverride: role === "ADMIN" || role === "MANAGER" });
       else toast.error(error?.message ?? "Não foi possível salvar o agendamento.");

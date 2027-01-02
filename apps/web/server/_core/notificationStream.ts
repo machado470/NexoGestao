@@ -1,6 +1,8 @@
 import type { Express, Request, Response } from "express";
 import { fetchNexoMe, getNexoTokenFromReq } from "./context";
 import { resolveNexoApiUrl } from "./nexoApiUrl";
+import { SESSION_CHANGED_MESSAGE } from "@shared/session-view";
+import { isOtherSessionView } from "./sessionView";
 import { internalApiHeaders } from "./internalAuth";
 
 const SAFE_EVENT_ID = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -36,6 +38,7 @@ export function registerNotificationStreamRoute(app: Express) {
   app.get("/api/notifications/stream", async (req: Request, res: Response) => {
     const token = getNexoTokenFromReq(req);
     if (!token) { res.status(401).json({ error: "Não autenticado" }); return; }
+    if (isOtherSessionView(req.headers, token)) { res.status(412).json({ error: SESSION_CHANGED_MESSAGE }); return; }
     let session;
     try { session = await fetchNexoMe(req); }
     catch (error) {

@@ -439,7 +439,7 @@ export function FinancialHealthPage() {
       void report.refetch();
     }
   );
-  const confirmTimezone = useConfirmedTimezone(form.open);
+  const { confirm: confirmTimezone } = useConfirmedTimezone(form.open, form.values);
   useCreateFromRoute("financial-health:read", requested => { if (requested) form.start({ title: "", amount: "", date: organizationToday(timezone) }); });
   return (
     <Workspace

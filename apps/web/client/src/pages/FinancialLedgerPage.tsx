@@ -498,7 +498,6 @@ function SettleModal({ entry, money, onClose }: { entry: LedgerEntries["items"][
   const utils = trpc.useUtils();
   const [fee, setFee] = useState("0,00");
   const { timezone } = useOrganizationLocale();
-  const confirmTimezone = useConfirmedTimezone(true);
   const [creditDate, setDate] = useState<string | null>(null);
   const date = creditDate ?? organizationToday(timezone);
   const [reference, setReference] = useState("");
@@ -506,7 +505,8 @@ function SettleModal({ entry, money, onClose }: { entry: LedgerEntries["items"][
   const [entryKey] = useState(() => key("settle"));
   const [error, setError] = useState("");
   const preview = settlementPreview(entry.amountCents, fee);
-  const busy = settle.isPending || voidIt.isPending;
+  const { confirm: confirmTimezone, checking } = useConfirmedTimezone(true, { date, fee, reference });
+  const busy = settle.isPending || voidIt.isPending || checking;
   const done = () => {
     void utils.ledger.summary.invalidate();
     void utils.ledger.alerts.invalidate();

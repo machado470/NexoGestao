@@ -1,4 +1,5 @@
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { reportUnconfirmed } from "@/lib/dated-confirmation";
 import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import {
   toLocalDateTimeInput,
@@ -59,8 +60,6 @@ export function CreateAppointmentModal({
   initialEndsAt,
 }: CreateAppointmentModalProps) {
   const { timezone, ready: localeReady } = useOrganizationLocale();
-  const confirmTimezone = useConfirmedTimezone(isOpen);
-  const confirming = useRef(false);
   const openDraft = useRef<string | null>(null);
   const fieldId = useId();
   const [formData, setFormData] = useState(INITIAL_FORM);
@@ -125,19 +124,22 @@ export function CreateAppointmentModal({
   ]);
 
   const createAppointment = trpc.appointments.create.useMutation();
+  const { confirm, checking } = useConfirmedTimezone(isOpen, formData);
+  // A conferência do fuso já é parte do salvamento: bloqueia fechar, navegar e salvar de novo.
+  const saving = createAppointment.isPending || checking;
 
   const discardGuard = useFormDiscardGuard({
     open: isOpen,
     guardNavigation: true,
     dirty: JSON.stringify(formData) !== JSON.stringify(initialForm.current),
-    blocked: createAppointment.isPending,
+    blocked: saving,
     onDiscard: () => { setFormData(INITIAL_FORM); onClose(); },
   });
   const handleClose = discardGuard.requestClose;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (createAppointment.isPending) return;
+    if (saving) return;
     if (!localeReady) { toast.error("Aguarde a confirmação do fuso da empresa."); return; }
 
     if (!formData.customerId || !formData.date || !formData.time) {
@@ -180,9 +182,7 @@ export function CreateAppointmentModal({
       notes: formData.notes.trim() || undefined,
     };
 
-    if (confirming.current) return;
-    confirming.current = true;
-    try { await confirmTimezone(); } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível confirmar o fuso da empresa."); return; } finally { confirming.current = false; }
+    try { await confirm(); } catch (error) { reportUnconfirmed(error, toast.error); return; }
 
     const previousAppointments = utils.appointments.list.getData(undefined);
     const tempId = `temp-appointment-${Date.now()}`;
@@ -251,23 +251,23 @@ export function CreateAppointmentModal({
       onOpenChange={nextOpen => (!nextOpen ? handleClose() : undefined)}
       title="Novo agendamento"
       description={localeReady ? undefined : "Aguarde a confirmação do fuso da empresa para salvar."}
-      closeBlocked={createAppointment.isPending}
+      closeBlocked={saving}
       footer={
         <>
           <Button
             type="button"
             variant="outline"
             onClick={handleClose}
-            disabled={createAppointment.isPending}
+            disabled={saving}
           >
             Cancelar
           </Button>
           <Button
             type="submit"
             form="create-appointment-form"
-            disabled={!localeReady || createAppointment.isPending}
+            disabled={!localeReady || saving}
           >
-            {createAppointment.isPending ? (
+            {saving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Criando...

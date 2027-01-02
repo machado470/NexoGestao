@@ -39,7 +39,7 @@ function RefundButton({ payments, limitCents, currency, onSaved }: { payments: P
     async (payload, entryKey) => { await confirmTimezone(); return register.mutateAsync({ ...payload, entryKey }); },
     () => { toast.success("Reembolso registrado."); onSaved(); }
   );
-  const confirmTimezone = useConfirmedTimezone(form.open);
+  const { confirm: confirmTimezone } = useConfirmedTimezone(form.open, form.values);
   const typed = parseMoneyInputToCents(form.values.amount);
   return (
     <>

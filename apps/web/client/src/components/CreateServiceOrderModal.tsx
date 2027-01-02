@@ -1,6 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { can } from "@/lib/rbac";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
+import { reportUnconfirmed } from "@/lib/dated-confirmation";
 import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import { parseLocalDateTimeInput } from "@/lib/local-date-time";
@@ -121,11 +122,12 @@ export default function CreateServiceOrderModal({
   });
 
   const submitting = useRef(false);
-  const confirmTimezone = useConfirmedTimezone(resolvedOpen);
-  const confirming = useRef(false);
   const createMutation = trpc.serviceOrders.create.useMutation();
+  const { confirm, checking } = useConfirmedTimezone(resolvedOpen, formData);
+  // A conferência do fuso já é parte do salvamento: bloqueia fechar, navegar e salvar de novo.
+  const saving = createMutation.isPending || checking;
   useCriticalActionGuard({
-    isPending: createMutation.isPending,
+    isPending: saving,
     reason: "Criando O.S. e atualizando cliente, cobrança e timeline.",
   });
 
@@ -150,7 +152,7 @@ export default function CreateServiceOrderModal({
     open: resolvedOpen,
     guardNavigation: true,
     dirty: !createdServiceOrder && isDirty,
-    blocked: submitting.current || createMutation.isPending,
+    blocked: submitting.current || saving,
     onDiscard: () => {
       setCreatedServiceOrder(null);
       setFormData({ ...INITIAL_FORM, customerId: initialCustomerId ? String(initialCustomerId) : "" });
@@ -233,9 +235,7 @@ export default function CreateServiceOrderModal({
     };
 
     if (scheduledFor || dueDate) {
-      if (confirming.current) return;
-      confirming.current = true;
-      try { await confirmTimezone(); } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível confirmar o fuso da empresa."); return; } finally { confirming.current = false; }
+      try { await confirm(); } catch (error) { reportUnconfirmed(error, toast.error); return; }
     }
 
     assigneeWarningTelemetry.trackConfirmed(payload.assignedToPersonId);
@@ -304,7 +304,7 @@ export default function CreateServiceOrderModal({
       onOpenChange={open => (!open ? handleClose() : undefined)}
       title="Nova O.S."
       description={`${selectedCustomerName} · ${hasAmount ? summaryAmount : "Sem valor definido"}${localeReady ? "" : " · Aguardando fuso da empresa"}`}
-      closeBlocked={createMutation.isPending}
+      closeBlocked={saving}
       size="lg"
       contentClassName="w-full max-w-[820px] border border-[var(--app-overlay-border)] bg-[var(--app-overlay-surface)] shadow-[var(--app-overlay-shadow)]"
       footer={
@@ -373,16 +373,16 @@ export default function CreateServiceOrderModal({
                 type="button"
                 variant="outline"
                 onClick={handleClose}
-                disabled={createMutation.isPending}
+                disabled={saving}
               >
                 Cancelar
               </Button>
               <Button
                 onClick={() => void submit()}
-                disabled={createMutation.isPending || !canSubmit}
+                disabled={saving || !canSubmit}
                 className="bg-[var(--accent-primary)] text-[var(--primary-foreground)] hover:bg-[var(--accent-primary-hover)]"
               >
-                {createMutation.isPending ? (
+                {saving ? (
                   <span className="inline-flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Criando...
@@ -523,7 +523,7 @@ export default function CreateServiceOrderModal({
                         title: e.target.value,
                       }))
                     }
-                    disabled={createMutation.isPending}
+                    disabled={saving}
                   />
                 </AppField>
 
@@ -539,7 +539,7 @@ export default function CreateServiceOrderModal({
                         description: e.target.value,
                       }))
                     }
-                    disabled={createMutation.isPending}
+                    disabled={saving}
                   />
                 </AppField>
               </AccordionContent>
@@ -568,7 +568,7 @@ export default function CreateServiceOrderModal({
                           scheduledFor: e.target.value,
                         }))
                       }
-                      disabled={createMutation.isPending}
+                      disabled={saving}
                     />
                     {appointmentId ? (
                       <AppInlineHint>
@@ -589,7 +589,7 @@ export default function CreateServiceOrderModal({
                           amount: e.target.value,
                         }))
                       }
-                      disabled={createMutation.isPending}
+                      disabled={saving}
                     />
                     <AppInlineHint>Valor atual: {summaryAmount}</AppInlineHint>
                   </AppField>
@@ -621,7 +621,7 @@ export default function CreateServiceOrderModal({
                         dueDate: e.target.value,
                       }))
                     }
-                    disabled={createMutation.isPending}
+                    disabled={saving}
                   />
                 </AppField>
               </AccordionContent>

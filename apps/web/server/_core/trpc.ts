@@ -4,6 +4,8 @@ import superjson from "superjson";
 import cookie from "cookie";
 import type { TrpcContext } from "./context";
 import { isAdminRole, normalizeRole } from "./roles";
+import { SESSION_CHANGED_MESSAGE } from "@shared/session-view";
+import { isOtherSessionView } from "./sessionView";
 import { upstreamErrorDetails } from "./nexoClient";
 
 const t = initTRPC.context<TrpcContext>().create({
@@ -59,8 +61,19 @@ export function checkSessionAvailability(state: TrpcContext["sessionCheck"]) {
   }
 }
 
+/** Tela aberta em outra sessão não lê nem grava com o cookie atual. */
+function checkSessionView(ctx: TrpcContext) {
+  if (isOtherSessionView(ctx.req?.headers, readTokenFromCtx(ctx))) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: SESSION_CHANGED_MESSAGE });
+  }
+}
+
+/** Sair por uma tela antiga não encerra a sessão de quem entrou depois. */
+export const sameSessionProcedure = t.procedure.use(({ ctx, next }) => { checkSessionView(ctx); return next(); });
+
 const requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
+  checkSessionView(ctx);
   checkSessionAvailability(ctx.sessionCheck);
   const token = readTokenFromCtx(ctx);
 

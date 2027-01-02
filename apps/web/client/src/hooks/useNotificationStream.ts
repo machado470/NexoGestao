@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { currentSessionView, reportSessionChanged, sessionViewHeaders } from "@/lib/session-view";
 import { retryAfterMs, waitUntil } from "@/lib/retry-after";
 
 export type NotificationStreamStatus = "connecting" | "connected" | "reconnecting" | "disconnected" | "unauthorized" | "forbidden" | "degraded" | "limited";
@@ -110,7 +111,8 @@ function openStream(setStatus: (status: NotificationStreamStatus) => void, synch
       const abortActive = () => active?.abort(); lifecycle.signal.addEventListener("abort", abortActive, { once: true });
       try {
         const response = await fetch("/api/notifications/stream", { credentials: "same-origin", signal: active.signal,
-          headers: lastEventId ? { "Last-Event-ID": lastEventId } : undefined });
+          headers: { ...sessionViewHeaders([{ path: "stream", context: { sessionView: currentSessionView() } }]), ...(lastEventId ? { "Last-Event-ID": lastEventId } : {}) } });
+        if (response.status === 412) { setStatus("unauthorized"); reportSessionChanged(); return; }
         if (response.status === 401) { setStatus("unauthorized"); return; }
         if (response.status === 403) { setStatus("forbidden"); return; }
         if (response.status === 429 || response.status === 503) {

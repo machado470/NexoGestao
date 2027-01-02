@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { ExecutionContext, Inject, Injectable, Optional, SetMetadata, UnauthorizedException } from '@nestjs/common'
+import { ExecutionContext, Inject, Injectable, Optional, ServiceUnavailableException, SetMetadata, UnauthorizedException } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { ThrottlerGuard, ThrottlerOptions } from '@nestjs/throttler'
 import type { ThrottlerRequest } from '@nestjs/throttler/dist/throttler.guard.interface'
@@ -7,6 +7,7 @@ import { ExtractJwt } from 'passport-jwt'
 import { resolveJwtSecret } from '../../auth/jwt-secret'
 import { validateRequestSession } from '../../auth/request-session'
 import { PrismaService } from '../../prisma/prisma.service'
+import { ReadAdmission } from './read-admission'
 import { SENSITIVE_KEY_PREFIX, THROTTLE_UNAVAILABLE_RETRY_AFTER_SECONDS, ThrottlerStorageUnavailableException } from './redis-throttler.storage'
 
 /**
@@ -52,6 +53,17 @@ export const SESSION_READ_LIMIT = 120
 export const NOTIFICATION_LIST_LIMIT = 60
 export const SESSION_READ_THROTTLE = 'nexo:throttle:session-read'
 export const SessionReadThrottle = (limit: number = SESSION_READ_LIMIT) => SetMetadata(SESSION_READ_THROTTLE, limit)
+/**
+ * Page reads running at once in this process, before any database work. The notification list has its own, smaller share,
+ * so it can never hold every slot. Above it: a short wait and then an explicit 503 with Retry-After.
+ */
+export const PAGE_READ_ADMISSION = { active: 6, waiting: 200, waitMs: 1_500 }
+export const NOTIFICATION_LIST_ADMISSION = { active: 2, waiting: 60, waitMs: 1_500 }
+export const PAGE_READ_BUSY_RETRY_AFTER_SECONDS = 5
+const RELEASE = Symbol('nexoPageReadRelease')
+/** A long response (the stream) gives its slot back once it has started; the others do it when they end. */
+export const releasePageRead = (req: Record<string | symbol, any>) => (req[RELEASE] as (() => void) | undefined)?.()
+
 /** Recently refused credentials skip the database query. Only an optimization: the shared counters decide. */
 const REFUSED_CREDENTIALS_MAX = 10_000
 
@@ -92,6 +104,7 @@ export const bodyIdTokenTracker = bodyFieldTracker('idToken')
 @Injectable()
 export class NexoThrottlerGuard extends ThrottlerGuard {
   private jwt?: JwtService | null
+  private readonly admissions = { page: new ReadAdmission(PAGE_READ_ADMISSION), list: new ReadAdmission(NOTIFICATION_LIST_ADMISSION) }
   private readonly refusedCredentials = new Map<string, number>()
   @Optional() @Inject(PrismaService) private readonly prisma?: PrismaService
 
@@ -159,6 +172,7 @@ export class NexoThrottlerGuard extends ThrottlerGuard {
     if ((this.refusedCredentials.get(credential) ?? 0) > Date.now()) return refused()
     await count(`credential:${credential}`, limit)
     if (!this.prisma) return refused()
+    await this.admitRead(props.context, limit)
     let session: { sub: string; orgId: string }
     try {
       session = await validateRequestSession(this.prisma, req, token, payload)
@@ -171,6 +185,21 @@ export class NexoThrottlerGuard extends ThrottlerGuard {
       return refused()
     }
     return count(`user:${session.orgId}:${session.sub}`, limit)
+  }
+
+  private async admitRead(context: ExecutionContext, limit: number): Promise<void> {
+    const { req, res } = this.getRequestResponse(context) as { req: Record<string | symbol, any>; res: any }
+    const gone = new AbortController()
+    res.once('close', () => gone.abort())
+    const release = await (limit === NOTIFICATION_LIST_LIMIT ? this.admissions.list : this.admissions.page).enter(gone.signal)
+    if (!release) {
+      this.setResponseHeader(res, 'Retry-After', PAGE_READ_BUSY_RETRY_AFTER_SECONDS as any)
+      throw new ServiceUnavailableException({ code: 'PAGE_READS_BUSY', message: 'Muitas consultas ao mesmo tempo. Tente novamente em alguns segundos.' })
+    }
+    req[RELEASE] = release
+    res.once('finish', release)
+    res.once('close', release)
+    if (res.destroyed) release()
   }
 
   /** Same hashed key as the library; sensitive routes are tagged so storage applies their failure policy. */

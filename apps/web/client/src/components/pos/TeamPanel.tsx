@@ -32,7 +32,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Caixas da equipe: os abertos primeiro, inclusive os esquecidos de outros dias. */
 export function TeamPanel({ active, timezone, selected, onOpen, onReset, onPending }: { active: boolean; timezone: string | undefined; selected: string | undefined; onOpen: (id: string, origin: HTMLElement) => void; onReset: () => void; onPending: () => void }) {
   const [filters, setFilters] = useState({ days: "7", operator: ALL, situation: "" as "" | "open" | "difference" });
-  const confirmTimezone = useConfirmedTimezone(active);
+  const { confirm: confirmTimezone } = useConfirmedTimezone(active, filters);
   const [page, setPage] = useState(1);
   const [file, setFile] = useState<"" | "busy" | "failed">("");
   const utils = trpc.useUtils();

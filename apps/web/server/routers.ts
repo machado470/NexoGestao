@@ -6,9 +6,10 @@ import { ledgerRouter } from "./routers/ledger";
 import { treasuryRouter } from "./routers/treasury";
 import { serviceAcceptanceRouter } from './routers/service-acceptance';
 import { getSessionCookieOptions } from "./_core/cookies";
+import { sessionViewOf } from "./_core/sessionView";
 import { withoutSessionTokens } from "./_core/sessionTokens";
 import { systemRouter } from "./_core/systemRouter";
-import { checkSessionAvailability, publicProcedure, router } from "./_core/trpc";
+import { checkSessionAvailability, publicProcedure, router, sameSessionProcedure } from "./_core/trpc";
 import { resolveSession } from "./_core/context";
 import { nexoFetch } from "./_core/nexoClient";
 import { nexoProxyRouter } from "./routers/nexo-proxy";
@@ -90,10 +91,10 @@ export const appRouter = router({
       // Chamadas HTTP já validaram /me neste contexto. Chamadores diretos podem não ter feito isso.
       const session = ctx.sessionCheck ? ctx : await resolveSession(ctx.req);
       checkSessionAvailability(session.sessionCheck);
-      return withoutSessionTokens(session.user);
+      return session.user ? { ...withoutSessionTokens(session.user), sessionView: sessionViewOf(session.user.token) } : null;
     }),
 
-    logout: publicProcedure.mutation(async ({ ctx }) => {
+    logout: sameSessionProcedure.mutation(async ({ ctx }) => {
       // L1-D1: apaga as conversas da Luma desta sessão antes de sair. Melhor esforço, com prazo curto:
       // falha (chat desligado, API fora) não impede a saída; o contexto expira sozinho em 15 minutos.
       if (readLumaNativeConfig().enabled) {

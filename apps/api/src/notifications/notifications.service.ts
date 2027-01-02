@@ -221,17 +221,16 @@ export class NotificationsService {
           : notificationRoleWhere(params.role)),
       },
     }
-    const [rows, total, unreadCount] = await Promise.all([
-      this.prisma.notificationRecipient.findMany({
-        where,
-        include: { notification: true },
-        orderBy: { notification: { createdAt: 'desc' } },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.notificationRecipient.count({ where }),
-      this.prisma.notificationRecipient.count({ where: { userId, readAt: null, notification: { orgId, ...notificationRoleWhere(params.role) } } }),
-    ])
+    // Uma de cada vez: em paralelo, duas listas tomavam todas as conexões do processo e paravam as outras telas.
+    const rows = await this.prisma.notificationRecipient.findMany({
+      where,
+      include: { notification: true },
+      orderBy: { notification: { createdAt: 'desc' } },
+      skip: (page - 1) * limit,
+      take: limit,
+    })
+    const total = await this.prisma.notificationRecipient.count({ where })
+    const unreadCount = await this.getUnreadCount(orgId, userId, params.role)
     return {
       items: rows.map(({ notification, readAt }) => ({
         ...notification,
