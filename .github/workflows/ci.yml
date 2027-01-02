@@ -228,7 +228,7 @@ jobs:
             const r = require(process.argv[1]);
             const { numTotalTests: total, numPassedTests: passed, numPendingTests: pending, numTodoTests: todo } = r;
             console.log(`redis throttling: total=${total} passed=${passed} skipped=${pending + todo}`);
-            if (!r.success || total !== 12 || passed !== 12 || pending + todo !== 0) process.exit(1);
+            if (!r.success || total !== 14 || passed !== 14 || pending + todo !== 0) process.exit(1);
           ' "$report"
           # C7.2d: nonce replay protection on real Redis (replicas, concurrency, outage).
           report="$RUNNER_TEMP/internal-auth-redis.json"

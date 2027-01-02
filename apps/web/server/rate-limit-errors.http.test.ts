@@ -10,6 +10,7 @@ const previousApiUrl = vi.hoisted(() => {
 });
 
 import { MAX_RETRY_AFTER_SECONDS, parseRetryAfterSeconds, temporaryFailureMessage } from "./_core/nexoClient";
+import { sessionViewOf } from "./_core/sessionView";
 
 // C7.2a: 429/503 from the API must reach the browser as TOO_MANY_REQUESTS / SERVICE_UNAVAILABLE,
 // with a sanitized Retry-After and a clear message. Before, 503 became INTERNAL_SERVER_ERROR and
@@ -112,7 +113,7 @@ describe("C7.2a: 429/503 through the BFF tRPC transport", () => {
     realFetch(`${base}/api/trpc/${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ json: input }) });
   const login = () => mutation("auth.login", { email: USER.email, password: "correct-horse" });
   const pay = (idempotencyKey = "idem-key-123456") =>
-    mutation("finance.charges.pay", { chargeId: "charge-1", method: "PIX", amountCents: 1000, idempotencyKey }, { cookie: `nexo_token=${TOKEN}` });
+    mutation("finance.charges.pay", { chargeId: "charge-1", method: "PIX", amountCents: 1000, idempotencyKey }, { cookie: `nexo_token=${TOKEN}`, "x-session-view": sessionViewOf(TOKEN) });
   const errorOf = async (res: Response) => (await res.json()).error.json;
 
   it("429 with Retry-After: TOO_MANY_REQUESTS, header relayed, clear message", async () => {

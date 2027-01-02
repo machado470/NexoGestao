@@ -28,6 +28,6 @@ describe("Front bootstrap architecture guardrails", () => {
   });
 
   it("AuthProvider sempre mantém children no Provider (sem return vazio)", () => {
-    expect(authSource).toContain("return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;");
+    expect(authSource).toContain("<React.Fragment key={person.number}>{children}</React.Fragment>");
   });
 });

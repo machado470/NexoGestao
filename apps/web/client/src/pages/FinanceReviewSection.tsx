@@ -11,9 +11,9 @@ export function reviewCheck(label: string, href: string, count: number | null | 
 
 /** Checklist informativo, não aprova, fecha, bloqueia ou altera o mês (ADR 0007 proposta). */
 export function FinanceReviewSection({month}: {month: string}) {
-  const recon = trpc.ledger.reconciliation.useQuery({month}, {retry:false});
+  const recon = trpc.ledger.reconciliation.useQuery({month}, { retry: false, enabled: month !== "" });
   const alerts = trpc.ledger.alerts.useQuery(undefined, {retry:false});
-  const retro = trpc.ledger.retroactiveChanges.useQuery({month}, {retry:false});
+  const retro = trpc.ledger.retroactiveChanges.useQuery({month}, { retry: false, enabled: month !== "" });
   const r = recon.isError || recon.isFetching ? undefined : recon.data;
   const a = alerts.isError || alerts.isFetching ? undefined : alerts.data;
   const t = retro.isError || retro.isFetching ? undefined : retro.data;

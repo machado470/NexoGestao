@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { sessionViewOf } from "./_core/sessionView";
 
 // Regression for C4: the JWT must live only in the httpOnly `nexo_token` cookie. No BFF
 // response may hand it to browser JavaScript (login, register, invite, OAuth callback, session).
@@ -81,7 +82,7 @@ describe("C4: JWT is never exposed to browser JavaScript", () => {
   const mutation = (path: string, input: unknown, headers: Record<string, string> = {}) =>
     realFetch(`${base}/api/trpc/${path}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ json: input }) });
   const query = (path: string, headers: Record<string, string> = {}) => realFetch(`${base}/api/trpc/${path}`, { headers });
-  const session = (token: string) => ({ cookie: `nexo_token=${token}` });
+  const session = (token: string) => ({ cookie: `nexo_token=${token}`, "x-session-view": sessionViewOf(token) });
   const sessionCookie = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith("nexo_token="));
   const expectNoToken = (text: string) => {
     for (const token of ALL_TOKENS) expect(text).not.toContain(token);

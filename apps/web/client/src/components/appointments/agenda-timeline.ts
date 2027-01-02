@@ -10,6 +10,7 @@ export function agendaTimelineDay(day: string): string {
 }
 
 export function agendaTimelineTime(startsAt?: string | null, endsAt?: string | null, timezone?: string): string | null {
+  if (!timezone) return null;
   const start = toLocalDateTimeInput(startsAt, timezone);
   if (!start) return null;
   const end = toLocalDateTimeInput(endsAt, timezone);

@@ -1,4 +1,4 @@
-import { Controller, ExecutionContext, UnauthorizedException, INestApplication, Logger, Post, UseGuards, ValidationPipe } from '@nestjs/common'
+import { Controller, ExecutionContext, Get, UnauthorizedException, INestApplication, Logger, Post, UseGuards, ValidationPipe } from '@nestjs/common'
 import { APP_GUARD } from '@nestjs/core'
 import { ConfigService } from '@nestjs/config'
 import { JwtService } from '@nestjs/jwt'
@@ -22,7 +22,7 @@ import { PaymentsService } from '../../payments/payments.service'
 import { ManualPaymentsService } from '../../finance/manual-payments.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { NexoThrottlerStorage, THROTTLE_REDIS_CLIENT_OPTIONS } from './redis-throttler.storage'
-import { DEFAULT_THROTTLER, NexoThrottlerGuard, THROTTLERS } from './throttling'
+import { DEFAULT_THROTTLER, NexoThrottlerGuard, SESSION_READ_LIMIT, SessionReadThrottle, THROTTLERS } from './throttling'
 
 /**
  * C7.1 against real Redis: two API instances, atomic counters, TTL, outage, reconnect, login and
@@ -82,6 +82,7 @@ async function waitFor(check: () => Promise<boolean> | boolean, timeoutMs = 10_0
 @UseGuards(JwtAuthGuard)
 class ProbeController {
   @Post('write') write() { return { ok: true } } // global default: 10/min per user
+  @Get('page') @SessionReadThrottle() page() { return { ok: true } }
 }
 
 @Controller('public-probe')
@@ -222,6 +223,25 @@ describeRedis('C7.1: shared rate limit counters on real Redis', () => {
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0)
     // Another tenant's user is unaffected on either replica.
     await b.http().post('/probe/write').auth(token('user-b', 'org-b'), { type: 'bearer' }).expect(201)
+  })
+
+  it('page reads: 120 per session shared by two replicas even under concurrency, without lending it to other sessions', async () => {
+    const [a, b] = [await replica(), await replica()]
+    const bearer = token('user-a', 'org-a')
+    const read = (i: number, auth = bearer) => (i % 2 ? b : a).http().get('/probe/page').auth(auth, { type: 'bearer' })
+    const results: number[] = []
+    for (let round = 0; round < 10; round++) results.push(...(await Promise.all(Array.from({ length: 13 }, (_v, i) => read(i)))).map(r => r.status))
+    expect(results.filter(status => status === 200)).toHaveLength(SESSION_READ_LIMIT)
+    expect(results.filter(status => status === 429)).toHaveLength(130 - SESSION_READ_LIMIT)
+    await read(0, token('user-b', 'org-b')).expect(200)
+  })
+
+  it('page reads without a valid session keep the previous limit of 10 on both replicas', async () => {
+    const [a, b] = [await replica(), await replica()]
+    const statuses: number[] = []
+    for (let i = 0; i < 11; i++) statuses.push((await (i % 2 ? b : a).http().get('/probe/page')).status)
+    // The suite replaces the auth guard, so refused sessions are not 401 here: only the counter matters.
+    expect(statuses.slice(0, 10)).not.toContain(429); expect(statuses[10]).toBe(429)
   })
 
   it('increments atomically under concurrent requests from two instances', async () => {

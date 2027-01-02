@@ -4,6 +4,8 @@ import superjson from "superjson";
 import cookie from "cookie";
 import type { TrpcContext } from "./context";
 import { isAdminRole, normalizeRole } from "./roles";
+import { SESSION_VIEW_HEADER } from "@shared/session-view";
+import { sessionViewRefusal } from "./sessionView";
 import { upstreamErrorDetails } from "./nexoClient";
 
 const t = initTRPC.context<TrpcContext>().create({
@@ -59,8 +61,22 @@ export function checkSessionAvailability(state: TrpcContext["sessionCheck"]) {
   }
 }
 
+/**
+ * Tela aberta em outra sessão, ou sem dizer em qual, não lê nem grava com o cookie atual. Todo pedido HTTP traz
+ * `sessionCheck` (createContext); só uma chamada interna do próprio servidor, que não tem tela, fica sem a exigência.
+ */
+function checkSessionView(ctx: TrpcContext) {
+  if (ctx.sessionCheck === undefined && ctx.req?.headers?.[SESSION_VIEW_HEADER] === undefined) return;
+  const message = sessionViewRefusal(ctx.req?.headers, readTokenFromCtx(ctx));
+  if (message) throw new TRPCError({ code: "PRECONDITION_FAILED", message });
+}
+
+/** Sair por uma tela antiga não encerra a sessão de quem entrou depois. */
+export const sameSessionProcedure = t.procedure.use(({ ctx, next }) => { checkSessionView(ctx); return next(); });
+
 const requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
+  checkSessionView(ctx);
   checkSessionAvailability(ctx.sessionCheck);
   const token = readTokenFromCtx(ctx);
 

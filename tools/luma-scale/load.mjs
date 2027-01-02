@@ -1,6 +1,7 @@
 // L1-D1.1 — gerador de carga do teste de escala (roda num contêiner na rede da pilha descartável).
 // Etapas com N usuários simulados da Luma + sonda fixa da operação principal (dashboard), com
 // critérios de interrupção definidos ANTES (docs/operations/luma-escala.md §2).
+import { sessionHeaders } from "./session.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
@@ -41,7 +42,7 @@ async function call(slot, path, token, body) {
   try {
     const res = await fetch(`${target(slot)}${path}`, {
       method: body ? "POST" : "GET",
-      headers: { cookie: `nexo_token=${token}`, "content-type": "application/json" },
+      headers: { ...sessionHeaders(token), "content-type": "application/json" },
       body: body ? JSON.stringify({ json: body }) : undefined,
       signal: AbortSignal.timeout(30_000),
     });

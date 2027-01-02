@@ -29,3 +29,16 @@ describe("financial ledger page helpers (ADR 0005 phase 2)", () => {
     for (const state of ["OK", "DIVERGED", "RECORDING_DISABLED"] as const) expect(monitorAdvice({ state, kpiSource: "LEDGER" })).not.toMatch(/apag(ue|ar) (o|os) (razão|registros)/);
   });
 });
+
+describe("mês do Razão antes de o fuso ser confirmado", () => {
+  it("nenhuma consulta nem arquivo sai com mês vazio", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const file of ["FinancialLedgerPage", "LedgerReportsSection", "FinanceReviewSection"]) {
+      const source = readFileSync(`client/src/pages/${file}.tsx`, "utf8");
+      const queries = source.split("\n").filter(line => /useQuery\(\{ ?month/.test(line));
+      expect(queries.length).toBeGreaterThan(0);
+      for (const line of queries) expect(line).toContain('enabled: month !== ""');
+    }
+    expect(readFileSync("client/src/pages/LedgerReportsSection.tsx", "utf8")).toMatch(/disabled=\{[^}]*!month/);
+  });
+});

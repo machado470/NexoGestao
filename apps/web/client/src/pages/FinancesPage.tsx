@@ -264,8 +264,9 @@ export default function FinancesPage() {
   const seesOrders = Boolean(role && can(role, "inventory:manage")) && premiumSkin && salesAvailable;
   const shippedQuery = trpc.commerce.salesOrders.useQuery({ page: 1, status: "FULFILLED" }, { ...transientReadOptions, enabled: seesOrders });
   const treasuryQuery = trpc.treasury.overview.useQuery({ accountPage: 1, payablePage: 1, movementPage: 1 }, { retry: false, refetchOnWindowFocus: false, enabled: premiumSkin });
-  const portfolioComplete = chargesAvailable && portfolioQuery.isSuccess && !portfolioQuery.isError && portfolioPagination?.total === portfolio.length && (portfolioPagination?.pages ?? 1) <= 1;
   const today = organizationToday(timezone);
+  // Sem o fuso confirmado não há "hoje": vencimentos não são classificados.
+  const portfolioComplete = today !== "" && chargesAvailable && portfolioQuery.isSuccess && !portfolioQuery.isError && portfolioPagination?.total === portfolio.length && (portfolioPagination?.pages ?? 1) <= 1;
   const scrollToPortfolio = () => document.getElementById("finance-portfolio")?.scrollIntoView({ behavior: "smooth", block: "start" });
   const nextActions = financeNextActions({
     today,
@@ -274,7 +275,7 @@ export default function FinancesPage() {
     overdue: statsQuery.isSuccess && !statsQuery.isError ? stats?.overdue : null,
     portfolio: portfolioComplete ? (portfolio as NextActionCharge[]) : undefined,
     shippedOrders: shippedQuery.isSuccess && shippedQuery.data.items.every(item => item.charge !== undefined) ? shippedQuery.data.items : undefined,
-    payables: treasuryQuery.isSuccess && treasuryQuery.data ? { items: treasuryQuery.data.payables.items, complete: treasuryQuery.data.payables.pages <= 1 } : undefined,
+    payables: today && treasuryQuery.isSuccess && treasuryQuery.data ? { items: treasuryQuery.data.payables.items, complete: treasuryQuery.data.payables.pages <= 1 } : undefined,
     suspended: suspendedQuery.data,
     onOverdue: () => { setOnlyPartial(false); setStatus("OVERDUE"); scrollToPortfolio(); },
     onDueSoon: () => { setOnlyPartial(false); setStatus("PENDING"); scrollToPortfolio(); },

@@ -8,6 +8,7 @@ import { PlatformCrossTenantRead } from '../auth/guards/platform-cross-tenant-re
 import { AllowCrossTenantParam } from '../common/guards/tenant-access.guard'
 import { CommercialPolicyService, commercialUsagePeriod } from '../common/commercial/commercial-policy.service'
 import { CommercialEntitlementsService } from '../common/commercial/commercial-entitlements.service'
+import { SessionReadThrottle } from '../common/throttling/throttling'
 import { User } from '../auth/decorators/user.decorator'
 import { UpsertFeatureOverrideDto } from './dto/upsert-feature-override.dto'
 import { EntitlementImpactQueryDto } from './dto/entitlement-impact-query.dto'
@@ -25,6 +26,7 @@ export class CommercialController {
    * Somente leitura, sem restrição aplicada e sem a composição interna dos planos.
    */
   @Get('entitlements')
+  @SessionReadThrottle()
   async getEntitlements(@Org() orgId: string, @User() user: { role?: string } | null) {
     return { ok: true, data: await this.entitlements.forTenant(orgId, user?.role) }
   }

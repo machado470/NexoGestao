@@ -22,7 +22,7 @@ import {
   formatRecordedMoney,
   formatOrganizationDate,
 } from "@/lib/organization-locale";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents } from "@/lib/money-input";
 import { organizationToday, parseLocalDateTimeInput } from "@/lib/local-date-time";
 import { healthSignals, type HealthSignal } from "@/lib/health-diagnosis";
@@ -419,6 +419,7 @@ export function FinancialHealthPage() {
   const form = useCommerceForm(
     { title: "", amount: "", date: "" },
     v => {
+      if (!timezone) throw new Error("Aguarde a confirmação do fuso da empresa.");
       const date = parseLocalDateTimeInput(
         `${v.date}T12:00`,
         undefined,
@@ -432,12 +433,13 @@ export function FinancialHealthPage() {
         occurredAt: date.toISOString(),
       };
     },
-    (payload, entryKey) => expense.mutateAsync({ ...payload, entryKey }),
+    async (payload, entryKey) => { await confirmTimezone(); return expense.mutateAsync({ ...payload, entryKey }); },
     () => {
       setNotice("Despesa registrada.");
       void report.refetch();
     }
   );
+  const { confirm: confirmTimezone } = useConfirmedTimezone(form.open, form.values);
   useCreateFromRoute("financial-health:read", requested => { if (requested) form.start({ title: "", amount: "", date: organizationToday(timezone) }); });
   return (
     <Workspace

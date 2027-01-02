@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { ActiveUserGuard } from '../auth/guards/active-user.guard';
+import { SessionReadThrottle } from '../common/throttling/throttling';
 import { UpdateOrganizationSettingsDto } from './dto/update-organization-settings.dto';
 
 @Controller('organization-settings')
@@ -14,6 +15,7 @@ export class OrganizationSettingsController {
   constructor(private readonly organizationSettingsService: OrganizationSettingsService) {}
 
   @Get('display-preferences')
+  @SessionReadThrottle()
   @Roles('ADMIN', 'MANAGER', 'STAFF', 'VIEWER', 'CONTRACTOR')
   async getDisplayPreferences(@Request() req) {
     return this.organizationSettingsService.getDisplayPreferences(req.user.orgId);

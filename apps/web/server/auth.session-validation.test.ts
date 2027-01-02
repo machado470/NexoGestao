@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createContext, fetchNexoMe } from "./_core/context";
 import { adminProcedure, financeReaderProcedure, router } from "./_core/trpc";
 import { appRouter } from "./routers";
+import { sessionViewOf } from "./_core/sessionView";
 
 function makeReq(token = "token-1") {
   return {
-    headers: { cookie: `nexo_token=${token}` },
+    headers: { cookie: `nexo_token=${token}`, "x-session-view": sessionViewOf(token) },
     cookies: { nexo_token: token },
   } as any;
 }

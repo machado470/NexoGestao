@@ -6,7 +6,7 @@ import { FinanceAreaNavigation } from "@/components/FinanceAreaNavigation";
 import { FinanceReviewSection } from "./FinanceReviewSection";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, formatRecordedMoney } from "@/lib/organization-locale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,7 +71,7 @@ export function FinancialLedgerPage() {
   const { timezone } = useOrganizationLocale();
   const [selectedMonth, setMonth] = useState("");
   const month = selectedMonth || organizationToday(timezone).slice(0, 7);
-  const summary = trpc.ledger.summary.useQuery({ month }, { retry: false });
+  const summary = trpc.ledger.summary.useQuery({ month }, { retry: false, enabled: month !== "" });
   const money = (cents: number | null | undefined, currency?: string) => formatRecordedMoney(cents, currency, "—");
   const monitor = trpc.ledger.monitor.useQuery(undefined, { retry: false, enabled: premiumSkin });
   const [view, setView] = useState<LedgerArea>(() => ledgerAreaOf(typeof window === "undefined" ? "" : window.location.hash) ?? "summary");
@@ -111,7 +111,7 @@ export function FinancialLedgerPage() {
         Mês
         <Input type="month" value={month} onChange={e => setMonth(e.target.value)} />
       </label>}
-      {!timezone && <p role="note" className={muted}>Fuso da empresa ainda não confirmado; o mês padrão usa a data do dispositivo. Para confirmar novas liquidações, defina o fuso da empresa em Configurações.</p>}
+      {!timezone && <p role="note" className={muted}>Fuso da empresa ainda não confirmado: escolha o mês ou aguarde a confirmação. Para confirmar novas liquidações, defina o fuso da empresa em Configurações.</p>}
       {premiumSkin && monitor.data && monitor.data.state !== "OK" && view !== "recon" ? (
         <div role="alert" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--danger)] p-3 text-sm">
           <span className="min-w-0 font-medium text-[var(--danger)]">{monitorStateLabel[monitor.data.state]}</span>
@@ -190,7 +190,7 @@ export const signalLabel = {
  * preservado ao lado. Só ADMIN (mesma regra da API `GET /expenses/monthly-result`).
  */
 function MonthlyResultSection({ month, money }: { month: string; money: (c: number | null | undefined, cur?: string) => string }) {
-  const result = trpc.expenses.getMonthlyFinancialResult.useQuery({ month }, { retry: false });
+  const result = trpc.expenses.getMonthlyFinancialResult.useQuery({ month }, { retry: false, enabled: month !== "" });
   const r = result.data;
   const fees = r ? feesDisplay(r.feesMonth) : null;
   return (
@@ -270,6 +270,7 @@ export function monitorAdvice(m: Pick<LedgerMonitor, "state" | "kpiSource">) {
 
 /** §30 — monitoring of the receipts ledger: recording health, reconciliation and runtime failures. */
 function MonitorSection({ isAdmin }: { isAdmin: boolean }) {
+  const { timezone } = useOrganizationLocale();
   const monitor = trpc.ledger.monitor.useQuery(undefined, { retry: false });
   const run = trpc.ledger.runMonitor.useMutation();
   const utils = trpc.useUtils();
@@ -312,8 +313,8 @@ function MonitorSection({ isAdmin }: { isAdmin: boolean }) {
             </ul>
           ) : null}
           <p className={muted}>
-            Falhas contadas nesta instância da API desde o último início. Última verificação: {formatOrganizationDate(m.checkedAt, undefined, "—", { dateStyle: "short", timeStyle: "short" })}.
-            {m.lastAlert ? ` Último registro auditado: ${m.lastAlert.action === "LEDGER_MONITOR_ALERT" ? "alerta" : "resolvido"} em ${formatOrganizationDate(m.lastAlert.at, undefined, "—", { dateStyle: "short", timeStyle: "short" })}.` : ""}
+            Falhas contadas nesta instância da API desde o último início. Última verificação: {formatOrganizationDate(m.checkedAt, timezone, "—", { dateStyle: "short", timeStyle: "short" })}.
+            {m.lastAlert ? ` Último registro auditado: ${m.lastAlert.action === "LEDGER_MONITOR_ALERT" ? "alerta" : "resolvido"} em ${formatOrganizationDate(m.lastAlert.at, timezone, "—", { dateStyle: "short", timeStyle: "short" })}.` : ""}
           </p>
           <p className={muted}>{m.policy}</p>
           {isAdmin ? (
@@ -329,8 +330,9 @@ function MonitorSection({ isAdmin }: { isAdmin: boolean }) {
 }
 
 function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdmin: boolean; money: (c: number | null | undefined, cur?: string) => string }) {
+  const { timezone } = useOrganizationLocale();
   const [scope, setScope] = useState<"all" | "month">("all");
-  const recon = trpc.ledger.reconciliation.useQuery(scope === "all" ? {} : { month }, { retry: false });
+  const recon = trpc.ledger.reconciliation.useQuery(scope === "all" ? {} : { month }, { retry: false, enabled: scope === "all" || month !== "" });
   const source = trpc.ledger.kpiSource.useQuery(undefined, { retry: false });
   const switcher = trpc.ledger.switchKpiSource.useMutation();
   const utils = trpc.useUtils();
@@ -411,7 +413,7 @@ function ReconciliationSection({ month, isAdmin, money }: { month: string; isAdm
       <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] p-3 text-sm">
         <p>
           KPIs do Financeiro lidos de: <strong>{source.isError || !source.data ? "Fonte indisponível" : source.data.kpiSource === "LEDGER" ? "razão de recebimentos" : "documentos (legado)"}</strong>
-          {source.data?.switchedAt ? <span className={muted}> · desde {formatOrganizationDate(source.data.switchedAt, undefined, "—", { dateStyle: "short", timeStyle: "short" })}</span> : null}
+          {source.data?.switchedAt ? <span className={muted}> · desde {formatOrganizationDate(source.data.switchedAt, timezone, "—", { dateStyle: "short", timeStyle: "short" })}</span> : null}
         </p>
         {error ? <p role="alert" className="break-words text-[var(--danger)]">{error}</p> : null}
         {isAdmin ? (
@@ -448,7 +450,7 @@ function SettlementsSection({ month, money }: { month: string; money: (c: number
   const [filter, setFilter] = useState<"PENDING" | "SETTLED" | "ALL">("PENDING");
   const [origin, setOrigin] = useState<"ALL" | "CHARGES" | "POS">("ALL");
   const [page, setPage] = useState(1);
-  const entries = trpc.ledger.entries.useQuery({ month, settlement: filter === "ALL" ? undefined : filter, origin: origin === "ALL" ? undefined : origin, page }, { retry: false });
+  const entries = trpc.ledger.entries.useQuery({ month, settlement: filter === "ALL" ? undefined : filter, origin: origin === "ALL" ? undefined : origin, page }, { retry: false, enabled: month !== "" });
   const [selected, setSelected] = useState<LedgerEntries["items"][number] | null>(null);
   const items = entries.data?.items ?? [];
   return (
@@ -503,7 +505,8 @@ function SettleModal({ entry, money, onClose }: { entry: LedgerEntries["items"][
   const [entryKey] = useState(() => key("settle"));
   const [error, setError] = useState("");
   const preview = settlementPreview(entry.amountCents, fee);
-  const busy = settle.isPending || voidIt.isPending;
+  const { confirm: confirmTimezone, checking } = useConfirmedTimezone(true, { date, fee, reference });
+  const busy = settle.isPending || voidIt.isPending || checking;
   const done = () => {
     void utils.ledger.summary.invalidate();
     void utils.ledger.alerts.invalidate();
@@ -524,6 +527,7 @@ function SettleModal({ entry, money, onClose }: { entry: LedgerEntries["items"][
         if (!timezone) return setError("Aguarde a confirmação do fuso da empresa.");
         const credit = parseLocalDateTimeInput(`${date}T12:00`, undefined, timezone);
         if (!credit) return setError("Informe uma data válida no fuso da empresa.");
+        await confirmTimezone();
         await settle.mutateAsync({ entryId: entry.id, entryKey, feeCents: preview.feeCents, settledAt: credit.toISOString(), ...(reference.trim() ? { reference: reference.trim() } : {}) });
       }
       done();
