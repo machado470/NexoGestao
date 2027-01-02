@@ -1,9 +1,11 @@
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { reportUnconfirmed } from "@/lib/dated-confirmation";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import {
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
+import { reprojectDraft } from "@/lib/organization-locale-state";
 import { Button } from "@/components/ui/button";
 import { useId, useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
@@ -58,6 +60,7 @@ export function CreateAppointmentModal({
   initialEndsAt,
 }: CreateAppointmentModalProps) {
   const { timezone, ready: localeReady } = useOrganizationLocale();
+  const openDraft = useRef<string | null>(null);
   const fieldId = useId();
   const [formData, setFormData] = useState(INITIAL_FORM);
   const initialForm = useRef(INITIAL_FORM);
@@ -82,6 +85,7 @@ export function CreateAppointmentModal({
 
   useEffect(() => {
     if (!isOpen) {
+      openDraft.current = null;
       assigneeWarningTelemetry.reset();
       return;
     }
@@ -105,8 +109,11 @@ export function CreateAppointmentModal({
             )
           : "60",
     };
+    const before = initialForm.current, draftKey = JSON.stringify([initialCustomerId, initialStartsAt, initialEndsAt]), sameDraft = openDraft.current === draftKey;
+    openDraft.current = draftKey;
     initialForm.current = initial;
-    setFormData(initial);
+    // Só o fuso mudou com o formulário aberto: o que foi digitado fica.
+    setFormData(current => sameDraft ? reprojectDraft(current, before, initial) : initial);
   }, [
     assigneeWarningTelemetry.reset,
     initialCustomerId,
@@ -117,19 +124,22 @@ export function CreateAppointmentModal({
   ]);
 
   const createAppointment = trpc.appointments.create.useMutation();
+  const { confirm, checking } = useConfirmedTimezone(isOpen, formData);
+  // A conferência do fuso já é parte do salvamento: bloqueia fechar, navegar e salvar de novo.
+  const saving = createAppointment.isPending || checking;
 
   const discardGuard = useFormDiscardGuard({
     open: isOpen,
     guardNavigation: true,
     dirty: JSON.stringify(formData) !== JSON.stringify(initialForm.current),
-    blocked: createAppointment.isPending,
+    blocked: saving,
     onDiscard: () => { setFormData(INITIAL_FORM); onClose(); },
   });
   const handleClose = discardGuard.requestClose;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (createAppointment.isPending) return;
+    if (saving) return;
     if (!localeReady) { toast.error("Aguarde a confirmação do fuso da empresa."); return; }
 
     if (!formData.customerId || !formData.date || !formData.time) {
@@ -171,6 +181,8 @@ export function CreateAppointmentModal({
       status: formData.status,
       notes: formData.notes.trim() || undefined,
     };
+
+    try { await confirm(); } catch (error) { reportUnconfirmed(error, toast.error); return; }
 
     const previousAppointments = utils.appointments.list.getData(undefined);
     const tempId = `temp-appointment-${Date.now()}`;
@@ -239,23 +251,23 @@ export function CreateAppointmentModal({
       onOpenChange={nextOpen => (!nextOpen ? handleClose() : undefined)}
       title="Novo agendamento"
       description={localeReady ? undefined : "Aguarde a confirmação do fuso da empresa para salvar."}
-      closeBlocked={createAppointment.isPending}
+      closeBlocked={saving}
       footer={
         <>
           <Button
             type="button"
             variant="outline"
             onClick={handleClose}
-            disabled={createAppointment.isPending}
+            disabled={saving}
           >
             Cancelar
           </Button>
           <Button
             type="submit"
             form="create-appointment-form"
-            disabled={!localeReady || createAppointment.isPending}
+            disabled={!localeReady || saving}
           >
-            {createAppointment.isPending ? (
+            {saving ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Criando...

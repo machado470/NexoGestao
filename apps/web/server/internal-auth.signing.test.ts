@@ -21,6 +21,7 @@ import {
   signInternalRequest,
   withoutInternalHeaders,
 } from "./_core/internalAuth";
+import { sessionViewOf } from "./_core/sessionView";
 
 // C7.2d: signer side of the BFF → API HMAC. Test keys are random per run (never real secrets).
 const KEY = randomBytes(32);
@@ -156,7 +157,7 @@ describe("C7.2d through the BFF (createBffApp)", () => {
   });
 
   it("context (/me session validation) and the SSE proxy are signed too", async () => {
-    await realFetch(`${base}/api/notifications/stream`, { headers: { cookie: `nexo_token=${TOKEN}`, ...forged } });
+    await realFetch(`${base}/api/notifications/stream`, { headers: { cookie: `nexo_token=${TOKEN}`, "x-session-view": sessionViewOf(TOKEN), ...forged } });
     const me = upstream.find((c) => c.target === "/v1/me")!;
     expect(verify(me.headers.get(INTERNAL_AUTH_HEADER), "GET", "/v1/me")).toBe("valid");
     const stream = upstream.find((c) => c.target === "/v1/notifications/stream")!;

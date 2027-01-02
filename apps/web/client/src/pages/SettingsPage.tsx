@@ -33,6 +33,8 @@ import { OrganizationAccessSection } from "@/components/OrganizationAccessSectio
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { normalizeObjectPayload } from "@/lib/query-helpers";
+import { useQueryClient } from "@tanstack/react-query";
+import { applySavedLocale } from "@/lib/organization-locale-state";
 import { trpc } from "@/lib/trpc";
 import {
   hasSettingsChanges,
@@ -69,9 +71,10 @@ export default function SettingsPage() {
   const [location] = useLocation();
   const teamSection = location === "/settings/access";
   const premiumSkin = isPremiumSkinEnabled();
-  const { isAuthenticated, role } = useAuth();
+  const { isAuthenticated, role, sessionScope, isCurrentSession } = useAuth();
   const showConnections = isPremiumSkinEnabled() && isAuthenticated && role === "ADMIN" && !teamSection;
   const utils = trpc.useUtils();
+  const queryClient = useQueryClient();
   const settingsQuery = trpc.settings.get.useQuery(undefined, {
     enabled: isAuthenticated && !teamSection,
     retry: false,
@@ -91,17 +94,21 @@ export default function SettingsPage() {
   }, [settings?.id, settings?.currency, settings?.name, settings?.timezone]);
 
   const updateMutation = trpc.settings.update.useMutation({
-    onMutate: () => utils.settings.get.cancel(),
-    onSuccess: data => {
+    onMutate: async () => { const saved = sessionScope; await utils.settings.get.cancel(); return { saved }; },
+    onSuccess: (data, _input, context) => {
+      // A pessoa ou a empresa mudou enquanto a resposta vinha: nada desta gravação vale para a sessão atual.
+      if (!isCurrentSession(context.saved)) return;
       const confirmed = normalizeObjectPayload<OrganizationSettings>(data);
       if (!confirmed) return;
       utils.settings.get.setData(undefined, data);
       dispatch({ type: "confirmed", values: confirmed });
-      void utils.settings.displayPreferences.invalidate();
+      // O fuso novo vale na hora; a releitura em seguida confere com o servidor.
+      void applySavedLocale(queryClient, { saved: context.saved, current: context.saved }, confirmed);
       setReviewOpen(false);
       toast.success("Configurações da empresa salvas.");
     },
-    onError: error => {
+    onError: (error, _input, context) => {
+      if (!isCurrentSession(context?.saved)) return;
       // API anterior, ainda sem o campo de conferência: a mensagem dela é técnica. O formulário explica o que fazer.
       toast.error(!error.message || error.message.includes("should not exist") ? "Não foi possível salvar as configurações." : error.message);
       // Conflito: traz os valores atuais; o que foi digitado continua no formulário.

@@ -131,4 +131,14 @@ describe("CalendarPage official temporal-exploration contract", () => {
     expect(source).not.toContain("flowbite");
     expect(source).not.toMatch(/#[0-9a-f]{3,8}/i);
   });
+
+  it("consulta só o período que a grade montou no fuso da empresa", () => {
+    expect(source).toContain("enabled: isAuthenticated && visibleRange !== null");
+    expect(source).toContain("shownRange?.timezone === timezone");
+    expect(source).not.toContain("setHours(0, 0, 0, 0)");
+    expect(source).toContain("periodReady && filteredAppointments.length === 0");
+    // Sem período, contagem é desconhecida, não zero.
+    expect(source).toContain("periodReady ? value : \"…\"");
+    expect(source).toContain("Contagem indisponível");
+  });
 });

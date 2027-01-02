@@ -11,6 +11,7 @@ const previousApiUrl = vi.hoisted(() => {
 
 import { clientIpChainMetrics, expandIpv6, maskAddress } from "./_core/clientIp";
 import { cacheControlHeaderFor } from "./_core/app";
+import { sessionViewOf } from "./_core/sessionView";
 
 // C7.2e diagnostic panel backend: masked mode carries no full address, first/last-hop comparisons
 // are computed server-side, the API still decides who is a platform operator, and the response
@@ -126,7 +127,7 @@ describe("C7.2e diagnostic endpoint (BFF)", () => {
 
   const diagnostic = (token: string | null, headers: Record<string, string>, input?: unknown) => {
     const query = input === undefined ? "" : `?input=${encodeURIComponent(JSON.stringify({ json: input }))}`;
-    return realFetch(`${base}/api/trpc/system.clientIpDiagnostic${query}`, { headers: { ...(token ? { cookie: `nexo_token=${token}` } : {}), ...headers } });
+    return realFetch(`${base}/api/trpc/system.clientIpDiagnostic${query}`, { headers: { ...(token ? { cookie: `nexo_token=${token}`, "x-session-view": sessionViewOf(token) } : {}), ...headers } });
   };
   const self = async (res: Response) => (await res.json()).result.data.json.self;
 
@@ -221,14 +222,14 @@ describe("C7.2e diagnostic endpoint (BFF)", () => {
 
     it("a batch that includes the diagnostic is never cacheable", async () => {
       const input = encodeURIComponent(JSON.stringify({ 0: { json: { timestamp: 0 } }, 1: { json: { addresses: "masked" } } }));
-      const res = await realFetch(`${base}/api/trpc/system.health,system.clientIpDiagnostic?batch=1&input=${input}`, { headers: { cookie: `nexo_token=${TOKENS.platform}`, ...xff } });
+      const res = await realFetch(`${base}/api/trpc/system.health,system.clientIpDiagnostic?batch=1&input=${input}`, { headers: { cookie: `nexo_token=${TOKENS.platform}`, "x-session-view": sessionViewOf(TOKENS.platform), ...xff } });
       expect(res.status).toBe(200);
       noStore(res);
       expect(await res.text()).not.toContain(CLIENT);
     });
 
     it("POST to the diagnostic (wrong method) also answers no-store", async () => {
-      const res = await realFetch(`${base}/api/trpc/system.clientIpDiagnostic`, { method: "POST", headers: { "content-type": "application/json", cookie: `nexo_token=${TOKENS.platform}` }, body: JSON.stringify({ json: { addresses: "masked" } }) });
+      const res = await realFetch(`${base}/api/trpc/system.clientIpDiagnostic`, { method: "POST", headers: { "content-type": "application/json", cookie: `nexo_token=${TOKENS.platform}`, "x-session-view": sessionViewOf(TOKENS.platform) }, body: JSON.stringify({ json: { addresses: "masked" } }) });
       expect(res.status).toBeGreaterThanOrEqual(400);
       noStore(res);
     });

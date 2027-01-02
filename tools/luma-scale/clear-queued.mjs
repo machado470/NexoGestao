@@ -1,6 +1,7 @@
 // Pilha local descartável, dois BFFs com admissão ativa e Redis compartilhado.
 // Usar este mesmo arquivo via --import apenas no BFF 3011. O atraso força
 // a espera da sétima pergunta, sem simular a resposta nem dispensar /me.
+import { sessionHeaders } from "./session.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -25,7 +26,7 @@ if (import.meta.url !== pathToFileURL(process.argv[1]).href) {
   async function post(port, procedure, index, body) {
     const res = await fetch(`http://127.0.0.1:${port}/api/trpc/luma.${procedure}`, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
-      headers: { cookie: `nexo_token=${luma[index].token}`, "content-type": "application/json" },
+      headers: { ...sessionHeaders(luma[index].token), "content-type": "application/json" },
       body: JSON.stringify({ json: body }),
     });
     assert.equal(res.status, 200);

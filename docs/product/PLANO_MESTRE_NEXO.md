@@ -4226,7 +4226,7 @@ William autorizou a alternativa A. O motor passou a ser `scripts/db/nexo-db.sh`,
 
 ## 28. Conta, empresa e configurações (frente CFG; aberta em 31/12/2026)
 
-**Situação em 01/01/2027:** CFG-01 autorizado pelo William em 31/12/2026, implementado e integrado pela #1461, sem migração. Publicado em homologação e validado ali em parte, com conta de administrador. **Não está encerrado nem publicado em produção.** Frente independente do Comercial: Dashboard, PDV, Lote A, Luma e Timeline V2 ficam fora.
+**Situação em 02/01/2027:** CFG-01 autorizado pelo William em 31/12/2026, implementado e integrado pela #1461, com correções de sessão, fuso e limite de leituras integradas pela #1467, sem migração. Publicado em homologação, com a validação de leitura aceita e a validação completa em andamento. **Não está encerrado nem publicado em produção.** Frente independente do Comercial: Dashboard, PDV, Lote A, Luma e Timeline V2 ficam fora.
 
 ### 28.1. Escopo
 
@@ -4237,7 +4237,7 @@ Minha conta (perfil, senha e sessões), Minha empresa (dados, equipe e convites)
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | CFG-00 | Inventário, reconciliação, matriz e plano | Recebido e cruzado com o CFG-01 em 31/12/2026 |
-| CFG-01 | Segurança, integridade e consistência | Integrado e em homologação; aberto até cumprir o encerramento (28.5) |
+| CFG-01 | Segurança, integridade e consistência | Integrado e em homologação; validação completa em andamento (28.5) |
 | CFG-02 | Navegação, busca e layout pessoal e administrativo | Não iniciado; protótipo primeiro |
 | CFG-03 | Perfil e preferências pessoais | Não iniciado |
 | CFG-04 | Segurança, dispositivos e privacidade | Não iniciado |

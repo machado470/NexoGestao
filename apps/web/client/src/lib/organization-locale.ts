@@ -1,3 +1,5 @@
+/** Aparece no lugar do horário enquanto o fuso da empresa não está confirmado. */
+export const UNAVAILABLE_TIME = "Horário indisponível";
 export type Instant = string | Date | number | null | undefined;
 export function formatOrganizationDate(
   value: Instant,
@@ -11,11 +13,10 @@ export function formatOrganizationDate(
   if (value == null || value === "") return fallback;
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return fallback;
+  // Sem o fuso da empresa confirmado, o relógio do aparelho daria um horário enganoso.
+  if (!timeZone) return UNAVAILABLE_TIME;
   try {
-    return new Intl.DateTimeFormat("pt-BR", {
-      ...options,
-      ...(timeZone ? { timeZone } : {}),
-    }).format(date);
+    return new Intl.DateTimeFormat("pt-BR", { ...options, timeZone }).format(date);
   } catch {
     return fallback;
   }

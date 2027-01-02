@@ -68,9 +68,9 @@ export function organizationDayRange(day: string, timeZone?: string) {
   };
 }
 
-/** Civil date for a presentation/query filter, not an operational decision. */
+/** Civil date for a presentation/query filter, not an operational decision. Empty until the company clock is confirmed. */
 export function organizationToday(timeZone?: string, instant: Date = new Date()): string {
-  return toLocalDateTimeInput(instant, timeZone).slice(0, 10);
+  return timeZone ? toLocalDateTimeInput(instant, timeZone).slice(0, 10) : "";
 }
 
 /** Soma dias a um dia civil (AAAA-MM-DD), sem passar pelo fuso do aparelho. Texto inválido volta vazio. */

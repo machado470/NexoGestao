@@ -1,12 +1,16 @@
 import { validatePersistedSession } from '../auth/persisted-session'
-import { Controller, Get, Header, Param, Patch, Post, Query, Request, Res, UseGuards } from '@nestjs/common'
+import { Controller, Get, HttpException, HttpStatus, Param, Patch, Post, Query, Request, Res, UseGuards } from '@nestjs/common'
 import type { Response } from 'express'
 import { NotificationsService } from './notifications.service'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { ActiveUserGuard } from '../auth/guards/active-user.guard'
+import { NOTIFICATION_LIST_LIMIT, releasePageRead, SessionReadThrottle } from '../common/throttling/throttling'
 import { PrismaService } from '../prisma/prisma.service'
 import { heartbeatFrame, NotificationStreamHub, notificationFrame, StreamWriter } from './notification-stream-hub.service'
 import { isSafeLastEventId, NOTIFICATION_TRANSPORT_KIND, NOTIFICATION_TRANSPORT_VERSION } from './notification-transport'
+
+/** Não há como prever quando outra aba fecha: espera conservadora, sem promessa de vaga. */
+const STREAM_CAPACITY_RETRY_AFTER_SECONDS = 30
 
 @Controller('notifications')
 @UseGuards(JwtAuthGuard, ActiveUserGuard)
@@ -18,16 +22,9 @@ export class NotificationsController {
   ) {}
 
   @Get('stream')
-  @Header('Content-Type', 'text/event-stream')
+  @SessionReadThrottle()
   async stream(@Request() req, @Res() res: Response) {
-    res.set({
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-store, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-      'Content-Encoding': 'identity',
-    })
-    res.flushHeaders()
+    if (res.destroyed) return
     const orgId = req.user.orgId as string
     const userId = req.user.sub as string
     // Capture the authenticated claims once; never adopt a newer role/version.
@@ -44,7 +41,11 @@ export class NotificationsController {
       } catch { close(); return false }
     }
     const registration = this.hub.add(orgId, userId, write, () => res.end())
-    if (!registration) { res.statusCode = 429; res.end(); return }
+    // A vaga é decidida antes dos cabeçalhos: depois deles, o status não muda mais. O teto vale por usuário em cada réplica.
+    if (!registration) {
+      res.setHeader('Retry-After', String(STREAM_CAPACITY_RETRY_AFTER_SECONDS))
+      throw new HttpException({ code: 'STREAM_CAPACITY', message: 'Limite de abas com atualização em tempo real atingido.' }, HttpStatus.TOO_MANY_REQUESTS)
+    }
     let heartbeat: NodeJS.Timeout | undefined
     let expiry: NodeJS.Timeout | undefined
     const close = () => {
@@ -62,6 +63,15 @@ export class NotificationsController {
     const expiresIn = Math.max(1, Number(session.exp ?? 0) * 1000 - Date.now())
     expiry = setTimeout(close, Math.min(expiresIn, 2_147_483_647))
     try {
+      res.set({
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-store, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+        'Content-Encoding': 'identity',
+      })
+      res.flushHeaders()
+      releasePageRead(req)
       const replayed = await this.replay(orgId, userId, marker, write)
       if (closed) return
       if (!replayed || !await registration.finishReplay(replayed)) {
@@ -126,6 +136,7 @@ export class NotificationsController {
   }
 
   @Get()
+  @SessionReadThrottle(NOTIFICATION_LIST_LIMIT)
   getMyNotifications(
     @Request() req,
     @Query('page') page?: string,

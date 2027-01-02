@@ -1,6 +1,7 @@
 import { availabilityDraftFor, availabilityDraftsReducer } from "@/lib/availability-drafts";
 import { transientReadOptions } from "@/lib/read-query-retry";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { reportUnconfirmed } from "@/lib/dated-confirmation";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
@@ -259,6 +260,7 @@ export default function PeoplePage() {
   const deletionPending = useRef(false);
   const [availabilityDrafts, dispatchAvailability] = useReducer(availabilityDraftsReducer, {});
   const { startsAt, endsAt, reason, error: availabilityError, removalError } = availabilityDraftFor(availabilityDrafts, selectedPersonId);
+  const { confirm: confirmTimezone, checking: confirmingTimezone } = useConfirmedTimezone(Boolean(startsAt || endsAt), { selectedPersonId, startsAt, endsAt, reason });
   const setAvailabilityError = (message: string | null) => {
     if (selectedPersonId) dispatchAvailability({ type: "error", personId: selectedPersonId, message });
   };
@@ -359,13 +361,14 @@ export default function PeoplePage() {
 
   const teamSummaryReady = summaryQuery.isSuccess && !summaryQuery.isFetching && !summaryQuery.isError && Array.isArray(payload?.people);
   const refresh = () => void summaryQuery.refetch();
-  const submitAvailability = () => {
+  const submitAvailability = async () => {
     if (!selectedPersonId || availabilityPending.current || deletionPending.current || deleteAvailabilityException.isPending) return;
     if (!localeReady) { setAvailabilityError("Aguarde a confirmação do fuso da empresa."); return; }
     const interval = parseAvailabilityInterval(startsAt, endsAt, timezone);
     if (!interval.ok) { setAvailabilityError(interval.message); return; }
     setAvailabilityError(null);
     availabilityPending.current = true;
+    try { await confirmTimezone(); } catch (error) { availabilityPending.current = false; reportUnconfirmed(error, setAvailabilityError); return; }
     createAvailabilityException.mutate({ personId: selectedPersonId, startsAt: interval.startsAt, endsAt: interval.endsAt, reason: reason.trim() || null });
   };
 
@@ -406,7 +409,7 @@ export default function PeoplePage() {
                       <AppInput
                         id="availability-exception-start"
                         type="datetime-local"
-                        disabled={createAvailabilityException.isPending || deleteAvailabilityException.isPending}
+                        disabled={createAvailabilityException.isPending || confirmingTimezone || deleteAvailabilityException.isPending}
                         value={startsAt}
                         onChange={event => editAvailability({ startsAt: event.target.value })}
                       />
@@ -418,7 +421,7 @@ export default function PeoplePage() {
                       <AppInput
                         id="availability-exception-end"
                         type="datetime-local"
-                        disabled={createAvailabilityException.isPending || deleteAvailabilityException.isPending}
+                        disabled={createAvailabilityException.isPending || confirmingTimezone || deleteAvailabilityException.isPending}
                         value={endsAt}
                         onChange={event => editAvailability({ endsAt: event.target.value })}
                       />
@@ -430,7 +433,7 @@ export default function PeoplePage() {
                   >
                     <AppInput
                       id="availability-exception-reason"
-                      disabled={createAvailabilityException.isPending || deleteAvailabilityException.isPending}
+                      disabled={createAvailabilityException.isPending || confirmingTimezone || deleteAvailabilityException.isPending}
                       value={reason}
                       maxLength={200}
                       onChange={event => editAvailability({ reason: event.target.value })}
@@ -440,7 +443,7 @@ export default function PeoplePage() {
                     disabled={
                       !startsAt ||
                       !endsAt ||
-                      createAvailabilityException.isPending || deleteAvailabilityException.isPending
+                      createAvailabilityException.isPending || confirmingTimezone || deleteAvailabilityException.isPending
                     }
                     onClick={submitAvailability}
                   >
@@ -482,7 +485,7 @@ export default function PeoplePage() {
                         <Button
                           size="icon"
                           variant="ghost"
-                          disabled={createAvailabilityException.isPending || deleteAvailabilityException.isPending || exceptionsQuery.isFetching}
+                          disabled={createAvailabilityException.isPending || confirmingTimezone || deleteAvailabilityException.isPending || exceptionsQuery.isFetching}
                           aria-label={`Remover indisponibilidade de ${selectedPerson.name}`}
                           onClick={() => setRemovingAbsence(exception)}
                         >

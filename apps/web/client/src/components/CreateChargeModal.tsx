@@ -1,7 +1,8 @@
 import { createChargeCreationAttempt } from "@/lib/charge-creation-attempt";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
 import { parseLocalDateTimeInput } from "@/lib/local-date-time";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { reportUnconfirmed } from "@/lib/dated-confirmation";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
 import { parseMoneyInputToCents as parseAmountToCents } from "@/lib/money-input";
 import { Button } from "@/components/ui/button";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
@@ -129,9 +130,12 @@ export function CreateChargeModal({
   const utils = trpc.useUtils();
   const { track } = useProductAnalytics();
   const createCharge = trpc.finance.charges.create.useMutation();
+  const { confirm, checking } = useConfirmedTimezone(isOpen, formData);
+  // A conferência do fuso já é parte do salvamento: bloqueia fechar, navegar e salvar de novo.
+  const saving = createCharge.isPending || checking;
 
   useCriticalActionGuard({
-    isPending: createCharge.isPending,
+    isPending: saving,
     reason: "Criando cobrança e sincronizando financeiro + cliente.",
   });
 
@@ -172,7 +176,7 @@ export function CreateChargeModal({
     open: isOpen,
     guardNavigation: true,
     dirty: JSON.stringify(formData) !== JSON.stringify(baseline.current),
-    blocked: createCharge.isPending || attempt.pending,
+    blocked: saving || attempt.pending,
     onDiscard: () => { setFormData(INITIAL_FORM); onClose(); },
   });
   const resetAndClose = discardGuard.requestClose;
@@ -214,6 +218,7 @@ export function CreateChargeModal({
       dueDate: dueInstant.toISOString(),
       notes: parsed.data.notes || undefined,
     };
+    try { await confirm(); } catch (error) { reportUnconfirmed(error, toast.error); return; }
     const idempotencyKey = attempt.begin(payload);
     if (!idempotencyKey) return;
 
@@ -304,7 +309,7 @@ export function CreateChargeModal({
       onOpenChange={open => {
         if (!open) resetAndClose();
       }}
-      closeBlocked={createCharge.isPending}
+      closeBlocked={saving}
       size="lg"
       initialFocusRef={customerSelectRef}
       title={
@@ -325,7 +330,7 @@ export function CreateChargeModal({
               type="button"
               variant="outline"
               onClick={resetAndClose}
-              disabled={createCharge.isPending}
+              disabled={saving}
             >
               Cancelar
             </Button>
@@ -333,9 +338,9 @@ export function CreateChargeModal({
               type="button"
               className="min-w-[210px]"
               onClick={() => void submitCharge()}
-              disabled={!localeReady || createCharge.isPending || !canSubmit}
+              disabled={!localeReady || saving || !canSubmit}
             >
-              {createCharge.isPending ? (
+              {saving ? (
                 <span className="inline-flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Criando...
@@ -359,7 +364,7 @@ export function CreateChargeModal({
                 key={mode}
                 type="button"
                 aria-pressed={formData.mode === mode}
-                disabled={createCharge.isPending || mode === "RECURRING"}
+                disabled={saving || mode === "RECURRING"}
                 onClick={() => setFormData(state => ({ ...state, mode }))}
                 className="rounded-[0.82rem] nexo-field border border-[var(--field-border)] bg-[var(--field-bg)] px-3 py-2 text-left text-sm text-[var(--modal-section-text)] transition hover:border-[var(--accent-primary)]/50 disabled:cursor-not-allowed disabled:opacity-60"
               >
@@ -391,7 +396,7 @@ export function CreateChargeModal({
               onValueChange={customerId =>
                 setFormData(state => ({ ...state, customerId }))
               }
-              disabled={createCharge.isPending}
+              disabled={saving}
             >
               <SelectTrigger id={`${fieldId}-customer`} ref={customerSelectRef}>
                 <SelectValue placeholder="Busque e selecione um cliente" />
@@ -425,7 +430,7 @@ export function CreateChargeModal({
                 onChange={e =>
                   setFormData(state => ({ ...state, amount: e.target.value }))
                 }
-                disabled={createCharge.isPending}
+                disabled={saving}
               />
               <p className="text-xs text-[var(--modal-section-muted)]">
                 Valor atual: {formatCurrencyFromInput(formData.amount)}. Use
@@ -437,7 +442,7 @@ export function CreateChargeModal({
                 Vencimento *
               </label>
               <Input
-                disabled={!localeReady || createCharge.isPending}
+                disabled={!localeReady || saving}
                 type="date"
                 id={`${fieldId}-due-date`}
                 value={formData.dueDate}
@@ -477,7 +482,7 @@ export function CreateChargeModal({
                     serviceReference: e.target.value,
                   }))
                 }
-                disabled={createCharge.isPending}
+                disabled={saving}
               />
             </div>
           ) : null}
@@ -495,7 +500,7 @@ export function CreateChargeModal({
               onChange={e =>
                 setFormData(state => ({ ...state, notes: e.target.value }))
               }
-              disabled={createCharge.isPending}
+              disabled={saving}
             />
           </div>
         </section>
@@ -513,7 +518,7 @@ export function CreateChargeModal({
                   onClick={() =>
                     setFormData(state => ({ ...state, postAction: action }))
                   }
-                  disabled={createCharge.isPending}
+                  disabled={saving}
                   className="rounded-[0.82rem] nexo-field border border-[var(--field-border)] bg-[var(--field-bg)] px-3 py-2 text-left text-sm text-[var(--modal-section-text)] transition hover:border-[var(--accent-primary)]/50"
                 >
                   <span className="font-medium">

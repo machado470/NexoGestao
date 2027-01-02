@@ -6,6 +6,7 @@ import { FigureFilter } from "@/components/indicators/FigureFilter";
 import { plural } from "@/components/purchases/purchase-rules";
 import { Button } from "@/components/ui/button";
 import { useExistingPage } from "@/hooks/useExistingPage";
+import { useConfirmedTimezone } from "@/contexts/OrganizationLocaleContext";
 import { organizationToday, shiftDay } from "@/lib/local-date-time";
 import { transientReadOptions } from "@/lib/read-query-retry";
 import { trpc } from "@/lib/trpc";
@@ -31,6 +32,7 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Caixas da equipe: os abertos primeiro, inclusive os esquecidos de outros dias. */
 export function TeamPanel({ active, timezone, selected, onOpen, onReset, onPending }: { active: boolean; timezone: string | undefined; selected: string | undefined; onOpen: (id: string, origin: HTMLElement) => void; onReset: () => void; onPending: () => void }) {
   const [filters, setFilters] = useState({ days: "7", operator: ALL, situation: "" as "" | "open" | "difference" });
+  const { confirm: confirmTimezone } = useConfirmedTimezone(active, filters);
   const [page, setPage] = useState(1);
   const [file, setFile] = useState<"" | "busy" | "failed">("");
   const utils = trpc.useUtils();
@@ -43,6 +45,7 @@ export function TeamPanel({ active, timezone, selected, onOpen, onReset, onPendi
   const download = async () => {
     setFile("busy");
     try {
+      await confirmTimezone();
       const to = organizationToday(timezone);
       const { csv, filename } = await utils.pos.exportCashReport.fetch({ from: shiftDay(to, 1 - Number(filters.days)), to, operatorUserId });
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));

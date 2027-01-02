@@ -3,8 +3,8 @@ import { MobileModuleHeader } from "@/components/MobileModuleHeader";
 import { useCreateFromRoute } from "@/hooks/useCreateFromRoute";
 import { appointmentStatusFromRoute, personIdFromRoute } from "@/lib/route-filters";
 import { useFormDiscardGuard } from "@/hooks/useFormDiscardGuard";
-import { useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
-import { formatOrganizationDate, type Instant } from "@/lib/organization-locale";
+import { useConfirmedTimezone, useOrganizationLocale } from "@/contexts/OrganizationLocaleContext";
+import { formatOrganizationDate, UNAVAILABLE_TIME, type Instant } from "@/lib/organization-locale";
 import { ResponsiveDetails } from "@/components/ResponsiveDetails";
 import { useMobileDetailNavigation } from "@/hooks/useMobileDetailNavigation";
 import { MobileDetailBack, MobileDetailState } from "@/components/MobileDetailBack";
@@ -15,6 +15,8 @@ import {
   toLocalDateTimeInput,
   parseLocalDateTimeInput,
 } from "@/lib/local-date-time";
+import { InterruptedConfirmation } from "@/lib/dated-confirmation";
+import { reprojectDraft } from "@/lib/organization-locale-state";
 import { Fragment, useId, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CalendarCheck, CalendarClock, CalendarPlus, CheckCircle2 } from "lucide-react";
 import { DetailModal, metricToneColor } from "@/components/nexo-ui";
@@ -130,7 +132,7 @@ export default function AppointmentsPage() {
   const premiumSkin = isPremiumSkinEnabled();
   const { timezone, ready: localeReady } = useOrganizationLocale();
   const formatDateTime = (value: unknown, fallback = "Não informado") => formatOrganizationDate(value as Instant, timezone, fallback);
-  const dateValue = (value?: string | null) => toLocalDateTimeInput(value, timezone).slice(0, 10);
+  const dateValue = (value?: string | null) => timezone ? toLocalDateTimeInput(value, timezone).slice(0, 10) : "";
 
   const fieldId = useId();
   // Marcador tipado exigido pelo guardrail do Operating System. A página não
@@ -172,7 +174,8 @@ export default function AppointmentsPage() {
   const routeDay = params.get("date");
   const [dateFilter, setDateFilter] = useState(() => premiumSkin && routeDay && /^\d{4}-\d{2}-\d{2}$/.test(routeDay) && organizationDayRange(routeDay) ? routeDay : "");
   const [agendaView, setAgendaView] = useState<AgendaView>(() => { const view = params.get("view"); return dateFilter && (view === "week" || view === "month") ? view : "day"; });
-  const selectedPeriod = dateFilter ? agendaPeriod(dateFilter, premiumSkin ? agendaView : "day", timezone) : null;
+  const awaitingClock = Boolean(dateFilter) && !localeReady;
+  const selectedPeriod = dateFilter && localeReady ? agendaPeriod(dateFilter, premiumSkin ? agendaView : "day", timezone) : null;
   const selectAgendaDay = (day: string) => { setAgendaView("day"); setDateFilter(day); setPage(1); };
   // Alertas e Pessoas chegam com o filtro na URL (?status=pending-confirmation, ?personId=).
   const routeStatus = appointmentStatusFromRoute(params);
@@ -242,7 +245,7 @@ export default function AppointmentsPage() {
   );
   const appointmentsQuery = trpc.appointments.page.useQuery(
     appointmentListInput,
-    { enabled: isAuthenticated, ...transientReadOptions }
+    { enabled: isAuthenticated && !awaitingClock, ...transientReadOptions }
   );
   // Counts use the official paginated total for the organization-local day.
   const today = localeReady ? organizationToday(timezone) : "";
@@ -431,8 +434,11 @@ export default function AppointmentsPage() {
   });
 
   const initialForm = useRef(form);
+  const openDraft = useRef<{ open: boolean; editing: typeof editing }>({ open: false, editing: null });
+  const { confirm: confirmTimezone, checking } = useConfirmedTimezone(openModal, form);
   useEffect(() => {
     if (!openModal) {
+      openDraft.current = { open: false, editing: null };
       assigneeWarningTelemetry.reset();
       return;
     }
@@ -465,15 +471,18 @@ export default function AppointmentsPage() {
       visitCount: "2",
       editScope: "SINGLE" as const,
     };
+    const before = initialForm.current, sameDraft = openDraft.current.open && openDraft.current.editing === editing;
+    openDraft.current = { open: true, editing };
     initialForm.current = initial;
-    setForm(initial);
+    // Só o fuso mudou com o formulário aberto: o que foi digitado fica.
+    setForm(current => sameDraft ? { ...current, ...reprojectDraft(current, before, { ...current, date: initial.date, time: initial.time }) } : initial);
   }, [assigneeWarningTelemetry.reset, editing, openModal, routeCustomerId, timezone]);
 
   const recurring = !editing && form.cadence !== "SINGLE";
   const canRescheduleFollowing = Boolean(editing?.seriesId && editing.updatedAt &&
     ["SCHEDULED", "CONFIRMED"].includes(editing.status ?? ""));
   const reschedulingFollowing = Boolean(editing) && form.editScope === "FOLLOWING";
-  const saving = createMutation.isPending || updateMutation.isPending || createSeries.isPending || rescheduleSeries.isPending;
+  const saving = createMutation.isPending || updateMutation.isPending || createSeries.isPending || rescheduleSeries.isPending || checking;
   const seriesStart = recurring && localeReady
     ? parseLocalDateTimeInput(`${form.date}T${form.time}`, undefined, timezone)
     : null;
@@ -541,6 +550,7 @@ export default function AppointmentsPage() {
     );
     savingAppointment.current = true;
     try {
+      await confirmTimezone();
       const assignedToPersonId =
         form.assignedToPersonId === "unassigned"
           ? undefined
@@ -600,6 +610,7 @@ export default function AppointmentsPage() {
     } catch (error: any) {
       // F2 · Lote 8: recusa por jornada, ausência ou capacidade fica visível no formulário;
       // gestores podem confirmar a exceção (registrada na auditoria).
+      if (error instanceof InterruptedConfirmation) return;
       const blocked = availabilityRefusal(error);
       if (blocked) setAvailabilityBlock({ message: blocked, canOverride: role === "ADMIN" || role === "MANAGER" });
       else toast.error(error?.message ?? "Não foi possível salvar o agendamento.");
@@ -1069,7 +1080,9 @@ export default function AppointmentsPage() {
                 agendamentos permanecem visíveis.
               </p>
             ) : null}
-            {(appointmentsQuery.isLoading || (appointmentsQuery.isFetching && !appointmentsQuery.data)) ? (
+            {awaitingClock ? (
+              <AppPageLoadingState description="Aguardando o fuso da empresa para filtrar por data." />
+            ) : (appointmentsQuery.isLoading || (appointmentsQuery.isFetching && !appointmentsQuery.data)) ? (
               <AppPageLoadingState description="Carregando agendamentos..." />
             ) : appointmentsQuery.isError && !appointmentsQuery.isFetching ? (
               <AppPageErrorState
@@ -1282,7 +1295,7 @@ export default function AppointmentsPage() {
           <DetailModal open={premiumDetailOpen && !openModal && !openServiceOrderModal && !cancelFollowing && !cancelSingleId} onOpenChange={open => { if (!open) detailClosingRef.current = true; setPremiumDetailOpen(open); }} onCloseAutoFocus={restoreAppointmentDetailFocus} title="Detalhes do agendamento" description="Horários, ações, ordem vinculada e histórico recente" icon={<CalendarDays />} size="lg">
             {appointmentsQuery.isLoading ? <AppPageLoadingState description="Carregando agendamento..." /> : appointmentsQuery.isError ? <AppPageErrorState description="Não foi possível consultar o agendamento." actionLabel="Tentar novamente" onAction={() => void appointmentsQuery.refetch()} /> : !selected ? <AppPageEmptyState title="Agendamento indisponível agora" description="O registro não está no resultado atual. Feche a janela e consulte novamente." /> :
               <AppointmentPremiumDetail key={selected.id} id={selected.id} customerName={selected.customerName} status={statusPresentation(selected.item.status)}
-                date={agendaTimelineDay(dateValue(selected.item.startsAt))} time={agendaTimelineTime(selected.item.startsAt, selected.item.endsAt, timezone) ?? "Horário não informado"}
+                date={agendaTimelineDay(dateValue(selected.item.startsAt))} time={agendaTimelineTime(selected.item.startsAt, selected.item.endsAt, timezone) ?? (localeReady ? "Horário não informado" : UNAVAILABLE_TIME)}
                 duration={durationLabel(selected.item.startsAt, selected.item.endsAt)} responsible={selected.responsibleName} title={selected.item.title} notes={selected.item.notes}
                 history={timelineQuery.data ?? []} historyState={timelineQuery.isError ? "error" : timelineQuery.isLoading || timelineQuery.isFetching ? "loading" : "ready"}
                 onRetryHistory={() => void timelineQuery.refetch()} formatDate={formatDateTime}

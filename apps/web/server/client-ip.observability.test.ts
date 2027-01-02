@@ -20,6 +20,7 @@ import {
   trustPolicyFrom,
 } from "./_core/clientIp";
 import { logger } from "./_core/logger";
+import { sessionViewOf } from "./_core/sessionView";
 
 // C7.2c: observation of the client IP chain. Nothing is trusted in production, nothing is used
 // for security decisions, and no address leaks into diagnostics logs, metrics or cookies.
@@ -274,7 +275,7 @@ describe("C7.2c over HTTP (BFF)", () => {
   afterEach(() => vi.clearAllMocks());
 
   const diagnostic = (token?: string, headers: Record<string, string> = {}) =>
-    realFetch(`${base}/api/trpc/system.clientIpDiagnostic`, { headers: { ...(token ? { cookie: `nexo_token=${token}` } : {}), ...headers } });
+    realFetch(`${base}/api/trpc/system.clientIpDiagnostic`, { headers: { ...(token ? { cookie: `nexo_token=${token}`, "x-session-view": sessionViewOf(token) } : {}), ...headers } });
 
   describe("administrative diagnostic", () => {
     it("anonymous → UNAUTHORIZED, and the platform check is never called", async () => {

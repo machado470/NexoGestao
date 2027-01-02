@@ -152,4 +152,4 @@ export const chargeFact = (charge: BenchOrder["charge"]) =>
 
 /** Dias de espera no calendário da empresa. */
 export const waitingDays = (createdDay: string, today: string) => Math.max(0, Math.round((Date.parse(today) - Date.parse(createdDay)) / 86_400_000));
-export const waitingText = (days: number) => (days === 0 ? "Chegou hoje" : `Há ${days} ${days === 1 ? "dia" : "dias"} na fila`);
+export const waitingText = (days: number) => (!Number.isFinite(days) ? "Espera indisponível" : days === 0 ? "Chegou hoje" : `Há ${days} ${days === 1 ? "dia" : "dias"} na fila`);
